@@ -13,11 +13,28 @@ dependencies {
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.jai.imageio.core)
+    testImplementation(libs.jazzer.junit)
     testRuntimeOnly(libs.junit.platform.launcher)
 
     testFixturesImplementation(platform(libs.junit.bom))
     testFixturesImplementation(libs.junit.jupiter.api)
 }
+
+// the Jazzer agent instruments the whole JVM, so the fuzz test gets its own
+tasks.test {
+    filter { excludeTestsMatching("*.PdfFuzzTest") }
+}
+
+val fuzzTest by tasks.registering(Test::class) {
+    description = "Replays the fuzz corpus; set JAZZER_FUZZ=1 to fuzz"
+    group = "verification"
+    testClassesDirs = sourceSets["test"].output.classesDirs
+    classpath = sourceSets["test"].runtimeClasspath
+    filter { includeTestsMatching("*.PdfFuzzTest") }
+    systemProperty("jazzer.instrument", listOf("stirling.software.**", "org.apache.pdfbox.**", "org.apache.fontbox.**").joinToString(","))
+}
+
+tasks.check { dependsOn(fuzzTest) }
 
 listOf("testFixturesApiElements", "testFixturesRuntimeElements").forEach {
     (components["java"] as AdhocComponentWithVariants).withVariantsFromConfiguration(configurations[it]) { skip() }

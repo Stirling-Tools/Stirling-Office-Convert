@@ -122,6 +122,9 @@ val proguard by configurations.creating
 
 dependencies {
     proguard(libs.proguard.base)
+    constraints {
+        listOf(libs.log4j.api, libs.log4j.core, libs.org.json).forEach { proguard(it) }
+    }
 }
 
 val toolchainLauncher = javaToolchains.launcherFor {
