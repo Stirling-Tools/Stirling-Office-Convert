@@ -32,6 +32,10 @@ jobs:
           mkdir assets
           gh release download "$TAG" --dir assets --pattern '*'
           rm -f assets/*.asc
+          if [ -z "$(ls -A assets)" ]; then
+            echo "::error::$TAG has no assets to sign; upload them and re-run this workflow for the tag"
+            exit 1
+          fi
           ls -l assets
 
       - name: Sign each asset
