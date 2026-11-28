@@ -6,6 +6,8 @@ plugins {
 dependencies {
     api(project(":core"))
     implementation(libs.poi.scratchpad)
+    // direct so Maven consumers also get the patched version POI pulls in
+    implementation(libs.log4j.api)
 
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)

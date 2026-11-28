@@ -8,6 +8,9 @@ dependencies {
     implementation(project(":core"))
     api(project(":topdf"))
     implementation(libs.verapdf.validation.model)
+    // direct so Maven consumers also get the patched versions veraPDF pulls in
+    implementation(libs.jackson.core)
+    implementation(libs.jackson.databind)
 
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)

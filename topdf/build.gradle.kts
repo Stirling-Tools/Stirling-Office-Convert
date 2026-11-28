@@ -8,6 +8,8 @@ dependencies {
     implementation(project(":core"))
     implementation(libs.poi.ooxml)
     implementation(libs.poi.scratchpad)
+    // direct so Maven consumers also get the patched version POI pulls in
+    implementation(libs.log4j.api)
     implementation(libs.pdfbox.graphics2d)
     implementation(libs.jsoup)
     implementation(libs.imageio.webp)
