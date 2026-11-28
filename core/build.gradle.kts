@@ -13,24 +13,30 @@ dependencies {
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.jai.imageio.core)
-    testImplementation(libs.jazzer.junit)
     testRuntimeOnly(libs.junit.platform.launcher)
 
     testFixturesImplementation(platform(libs.junit.bom))
     testFixturesImplementation(libs.junit.jupiter.api)
 }
 
-// the Jazzer agent instruments the whole JVM, so the fuzz test gets its own
-tasks.test {
-    filter { excludeTestsMatching("*.PdfFuzzTest") }
+// fuzz harness lives outside src/test, which OpenSSF Scorecard skips
+val fuzz by sourceSets.creating {
+    compileClasspath += sourceSets.main.get().output
+    runtimeClasspath += sourceSets.main.get().output
+}
+
+configurations[fuzz.implementationConfigurationName].extendsFrom(configurations.testImplementation.get())
+configurations[fuzz.runtimeOnlyConfigurationName].extendsFrom(configurations.testRuntimeOnly.get())
+
+dependencies {
+    "fuzzImplementation"(libs.jazzer.junit)
 }
 
 val fuzzTest by tasks.registering(Test::class) {
     description = "Replays the fuzz corpus; set JAZZER_FUZZ=1 to fuzz"
     group = "verification"
-    testClassesDirs = sourceSets["test"].output.classesDirs
-    classpath = sourceSets["test"].runtimeClasspath
-    filter { includeTestsMatching("*.PdfFuzzTest") }
+    testClassesDirs = fuzz.output.classesDirs
+    classpath = fuzz.runtimeClasspath
     systemProperty("jazzer.instrument", listOf("stirling.software.**", "org.apache.pdfbox.**", "org.apache.fontbox.**").joinToString(","))
 }
 
