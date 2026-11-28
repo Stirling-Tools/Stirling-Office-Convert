@@ -1,5 +1,7 @@
 # Stirling Office Convert
 
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Stirling-Tools/Stirling-Office-Convert/badge)](https://scorecard.dev/viewer/?uri=github.com/Stirling-Tools/Stirling-Office-Convert)
+
 Convert between PDF and editable Office documents in plain Java, built on PDFBox and Apache POI.
 The converter needs no native libraries or external processes. It also converts PDF to PDF/A.
 
