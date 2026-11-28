@@ -142,7 +142,8 @@ final class LineMetrics {
         float value = pp.line == null ? 1 : pp.line;
         switch (rule) {
             case EXACT -> h = value;
-            case AT_LEAST -> h = Math.max(natural, value);
+            case AT_LEAST -> h = pp.halfLeading && !objects && labelAsc == 0 && runLine <= value
+                    && withinStrut(pi.markLook, textAsc, textDesc) ? value : Math.max(natural, value);
             default -> {
                 // A list label's height is not multiplied with the text's
                 h = multiple(natural, textAsc > 0 ? textAsc + textDesc : labelAsc + textDesc, value);
@@ -172,6 +173,10 @@ final class LineMetrics {
         } else {
             line.baseline = h - desc;
         }
+    }
+
+    private static boolean withinStrut(Look mark, float asc, float desc) {
+        return mark != null && asc <= mark.ascent() + mark.leading() + 0.01f && desc <= mark.descent() + 0.01f;
     }
 
     private static int lastVisible(Line line) {
