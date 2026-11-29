@@ -1,9 +1,10 @@
--dontobfuscate
+-keepnames class ** { *; }
+-keeppackagenames **
 -dontoptimize
 -dontnote
 -dontwarn **
 -ignorewarnings
--keepattributes *
+-keepattributes !LocalVariableTable,!LocalVariableTypeTable,*
 
 -keep class stirling.software.** { *; }
 -keepclassmembers enum * {
