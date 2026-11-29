@@ -68,6 +68,7 @@ final class UofSheets {
             }
         }
         Element base = normal == null ? null : cellStyles.get(normal);
+        defaultStyle = base;
         index(fontXml, font(Uof.kid(base, "字体格式")));
         index(fillXml, "<fill><patternFill patternType=\"none\"/></fill>");
         index(fillXml, "<fill><patternFill patternType=\"gray125\"/></fill>");
@@ -503,8 +504,10 @@ final class UofSheets {
                 + (percent ? "%" : "");
     }
 
+    private Element defaultStyle;
+
     private int xf(String styleId, String inferred) {
-        Element s = styleId == null ? null : cellStyles.get(styleId);
+        Element s = styleId == null ? defaultStyle : cellStyles.get(styleId);
         boolean general = s == null || numFmt(Uof.kid(s, "数字格式")) == 0;
         String extra = general && inferred != null ? inferred : null;
         String key = styleId + '\u0000' + extra;

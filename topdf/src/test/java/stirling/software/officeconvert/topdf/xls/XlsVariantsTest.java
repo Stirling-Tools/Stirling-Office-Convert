@@ -390,6 +390,8 @@ class XlsVariantsTest {
         XlsTest.Converted out = convert("rules.xls", withStream(stream));
         assertTrue(out.all().contains("Value 4"), out.all());
         assertFalse(out.warnings().contains("damaged"), out.warnings());
+        assertTrue(out.warnings().contains("Left out 3 conditional formatting rules"), out.warnings());
+        assertTrue(out.result().truncated(), "removed rules mark the result partial");
     }
 
     private static void iconsAndScales(org.apache.poi.ss.usermodel.Workbook wb) {

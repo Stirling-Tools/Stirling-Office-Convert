@@ -73,12 +73,14 @@ public final class XlsPackage {
         HSSFWorkbook wb = null;
         POIFSFileSystem repaired = null;
         boolean salvaged = false;
+        int removed = 0;
         try {
             wb = open(root);
         } catch (IOException e) {
             byte[] stream = e.getCause() instanceof RuntimeException ? Repair.stream(root) : null;
             for (int level = 0; stream != null && wb == null && level < 2; level++) {
-                byte[] fixed = Repair.records(stream, level == 1);
+                int[] rules = new int[1];
+                byte[] fixed = Repair.records(stream, level == 1, rules);
                 if (fixed == null) {
                     continue;
                 }
@@ -88,6 +90,7 @@ public final class XlsPackage {
                     wb = open(fs.getRoot());
                     repaired = fs;
                     salvaged = level == 1;
+                    removed = rules[0];
                 } catch (IOException again) {
                     fs.close();
                 }
@@ -97,7 +100,9 @@ public final class XlsPackage {
             }
         }
         try (HSSFWorkbook book = wb; POIFSFileSystem fs = repaired; Parts parts = new Parts(out)) {
-            Outcome done = new XlsPackage.Writer(book, fs == null ? root : fs.getRoot(), root, parts).write();
+            Writer writer = new XlsPackage.Writer(book, fs == null ? root : fs.getRoot(), root, parts);
+            writer.conditional.skipped += removed;
+            Outcome done = writer.write();
             if (!salvaged) {
                 return done;
             }

@@ -225,6 +225,32 @@ class UofPackageTest {
     }
 
     @Test
+    void anUnsizedPictureInANarrowCellIsNoWiderThanThatCell() throws IOException {
+        ByteArrayOutputStream wide = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(500, 250, BufferedImage.TYPE_INT_RGB), "png", wide);
+        String picture = Base64.getMimeEncoder().encodeToString(wide.toByteArray());
+        String xml = HEAD + "vnd.uof.text\"><uof:对象集><uof:其他对象 uof:标识符=\"img1\" uof:公共类型=\"png\">"
+                + "<uof:数据>" + picture + "</uof:数据></uof:其他对象><图:图形 图:标识符=\"g1\" 图:其他对象=\"img1\"/>"
+                + "</uof:对象集><uof:文字处理><字:主体><字:文字表><字:文字表属性><字:列宽集><字:列宽>28.35</字:列宽>"
+                + "</字:列宽集></字:文字表属性><字:行><字:单元格><字:段落><字:句><字:锚点><字:图形 字:图形引用=\"g1\"/>"
+                + "</字:锚点></字:句></字:段落></字:单元格></字:行></字:文字表></字:主体></uof:文字处理></uof:UOF>";
+        String doc = entry(rewrite("narrow.uot", xml, UofPackage.Kind.TEXT), "word/document.xml");
+        assertTrue(doc.contains("<w:gridCol w:w=\"567\"/>"), doc);
+        assertTrue(doc.contains("cx=\"" + 567 * 635 + "\""), doc);
+    }
+
+    @Test
+    void aTableInAFootnoteFromACellTakesTheSectionWidth() throws IOException {
+        String table = "<字:文字表><字:行><字:单元格><字:段落>" + run("N", "") + "</字:段落></字:单元格></字:行></字:文字表>";
+        String xml = HEAD + "vnd.uof.text\"><uof:文字处理><字:主体><字:文字表><字:行><字:单元格><字:段落><字:句>"
+                + "<字:文本串>Cell</字:文本串><字:脚注>" + table + "</字:脚注></字:句></字:段落></字:单元格><字:单元格>"
+                + "<字:段落>" + run("B", "") + "</字:段落></字:单元格></字:行></字:文字表></字:主体></uof:文字处理>"
+                + "</uof:UOF>";
+        String notes = entry(rewrite("notecell.uot", xml, UofPackage.Kind.TEXT), "word/footnotes.xml");
+        assertTrue(notes.contains("<w:gridCol w:w=\"8306\"/></w:tblGrid>"), notes);
+    }
+
+    @Test
     void picturesInNotesGetTheirOwnRelationships() throws IOException {
         String picture = Base64.getMimeEncoder().encodeToString(png());
         String xml = HEAD + "vnd.uof.text\"><uof:对象集><uof:其他对象 uof:标识符=\"img1\" uof:公共类型=\"png\">"
@@ -336,6 +362,21 @@ class UofPackageTest {
             assertEquals(1, doc.getNumberOfPages());
         }
         assertTrue(text(pdf).contains("Row 2"));
+    }
+
+    @Test
+    void anUnstyledNumberKeepsTheDefaultStyleWhenItsFormatIsInferred() throws IOException {
+        String xml = HEAD + "vnd.uof.spreadsheet\"><uof:式样集><uof:单元格式样 表:标识符=\"Default\" 表:名称=\"Normal\">"
+                + "<表:对齐格式><表:垂直对齐方式>center</表:垂直对齐方式></表:对齐格式></uof:单元格式样></uof:式样集>"
+                + "<uof:电子表格><表:主体><表:工作表 表:名称=\"S\"><表:工作表内容><表:行><表:单元格><表:数据"
+                + " 表:数据类型=\"float\"><字:句><字:文本串>1,234.50</字:文本串></字:句></表:数据></表:单元格></表:行>"
+                + "</表:工作表内容></表:工作表></表:主体></uof:电子表格></uof:UOF>";
+        try (XSSFWorkbook wb = new XSSFWorkbook(new ByteArrayInputStream(rewrite("inferred.uos", xml,
+                UofPackage.Kind.SPREADSHEET)))) {
+            org.apache.poi.xssf.usermodel.XSSFCellStyle style = wb.getSheetAt(0).getRow(0).getCell(0).getCellStyle();
+            assertEquals("#,##0.00", style.getDataFormatString());
+            assertEquals(org.apache.poi.ss.usermodel.VerticalAlignment.CENTER, style.getVerticalAlignment());
+        }
     }
 
     @Test

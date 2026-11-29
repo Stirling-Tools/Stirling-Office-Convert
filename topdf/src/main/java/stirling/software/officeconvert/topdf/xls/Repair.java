@@ -69,6 +69,10 @@ final class Repair {
     }
 
     static byte[] records(byte[] d, boolean salvage) {
+        return records(d, salvage, new int[1]);
+    }
+
+    static byte[] records(byte[] d, boolean salvage, int[] removed) {
         ByteArrayOutputStream out = new ByteArrayOutputStream(d.length);
         boolean changed = false;
         boolean objects = false;
@@ -105,7 +109,7 @@ final class Repair {
             }
             objects = false;
             if (sid == CONDFMT && len >= 2) {
-                int next = conditions(d, at, len, out);
+                int next = conditions(d, at, len, out, removed);
                 if (next > 0) {
                     changed = true;
                     at = next;
@@ -139,7 +143,7 @@ final class Repair {
         return changed ? out.toByteArray() : null;
     }
 
-    private static int conditions(byte[] d, int at, int len, ByteArrayOutputStream out) {
+    private static int conditions(byte[] d, int at, int len, ByteArrayOutputStream out, int[] removed) {
         ByteArrayOutputStream kept = new ByteArrayOutputStream();
         int rules = 0;
         int good = 0;
@@ -165,6 +169,7 @@ final class Repair {
         if (good == rules) {
             return -1;
         }
+        removed[0] += rules - good;
         if (good > 0) {
             out.write(d, at, 4);
             out.write(good);

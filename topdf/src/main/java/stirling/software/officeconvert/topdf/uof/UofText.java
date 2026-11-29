@@ -66,6 +66,8 @@ final class UofText {
 
     private long textWidth = 8306;
 
+    private long sectionWidth = 8306;
+
     private int cellDepth;
 
     private UofText(Element root, UofParts parts) {
@@ -112,7 +114,7 @@ final class UofText {
         List<Element> items = Uof.kids(body);
         boolean leading = !items.isEmpty() && Uof.name(items.get(0)).equals("分节");
         Element section = leading ? items.get(0) : null;
-        textWidth = textWidth(section);
+        textWidth = sectionWidth = textWidth(section);
         int count = items.size();
         int ends = -1;
         for (int i = leading ? 1 : 0; i < count; i++) {
@@ -123,7 +125,7 @@ final class UofText {
                 while (ends < count && !Uof.name(items.get(ends)).equals("分节")) {
                     ends++;
                 }
-                textWidth = textWidth(ends < count ? items.get(ends) : null);
+                textWidth = sectionWidth = textWidth(ends < count ? items.get(ends) : null);
             }
             switch (Uof.name(e)) {
                 case "段落" -> paragraph(doc, e, null, 0);
@@ -132,7 +134,7 @@ final class UofText {
                     if (leading) {
                         doc.append("<w:p><w:pPr>").append(sectPr(section)).append("</w:pPr></w:p>");
                         section = e;
-                        textWidth = textWidth(section);
+                        textWidth = sectionWidth = textWidth(section);
                     } else {
                         doc.append("<w:p><w:pPr>").append(sectPr(e)).append("</w:pPr></w:p>");
                         section = null;
@@ -367,6 +369,22 @@ final class UofText {
     }
 
     private void note(StringBuilder b, Element n, String rPr, boolean foot, List<String> after, int depth)
+            throws IOException {
+        long width = textWidth;
+        int cells = cellDepth;
+        if (noteDepth == 0) {
+            textWidth = sectionWidth;
+            cellDepth = 0;
+        }
+        try {
+            noteBody(b, n, rPr, foot, after, depth);
+        } finally {
+            textWidth = width;
+            cellDepth = cells;
+        }
+    }
+
+    private void noteBody(StringBuilder b, Element n, String rPr, boolean foot, List<String> after, int depth)
             throws IOException {
         if (noteDepth > 0) {
             for (Element e : Uof.kids(n)) {
@@ -907,7 +925,7 @@ final class UofText {
                 for (int i = col; i < col + span && i < columns; i++) {
                     inner += widths[i];
                 }
-                textWidth = Math.max(720, inner - 216);
+                textWidth = Math.max(1, Math.max(Math.min(720, inner), inner - 216));
                 cellDepth++;
                 try {
                     for (Element k : Uof.kids(c)) {
