@@ -55,6 +55,7 @@ final class SvgText {
         float pathAngle;
         Element path;
         int anchorIndex;
+        float inlineStart;
         float scaleX = 1;
         GlyphRun shaped;
         boolean inUnit;
@@ -662,6 +663,7 @@ final class SvgText {
                 float oy = (asc + desc) / 2 + c.size / 2;
                 c.x = column + ox * cos - oy * sin;
                 c.y = pen + ox * sin + oy * cos;
+                c.inlineStart = pen + oy - c.size;
                 c.rotate = extra;
                 c.advance = h;
                 pen += c.size;
@@ -688,6 +690,7 @@ final class SvgText {
                     Ch u = l.chars.get(k);
                     u.x = column - b;
                     u.y = pen;
+                    u.inlineStart = pen;
                     u.rotate = 90;
                     u.advance = k == i ? w : 0;
                     u.inUnit = k != i;
@@ -706,6 +709,7 @@ final class SvgText {
                 float b = (asc + desc) / 2;
                 c.x = column - b * cos;
                 c.y = pen - b * sin;
+                c.inlineStart = pen;
                 c.rotate = 90 + extra;
                 c.advance = h;
                 pen += h;
@@ -728,7 +732,7 @@ final class SvgText {
                 if (c.skipped) {
                     continue;
                 }
-                float top = upright(c.cp) ? c.y - c.size : c.y;
+                float top = c.inlineStart;
                 float bottom = c.anchorIndex / 1000f;
                 start = Float.isNaN(start) ? top : Math.min(start, top);
                 end = Float.isNaN(end) ? bottom : Math.max(end, bottom);
@@ -737,12 +741,13 @@ final class SvgText {
                 continue;
             }
             float shift = a.equals("middle") ? -(end - start) / 2 : a.equals("end") ? -(end - start) : 0;
-            shift += (upright(first.cp) ? first.y - first.size : first.y) - start;
+            shift += first.inlineStart - start;
             if (shift == 0) {
                 continue;
             }
             for (int k = ch[0]; k <= ch[1]; k++) {
                 l.chars.get(k).y += shift;
+                l.chars.get(k).inlineStart += shift;
             }
         }
     }
@@ -769,7 +774,7 @@ final class SvgText {
             return;
         }
         Ch a = l.chars.get(first);
-        float top = upright(a.cp) ? a.y - a.size : a.y;
+        float top = a.inlineStart;
         float bottom = l.chars.get(last).anchorIndex / 1000f;
         float have = bottom - top;
         if (!(have > 0)) {
@@ -782,6 +787,7 @@ final class SvgText {
                     continue;
                 }
                 c.y = top + (c.y - top) * k;
+                c.inlineStart = top + (c.inlineStart - top) * k;
                 c.anchorIndex = Math.round((top + (c.anchorIndex / 1000f - top) * k) * 1000);
                 if (!upright(c.cp)) {
                     c.scaleX = k;
@@ -799,6 +805,7 @@ final class SvgText {
                     k++;
                 }
                 c.y += extra * k;
+                c.inlineStart += extra * k;
                 c.anchorIndex += Math.round(extra * k * 1000);
             }
         }
@@ -905,10 +912,47 @@ final class SvgText {
                 Ch first = l.chars.get(idx.get(seg[0]));
                 StringBuilder t = new StringBuilder();
                 boolean hard = rtl;
+                boolean script = rtl;
                 for (int k = seg[0]; k < seg[1]; k++) {
                     int cp = l.chars.get(idx.get(k)).cp;
                     t.appendCodePoint(cp);
                     hard |= complex(cp) || marked(cp);
+                    script |= complex(cp);
+                }
+                if (hard && !script && first.face.shapeable() && (spacing(first.style, "letter-spacing") != 0
+                        || spacing(first.style, "word-spacing") != 0)) {
+                    int k = seg[0];
+                    while (k < seg[1]) {
+                        int end = k + 1;
+                        while (end < seg[1] && marked(l.chars.get(idx.get(end)).cp)) {
+                            end++;
+                        }
+                        Ch base = l.chars.get(idx.get(k));
+                        float w;
+                        if (end - k > 1) {
+                            StringBuilder cluster = new StringBuilder();
+                            for (int j = k; j < end; j++) {
+                                cluster.appendCodePoint(l.chars.get(idx.get(j)).cp);
+                            }
+                            GlyphRun g = base.face.shape(cluster.toString(), false);
+                            w = g.width(base.size);
+                            base.shaped = g;
+                        } else {
+                            w = Character.isISOControl(base.cp) ? 0 : base.face.advance(base.cp, base.size);
+                        }
+                        for (int j = k; j < end; j++) {
+                            Ch c = l.chars.get(idx.get(j));
+                            c.x = pen;
+                            c.y = py;
+                            c.rotate = rotate;
+                            c.advance = j == k ? w : 0;
+                            c.inUnit = j != k;
+                        }
+                        pen += w + spacing(base.style, "letter-spacing")
+                                + (base.cp == ' ' ? spacing(base.style, "word-spacing") : 0);
+                        k = end;
+                    }
+                    continue;
                 }
                 if (hard && first.face.shapeable()) {
                     GlyphRun g = first.face.shape(t.toString(), rtl);
@@ -960,7 +1004,8 @@ final class SvgText {
         int last = -1;
         int count = 0;
         for (int i = from; i < to; i++) {
-            if (!l.chars.get(i).skipped) {
+            Ch c = l.chars.get(i);
+            if (!c.skipped && !c.inUnit) {
                 if (first < 0) {
                     first = i;
                 }
@@ -980,7 +1025,7 @@ final class SvgText {
         boolean glyphs = SvgDoc.lower(SvgDoc.attr(text, "lengthAdjust")).equals("spacingandglyphs");
         if (glyphs) {
             float k = want / have;
-            for (int i = first; i <= last; i++) {
+            for (int i = first; i < to; i++) {
                 Ch c = l.chars.get(i);
                 if (!c.skipped) {
                     c.x = a.x + (c.x - a.x) * k;
@@ -990,11 +1035,14 @@ final class SvgText {
             }
         } else if (count > 1) {
             float extra = (want - have) / (count - 1);
-            int k = 0;
-            for (int i = first; i <= last; i++) {
+            int k = -1;
+            for (int i = first; i < to; i++) {
                 Ch c = l.chars.get(i);
                 if (!c.skipped) {
-                    c.x += extra * k++;
+                    if (!c.inUnit) {
+                        k++;
+                    }
+                    c.x += extra * k;
                 }
             }
         }

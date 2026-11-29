@@ -334,7 +334,7 @@ final class SvgFilter {
             if (m == null) {
                 return null;
             }
-            fades |= m[18] != 1 || m[15] != 0 || m[16] != 0 || m[17] != 0 || m[19] != 0;
+            fades |= m[18] != 1 || m[15] != 0 || m[16] != 0 || m[17] != 0 || m[19] != 0 || clamps(m);
             out.add(m);
         }
         if (out.isEmpty()) {
@@ -359,6 +359,22 @@ final class SvgFilter {
             return null;
         }
         return out;
+    }
+
+    private static boolean clamps(float[] m) {
+        for (int row = 0; row < 3; row++) {
+            double lo = m[row * 5 + 4];
+            double hi = lo;
+            for (int col = 0; col < 4; col++) {
+                float k = m[row * 5 + col];
+                lo += Math.min(0, k);
+                hi += Math.max(0, k);
+            }
+            if (lo < -1e-6 || hi > 1 + 1e-6) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void applySteps(SvgDraw d, List<Step> steps, Element e, SvgStyle s, Rectangle2D bbox,
@@ -393,8 +409,14 @@ final class SvgFilter {
         }
         int w = Math.max(1, (int) Math.ceil(device.getWidth() * scale));
         int h = Math.max(1, (int) Math.ceil(device.getHeight() * scale));
-        device = new Rectangle2D.Double(device.getX(), device.getY() + device.getHeight() - h / scale, w / scale,
-                h / scale);
+        if ((long) w * h > MAX_PIXELS) {
+            int[] fit = fit(device.getWidth() * scale, device.getHeight() * scale);
+            w = fit[0];
+            h = fit[1];
+        } else {
+            device = new Rectangle2D.Double(device.getX(), device.getY() + device.getHeight() - h / scale, w / scale,
+                    h / scale);
+        }
         d.charge((long) w * h * (steps.size() + 1));
         if (d.spent()) {
             return;
@@ -411,10 +433,19 @@ final class SvgFilter {
                 stirling.software.officeconvert.memory.Admission.jvm().enter(bytes);
         try {
             filtered(d, steps, form, new Frame(device, null, null), w, h, toPixel, bbox, s,
-                    shadowLast(steps) ? content : null, region);
+                    shadowLast(steps), region);
         } finally {
             ticket.close();
         }
+    }
+
+    static int[] fit(double cw, double ch) {
+        double fw = Math.max(1, cw);
+        double fh = Math.max(1, ch);
+        double f = Math.min(1, Math.sqrt(MAX_PIXELS / (fw * fh)));
+        int w = (int) Math.max(1, Math.min(MAX_PIXELS, Math.floor(fw * f)));
+        int h = (int) Math.max(1, Math.min(MAX_PIXELS / w, Math.floor(fh * f)));
+        return new int[] {w, h};
     }
 
     private static boolean directional(SvgDraw d, List<Step> steps) {
@@ -459,6 +490,13 @@ final class SvgFilter {
         }
         int w = Math.max(1, (int) Math.ceil(region.getWidth() * kx));
         int h = Math.max(1, (int) Math.ceil(region.getHeight() * ky));
+        if ((long) w * h > MAX_PIXELS) {
+            int[] fit = fit(region.getWidth() * kx, region.getHeight() * ky);
+            w = fit[0];
+            h = fit[1];
+            kx = w / region.getWidth();
+            ky = h / region.getHeight();
+        }
         d.charge((long) w * h * (steps.size() + 1));
         if (d.spent()) {
             return;
@@ -481,7 +519,7 @@ final class SvgFilter {
         try {
             filtered(d, steps, form, new Frame(null, grid,
                     new Rectangle2D.Double(0, 0, region.getWidth() * kx, region.getHeight() * ky)), w, h, toPixel, bbox, s,
-                    shadowLast(steps) ? content : null, region);
+                    shadowLast(steps), region);
         } finally {
             ticket.close();
         }
@@ -489,11 +527,11 @@ final class SvgFilter {
 
     private static boolean shadowLast(List<Step> steps) {
         Step last = steps.get(steps.size() - 1);
-        return last.element() == null && last.kind().equals("drop-shadow");
+        return steps.size() == 1 && last.element() == null && last.kind().equals("drop-shadow");
     }
 
     private static void filtered(SvgDraw d, List<Step> steps, PDFormXObject form, Frame device, int w, int h,
-            AffineTransform toPixel, Rectangle2D bbox, SvgStyle s, SvgDraw.Content over, Rectangle2D region)
+            AffineTransform toPixel, Rectangle2D bbox, SvgStyle s, boolean over, Rectangle2D region)
             throws IOException {
         Img src = rasterize(form, device, w, h);
         Img result = src;
@@ -501,7 +539,7 @@ final class SvgFilter {
             Step st = steps.get(i);
             stirling.software.officeconvert.extract.PdfFiles.stopIfInterrupted();
             result = st.element() != null ? run(d, st.element(), bbox, toPixel, result, device)
-                    : function(st, result, toPixel, s, over != null && i == steps.size() - 1);
+                    : function(st, result, toPixel, s, over && i == steps.size() - 1);
             if (result == null) {
                 return;
             }
@@ -531,11 +569,18 @@ final class SvgFilter {
         } finally {
             cs.restoreGraphicsState();
         }
-        if (over != null) {
+        if (over) {
             d.canvas.save();
             try {
                 d.canvas.clip(region);
-                over.draw();
+                PDPageContentStream fs = d.canvas.stream();
+                fs.saveGraphicsState();
+                try {
+                    fs.transform(new Matrix(d.rawInverse()));
+                    fs.drawForm(form);
+                } finally {
+                    fs.restoreGraphicsState();
+                }
             } finally {
                 d.canvas.restore();
             }

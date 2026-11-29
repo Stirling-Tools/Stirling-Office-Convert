@@ -92,6 +92,7 @@ final class SvgDraw {
     List<float[]> recolour;
     Element filtering;
     private int markerLoops;
+    private Set<Element> maskOuter = Set.of();
 
     record Paint(int rgb, float alpha, Element server, boolean none, String fallback, AffineTransform space,
             Rectangle2D box) {
@@ -614,6 +615,8 @@ final class SvgDraw {
                 bbox = bbox(e, s, tag, 0);
             }
             Rectangle2D box = bbox;
+            Rectangle2D filterBox = e == doc.root && rootView != null && box != null
+                    ? rootView.createTransformedShape(box).getBounds2D() : box;
             if (clipShape != null) {
                 canvas.clip(clipShape);
             }
@@ -621,7 +624,7 @@ final class SvgDraw {
             Element clipEl = clipAsMask ? clip : null;
             composite(() -> {
                 if (filtered) {
-                    SvgFilter.apply(this, filterRef, e, s, box, () -> content(e, s, tag, depth, useDepth, 1));
+                    SvgFilter.apply(this, filterRef, e, s, filterBox, () -> content(e, s, tag, depth, useDepth, 1));
                 } else {
                     content(e, s, tag, depth, useDepth, 1);
                 }
@@ -745,7 +748,14 @@ final class SvgDraw {
         boolean alphaMask = false;
         if (mask != null) {
             int loops = markerLoops;
-            maskForm = maskForm(mask, e, s, bbox, ctm);
+            Set<Element> outer = maskOuter;
+            maskOuter = Collections.newSetFromMap(new IdentityHashMap<>());
+            maskOuter.addAll(active);
+            try {
+                maskForm = maskForm(mask, e, s, bbox, ctm);
+            } finally {
+                maskOuter = outer;
+            }
             alphaMask = SvgDoc.lower(domStyle(mask).own("mask-type", SvgDoc.attr(mask, "mask-type"))).equals("alpha");
             if (markerLoops > loops) {
                 maskForm = null;
@@ -2186,8 +2196,13 @@ final class SvgDraw {
         double a = dx * dx + dy * dy - dr * dr;
         double b = qx * dx + qy * dy + geo[2] * dr;
         double c = qx * qx + qy * qy - geo[2] * geo[2];
-        if (Math.abs(a) < 1e-12) {
-            return Math.abs(b) < 1e-12 ? 1 : c / (2 * b);
+        double scale = dx * dx + dy * dy + dr * dr;
+        if (!(scale > 0)) {
+            return 1;
+        }
+        if (Math.abs(a) <= 1e-9 * scale) {
+            double t = c / (2 * b);
+            return Double.isFinite(t) ? t : 1;
         }
         double disc = b * b - a * c;
         if (disc < 0) {
@@ -2448,8 +2463,10 @@ final class SvgDraw {
             groups++;
             float outerScale = dashScale;
             double outerLength = dashedLength;
+            AffineTransform outerRaw = rawOverride;
             dashScale = 1;
             dashedLength = 0;
+            rawOverride = null;
             try {
                 cell.transform(content);
                 if (vbt != null) {
@@ -2457,6 +2474,7 @@ final class SvgDraw {
                 }
                 group(contentOwner, ps, 0, 0, null);
             } finally {
+                rawOverride = outerRaw;
                 dashScale = outerScale;
                 dashedLength = outerLength;
                 groups--;
@@ -2890,13 +2908,13 @@ final class SvgDraw {
 
     private final Map<Element, List<Element>> markerPatterns = new IdentityHashMap<>();
 
-    private boolean refersToActive(Element root) {
+    private Element activeUnder(Element root) {
         for (Element t : markerPatterns.computeIfAbsent(root, this::patternsUnder)) {
             if (active.contains(t)) {
-                return true;
+                return t;
             }
         }
-        return false;
+        return null;
     }
 
     private List<Element> patternsUnder(Element root) {
@@ -2933,10 +2951,14 @@ final class SvgDraw {
         if (groups >= MAX_GROUP_DEPTH || spent()) {
             return;
         }
-        if (refersToActive(m) || !active.add(m)) {
-            markerLoops++;
+        Element loop = active.contains(m) ? m : activeUnder(m);
+        if (loop != null) {
+            if (maskOuter.contains(loop)) {
+                markerLoops++;
+            }
             return;
         }
+        active.add(m);
         try {
             SvgStyle ms = domStyle(m);
             if (ms.own("display", "inline").equalsIgnoreCase("none")) {
