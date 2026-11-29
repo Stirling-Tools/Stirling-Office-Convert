@@ -1008,6 +1008,75 @@ class PsdPageTest {
     }
 
     @Test
+    void aGradientOuterGlowWithoutReadableStopsIsLeftOutWithAWarning() throws IOException {
+        PsdFixture f = new PsdFixture(16, 16);
+        f.hasMerged = false;
+        f.flat(255).flat(255).flat(255);
+        Desc glow = new Desc("OrGl").bool("enab", true).bool("present", true).en("Md  ", "BlnM", "Nrml")
+                .obj("Grad", new Desc("Grdn").list("Clrs")).unit("Opct", "#Prc", 100).unit("blur", "#Pxl", 3)
+                .unit("Ckmt", "#Prc", 50);
+        byte[] d = new Desc("null").bool("masterFXSwitch", true).obj("OrGl", glow).bytes(true);
+        byte[] fx = new byte[d.length + 4];
+        System.arraycopy(d, 0, fx, 4, d.length);
+        f.layers.add(new PsdFixture.Layer().rect(4, 4, 12, 12).fill(-1, 255).fill(0, 0).fill(1, 0).fill(2, 0)
+                .block("lfx2", fx));
+        OfficeToPdf.Result r = convert(f, "stopless-glow.psd");
+        assertTrue(r.warnings().stream().anyMatch(w -> w.contains("outer glow")), r.warnings().toString());
+        try (PDDocument pdf = open("stopless-glow.psd")) {
+            byte[] s = samples(image(pdf.getPage(0)));
+            assertArrayEquals(new int[] {255, 255, 255}, ints(s, (8 * 16 + 3) * 3));
+        }
+    }
+
+    @Test
+    void anEffectWithAnUnreadableOpacityIsLeftOutWithoutDarkeningTheRow() throws IOException {
+        PsdFixture f = new PsdFixture(16, 16);
+        f.hasMerged = false;
+        f.flat(255).flat(255).flat(255);
+        Desc glow = new Desc("OrGl").bool("enab", true).bool("present", true).en("Md  ", "BlnM", "Nrml")
+                .obj("Clr ", rgb(0, 0, 0)).dbl("Opct", Double.NaN).unit("blur", "#Pxl", 3).unit("Ckmt", "#Prc", 50);
+        byte[] d = new Desc("null").bool("masterFXSwitch", true).obj("OrGl", glow).bytes(true);
+        byte[] fx = new byte[d.length + 4];
+        System.arraycopy(d, 0, fx, 4, d.length);
+        f.layers.add(new PsdFixture.Layer().rect(4, 4, 12, 12).fill(-1, 255).fill(0, 200).fill(1, 200).fill(2, 200)
+                .block("lfx2", fx));
+        OfficeToPdf.Result r = convert(f, "nan-glow.psd");
+        assertTrue(r.warnings().stream().anyMatch(w -> w.contains("outer glow")), r.warnings().toString());
+        try (PDDocument pdf = open("nan-glow.psd")) {
+            byte[] s = samples(image(pdf.getPage(0)));
+            assertArrayEquals(new int[] {255, 255, 255}, ints(s, (8 * 16) * 3));
+            assertArrayEquals(new int[] {200, 200, 200}, ints(s, (8 * 16 + 8) * 3));
+        }
+    }
+
+    @Test
+    void aPatternWithAShortRowIsLeftOutWithAWarning() throws IOException {
+        PsdFixture f = new PsdFixture(4, 1);
+        f.hasMerged = false;
+        f.flat(255).flat(255).flat(255);
+        f.global("Patt", PsdFixture.pattern("p1", 2, 1, new byte[] {10, (byte) 200}, new byte[] {20, 100},
+                new byte[] {30}));
+        f.layers.add(new PsdFixture.Layer().rect(0, 0, 0, 0).block("PtFl", PsdFixture.patternFill("p1")));
+        OfficeToPdf.Result r = convert(f, "short-pattern.psd");
+        assertTrue(r.warnings().stream().anyMatch(w -> w.contains("pattern fill")), r.warnings().toString());
+    }
+
+    @Test
+    void aSolidFillMissingAColourComponentIsLeftOutWithAWarning() throws IOException {
+        PsdFixture f = new PsdFixture(4, 1);
+        f.hasMerged = false;
+        f.flat(255).flat(255).flat(255);
+        Desc partial = new Desc("RGBC").dbl("Rd  ", 255).dbl("Bl  ", 255);
+        f.layers.add(new PsdFixture.Layer().rect(0, 0, 0, 0)
+                .block("SoCo", new Desc("null").obj("Clr ", partial).bytes(true)));
+        OfficeToPdf.Result r = convert(f, "partial-fill.psd");
+        assertTrue(r.warnings().stream().anyMatch(w -> w.contains("fill layer")), r.warnings().toString());
+        try (PDDocument pdf = open("partial-fill.psd")) {
+            assertArrayEquals(new int[] {255, 255, 255}, ints(samples(image(pdf.getPage(0))), 0));
+        }
+    }
+
+    @Test
     void aPatternTooLargeToHoldIsLeftOutWithAWarning() throws IOException {
         PsdFixture f = new PsdFixture(2, 1);
         f.hasMerged = false;

@@ -539,6 +539,16 @@ final class Layers {
                 l.bevel = found.bevel();
                 l.glow = found.glow();
                 l.glowGradient = found.glowGradient();
+                if (l.glowGradient != null) {
+                    if (light) {
+                        lightBytes += len;
+                        l.glowGradient = null;
+                    } else if (!keep(len)) {
+                        l.glowGradient = null;
+                        l.glow = null;
+                        l.effects.add("outer glow");
+                    }
+                }
                 l.innerShadow = found.innerShadow();
                 l.satin = found.satin();
                 l.strokes = found.strokes();

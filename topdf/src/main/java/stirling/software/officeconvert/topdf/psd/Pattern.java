@@ -12,6 +12,8 @@ final class Pattern {
 
     private static final int MAX_CHANNELS = 64;
 
+    private static final byte[] DAMAGED = new byte[0];
+
     final int width;
 
     final int height;
@@ -127,6 +129,9 @@ final class Pattern {
             }
             if (i <= components && len >= 23) {
                 planes[i] = channel(src, c, start + len, width, height);
+                if (planes[i] == DAMAGED) {
+                    return null;
+                }
             }
             c.seek(start + len);
         }
@@ -197,7 +202,7 @@ final class Pattern {
         } finally {
             rows.close();
         }
-        return out;
+        return rows.damaged ? DAMAGED : out;
     }
 
     void row(int y, int width, double originX, double originY, double scale, float[] out, int stride, int n) {

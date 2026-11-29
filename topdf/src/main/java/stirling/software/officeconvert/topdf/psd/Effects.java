@@ -69,6 +69,10 @@ final class Effects {
                 }
                 float[] color = fx.color("Clr ");
                 float opacity = (float) (fx.number("Opct", 100) / 100);
+                if (!Float.isFinite(opacity)) {
+                    into.add(e.getValue());
+                    continue;
+                }
                 int mode = blend(fx.enumValue("Md  "));
                 if (e.getValue().equals("color overlay") && color != null && (overlay == null || overlay.gradient() != null)) {
                     if (overlay != null) {
@@ -294,7 +298,7 @@ final class Effects {
         c.fully(b);
         Descriptor d = b.length > 8 ? Descriptor.read(b, 4) : null;
         float[] parsed = d == null ? null : d.color("Clr ");
-        if (parsed != null) {
+        if (parsed != null && finite(parsed)) {
             return parsed;
         }
         double r = number(b, "Rd  ");
@@ -315,6 +319,15 @@ final class Effects {
             return new float[] {(float) (1 - gray / 100)};
         }
         return null;
+    }
+
+    private static boolean finite(float[] color) {
+        for (float v : color) {
+            if (!Float.isFinite(v)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     static double number(byte[] b, String key) {

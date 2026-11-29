@@ -1483,6 +1483,14 @@ final class Composer {
             return;
         }
         Layers.Layer l = node.layer;
+        if (l.glow != null && l.glowGradient != null && node.glowGradient == null) {
+            node.glowGradient = Gradient.of(l.glowGradient, n, this::solid);
+            if (node.glowGradient == null) {
+                effects.add("outer glow");
+                l.glow = null;
+                l.glowGradient = null;
+            }
+        }
         int e = LayerEffects.extent(l.stroke, l.shadow, l.bevel, l.glow, l.innerShadow);
         for (LayerEffects.Stroke s : l.strokes) {
             e = Math.max(e, LayerEffects.extent(s, null, null, null, null));
@@ -1736,11 +1744,7 @@ final class Composer {
             return;
         }
         if (node.glowGradient == null) {
-            node.glowGradient = Gradient.of(d, n, this::solid);
-            if (node.glowGradient == null) {
-                drawEffect(dest, fx, fx.glow, g.color(), g.opacity(), g.blend(), layerOpacity, null, clip);
-                return;
-            }
+            return;
         }
         float[] src = buffer();
         for (int x = 0; x < width; x++) {
