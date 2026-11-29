@@ -15,7 +15,7 @@ allprojects {
     }
 }
 
-val vulnerableFloors = listOf(libs.jackson.core, libs.jackson.databind, libs.log4j.api)
+val vulnerableFloors = listOf(libs.log4j.api)
 
 subprojects {
     apply(plugin = "java")
@@ -27,7 +27,7 @@ subprojects {
         }
     }
 
-    // floors for vulnerable transitive versions (POI -> log4j-api, veraPDF -> jackson)
+    // floors for vulnerable transitive versions (POI -> log4j-api)
     dependencies {
         constraints {
             vulnerableFloors.forEach { "implementation"(it) }
