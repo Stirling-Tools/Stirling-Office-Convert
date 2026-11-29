@@ -1,5 +1,6 @@
 package stirling.software.officeconvert.topdf.xps;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -157,11 +158,12 @@ class XpsToPdfTest {
         Map<String, byte[]> parts = xps(List.of(page("<Glyphs Fill='#FF000000' FontUri='/Resources/" + GUID
                 + ".odttf' FontRenderingEmSize='40' OriginX='100' OriginY='200' UnicodeString='Obfuscated'/>")));
         byte[] font = TestFonts.bundled().clone();
-        byte[] key = XpsFonts.guidKey("/Resources/" + GUID + ".odttf");
-        assertNotNull(key);
-        assertEquals((byte) 0xF0, key[0]);
-        assertEquals((byte) 0x3C, key[15]);
-        assertEquals((byte) 0x0F, key[12]);
+        String hex = GUID.replace("-", "");
+        byte[] key = new byte[16];
+        for (int i = 0; i < 16; i++) {
+            key[15 - i] = (byte) Integer.parseInt(hex.substring(2 * i, 2 * i + 2), 16);
+        }
+        assertArrayEquals(key, XpsFonts.guidKey("/Resources/" + GUID + ".odttf"));
         for (int i = 0; i < 32; i++) {
             font[i] ^= key[i % 16];
         }
@@ -403,21 +405,23 @@ class XpsToPdfTest {
 
     @Test
     void pathOpacityAppliesAfterFillAndStrokeAreComposited() throws IOException {
-        String fill = "<Path.Fill><LinearGradientBrush MappingMode='Absolute' StartPoint='0,0' EndPoint='300,0'>"
+        String gradient = "<Path.Fill><LinearGradientBrush MappingMode='Absolute' StartPoint='0,0' EndPoint='300,0'>"
                 + "<LinearGradientBrush.GradientStops><GradientStop Color='#FF000000' Offset='0'/>"
                 + "<GradientStop Color='#FF000000' Offset='1'/></LinearGradientBrush.GradientStops>"
                 + "</LinearGradientBrush></Path.Fill>";
-        Path in = write("pathopacity.xps", xps(List.of(page("<Path Opacity='0.5' Stroke='#FF000000'"
-                + " StrokeThickness='40' Data='M 50,50 L 250,50 250,250 50,250 Z'>" + fill + "</Path>"))));
-        Path out = dir.resolve("pathopacity.pdf");
-        convert(in, out);
-        try (PDDocument pdf = Loader.loadPDF(out.toFile())) {
-            int inside = pixel(pdf, 0, 150, 150).getRed();
-            int edge = pixel(pdf, 0, 150, 60).getRed();
-            int strokeOnly = pixel(pdf, 0, 150, 40).getRed();
-            assertTrue(inside > 100 && inside < 160, "inside " + inside);
-            assertTrue(strokeOnly > 100 && strokeOnly < 160, "stroke " + strokeOnly);
-            assertTrue(Math.abs(inside - edge) < 12, inside + " vs " + edge);
+        for (String fill : List.of(gradient, "<Path.Fill><SolidColorBrush Color='#FF000000'/></Path.Fill>")) {
+            Path in = write("pathopacity.xps", xps(List.of(page("<Path Opacity='0.5' Stroke='#FF000000'"
+                    + " StrokeThickness='40' Data='M 50,50 L 250,50 250,250 50,250 Z'>" + fill + "</Path>"))));
+            Path out = dir.resolve("pathopacity.pdf");
+            convert(in, out);
+            try (PDDocument pdf = Loader.loadPDF(out.toFile())) {
+                int inside = pixel(pdf, 0, 150, 150).getRed();
+                int edge = pixel(pdf, 0, 150, 60).getRed();
+                int strokeOnly = pixel(pdf, 0, 150, 40).getRed();
+                assertTrue(inside > 100 && inside < 160, "inside " + inside);
+                assertTrue(strokeOnly > 100 && strokeOnly < 160, "stroke " + strokeOnly);
+                assertTrue(Math.abs(inside - edge) < 12, inside + " vs " + edge);
+            }
         }
     }
 

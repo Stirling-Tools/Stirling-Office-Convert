@@ -821,7 +821,7 @@ final class XpsRenderer {
             boolean evenOdd = g.fill.getWindingRule() == Path2D.WIND_EVEN_ODD;
             if (fill != null && fill.kind().equals("SolidColorBrush") && stroke != null
                     && stroke.kind().equals("SolidColorBrush") && !g.strokeDiffers() && !ownCaps(e)
-                    && clippedMiters(e, g.fill) == null) {
+                    && clippedMiters(e, g.fill) == null && opacity >= 1) {
                 double fa = fill.color().alpha() * fill.opacity() * opacity;
                 double sa = stroke.color().alpha() * stroke.opacity() * opacity;
                 if (fa < 1 || sa < 1) {

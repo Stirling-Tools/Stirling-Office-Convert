@@ -409,11 +409,9 @@ final class XpsFonts {
         for (int i = 0; i < 16; i++) {
             s[i] = (byte) Integer.parseInt(hex.substring(2 * i, 2 * i + 2), 16);
         }
-        byte[] net = {s[3], s[2], s[1], s[0], s[5], s[4], s[7], s[6], s[8], s[9], s[10], s[11], s[12], s[13], s[14],
-            s[15]};
         byte[] key = new byte[16];
         for (int i = 0; i < 16; i++) {
-            key[i] = net[15 - i];
+            key[i] = s[15 - i];
         }
         return key;
     }
