@@ -464,7 +464,7 @@ final class Flow {
         RunStyle s = look.run();
         RunStyle plain = new RunStyle(s.font(), s.size(), false, false, false, false, s.rgb(), -1, 0, false, 0,
                 s.scale(), false, -1);
-        float measured = Glyphs.measured("\u00a0", s.size(), s.font(), false, false);
+        float measured = Glyphs.drawn(0xA0, s.size(), s.font(), false, false);
         float space = measured > 0 ? measured : Measure.width("\u00a0", plain);
         RunStyle g = new RunStyle(s.font(), s.size(), false, false, false, false, s.rgb(), -1, 0, false,
                 Math.min(MAX_INLINE_GAP, pt) - space, s.scale(), false, -1);

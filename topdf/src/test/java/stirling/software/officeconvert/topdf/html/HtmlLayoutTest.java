@@ -1101,6 +1101,35 @@ class HtmlLayoutTest {
     }
 
     @Test
+    void inlinePaddingIsKeptWhenTheFontHasNoNoBreakSpace() throws IOException {
+        Path fonts = Files.createDirectories(dir.resolve("spaceless-fonts"));
+        Files.write(fonts.resolve("Spaceless.ttf"), TestFonts.withGlyphs("Spaceless", 'i'));
+        OfficeToPdf.Options options = OfficeToPdf.Options.defaults()
+                .fonts(FontSet.builder().directory(fonts).systemFonts(false).build());
+        Laid l = lay("<p style=\"font-family:Spaceless\">alpha <code style=\"font-family:Spaceless;"
+                + "font-size:100pt;padding-left:2pt\">xx</code></p><p style=\"font-family:Spaceless\">alpha "
+                + "<code style=\"font-family:Spaceless;font-size:100pt\">xx</code></p>", options);
+        List<Word> ends = l.words().stream().filter(w -> w.text().endsWith("xx")).toList();
+        assertEquals(2, ends.size(), l.words().toString());
+        assertEquals(2, ends.get(0).right() - ends.get(1).right(), 0.5f, l.words().toString());
+    }
+
+    @Test
+    void remBorderShorthandsAreReadAgainForEachDocument() {
+        String all = "100000000000000000000000000000000000000rem solid";
+        try {
+            Css.rootSize(12);
+            BoxCss.shorthand(all);
+            Css.rootSize(1);
+            BoxCss.Shorthand at1 = BoxCss.shorthand(all);
+            assertEquals("100000000000000000000000000000000000000rem", at1.width());
+            assertEquals("solid", at1.style());
+        } finally {
+            Css.clearRootSize();
+        }
+    }
+
+    @Test
     void remBorderWidthsFollowEachDocumentsRootSize() {
         Map<String, String> d = Map.of("border-bottom", ".25rem solid red");
         try {

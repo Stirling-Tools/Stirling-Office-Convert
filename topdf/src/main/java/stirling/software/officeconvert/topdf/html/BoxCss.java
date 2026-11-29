@@ -169,7 +169,7 @@ final class BoxCss {
             }
         }
         Shorthand parsed = new Shorthand(width, style, color);
-        if (all.length() <= MAX_SHORTHAND_LENGTH && SHORTHANDS.size() < MAX_SHORTHANDS) {
+        if (all.length() <= MAX_SHORTHAND_LENGTH && SHORTHANDS.size() < MAX_SHORTHANDS && !relative(all)) {
             SHORTHANDS.put(all, parsed);
         }
         return parsed;

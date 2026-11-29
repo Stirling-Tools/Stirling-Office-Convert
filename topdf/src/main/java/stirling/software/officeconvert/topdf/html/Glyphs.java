@@ -94,6 +94,13 @@ final class Glyphs {
         return face.eastAsian() ? height * 1.15f : height;
     }
 
+    static float drawn(int cp, float size, String family, boolean bold, boolean italic) {
+        FontLibrary fonts = FONTS.get();
+        FontFace face = fonts == null || family == null ? null : fonts.find(family, bold, italic);
+        FontFace used = face == null || face.covers(cp) ? face : fonts.fallback(cp, face);
+        return used == null ? 0 : used.width(Character.toString(cp), size);
+    }
+
     static float measured(String text, float size, String family, boolean bold, boolean italic) {
         FontLibrary fonts = FONTS.get();
         FontFace face = fonts == null || family == null ? null : fonts.find(family, bold, italic);
