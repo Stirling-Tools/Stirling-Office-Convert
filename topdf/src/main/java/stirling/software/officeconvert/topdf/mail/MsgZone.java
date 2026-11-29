@@ -11,6 +11,7 @@ import java.time.temporal.TemporalAdjusters;
 final class MsgZone {
 
     private static final int MAX_RULES = 1_024;
+    private static final int EFFECTIVE = 0x0002;
 
     private final int bias;
     private final int standardBias;
@@ -42,6 +43,9 @@ final class MsgZone {
             int ruleYear = u16(b, at + 6);
             MsgZone z = new MsgZone(s32(b, at + 22), s32(b, at + 26), s32(b, at + 30), time(b, at + 34),
                     time(b, at + 50));
+            if ((u16(b, at + 4) & EFFECTIVE) != 0) {
+                return z;
+            }
             if (chosen == null || ruleYear <= year && ruleYear > chosenYear) {
                 chosen = z;
                 chosenYear = ruleYear <= year ? ruleYear : Integer.MIN_VALUE;

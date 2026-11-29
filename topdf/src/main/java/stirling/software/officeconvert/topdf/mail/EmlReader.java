@@ -1,6 +1,7 @@
 package stirling.software.officeconvert.topdf.mail;
 
 import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.regex.Pattern;
 
@@ -30,11 +31,19 @@ public final class EmlReader {
         mail.bcc = addresses(root.decodedHeader("Bcc", fallback));
         mail.replyTo = addresses(root.decodedHeader("Reply-To", fallback));
         mail.date = clean(root.decodedHeader("Date", fallback));
-        walk(root, mail, depth);
+        content(root, mail, depth);
         return mail;
     }
 
     private void walk(Mime.Part part, Mail mail, int depth) {
+        if (part.multipart() && part.disposition().equals("attachment")) {
+            attachEntity(part, mail);
+            return;
+        }
+        content(part, mail, depth);
+    }
+
+    private void content(Mime.Part part, Mail mail, int depth) {
         String type = part.type();
         if (part.message() != null) {
             if (nestedCount++ < MAX_NESTED && depth < 8) {
@@ -165,6 +174,21 @@ public final class EmlReader {
         byte[] data = part.body();
         mail.attachments.add(new Mail.Attachment(name, part.type(), data.length, data, part.contentId(),
                 part.location()));
+    }
+
+    private void attachEntity(Mime.Part part, Mail mail) {
+        if (mail.attachments.size() >= 1_000) {
+            return;
+        }
+        String name = part.fileName();
+        byte[] head = ("Content-Type: " + part.header("Content-Type") + "\r\n\r\n")
+                .getBytes(StandardCharsets.UTF_8);
+        byte[] body = part.body();
+        byte[] data = new byte[head.length + body.length];
+        System.arraycopy(head, 0, data, 0, head.length);
+        System.arraycopy(body, 0, data, head.length, body.length);
+        mail.attachments.add(new Mail.Attachment(name == null ? "" : name, part.type(), data.length, data,
+                part.contentId(), part.location()));
     }
 
     private static Mime.Part best(List<Mime.Part> children) {

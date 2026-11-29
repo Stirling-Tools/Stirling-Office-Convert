@@ -119,4 +119,29 @@ class MimeTest {
         RtfBody.Body body = RtfBody.read(rtf.getBytes(StandardCharsets.ISO_8859_1));
         assertTrue(body.content().contains("\u0439\u00e9"), body.content());
     }
+
+    @Test
+    void anAttachedMultipartStaysOneAttachmentAndOutOfTheBody() {
+        String eml = "From: a@example.com\r\nSubject: s\r\nMIME-Version: 1.0\r\n"
+                + "Content-Type: multipart/mixed; boundary=\"o\"\r\n\r\n"
+                + "--o\r\nContent-Type: text/plain\r\n\r\nSee attached\r\n"
+                + "--o\r\nContent-Type: multipart/alternative; boundary=\"i\"\r\n"
+                + "Content-Disposition: attachment; filename=\"forwarded.eml\"\r\n\r\n"
+                + "--i\r\nContent-Type: text/plain\r\n\r\nHidden copy\r\n--i--\r\n--o--\r\n";
+        Mail mail = EmlReader.read(eml.getBytes(StandardCharsets.US_ASCII), new MimeAssets());
+        assertEquals(1, mail.body.size());
+        assertTrue(((Mail.Text) mail.body.get(0)).text().contains("See attached"));
+        assertEquals(1, mail.attachments.size());
+        assertEquals("forwarded.eml", mail.attachments.get(0).name());
+        String saved = new String(mail.attachments.get(0).data(), StandardCharsets.US_ASCII);
+        assertTrue(saved.startsWith("Content-Type: multipart/alternative") && saved.contains("Hidden copy"), saved);
+    }
+
+    @Test
+    void nativeRtfGivesItsPlainText() {
+        String rtf = "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}}{\\colortbl;\\red0\\green0\\blue0;}"
+                + "\\f0 Hello \\b world\\b0\\par Next line}";
+        String text = RtfBody.text(rtf.getBytes(StandardCharsets.ISO_8859_1));
+        assertTrue(text.contains("Hello world") && text.contains("Next line") && !text.contains("Arial"), text);
+    }
 }

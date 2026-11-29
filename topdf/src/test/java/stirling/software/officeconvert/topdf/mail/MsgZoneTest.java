@@ -60,4 +60,33 @@ class MsgZoneTest {
         assertEquals(ZoneOffset.ofHours(-8), pacific.offset(Instant.parse("2023-01-15T12:00:00Z")));
         assertEquals(ZoneOffset.ofHours(-7), pacific.offset(Instant.parse("2023-07-15T12:00:00Z")));
     }
+
+    private static byte[] definition(int[][] rules) {
+        ByteBuffer b = ByteBuffer.allocate(8 + 2 + 66 * rules.length).order(ByteOrder.LITTLE_ENDIAN);
+        b.put((byte) 2).put((byte) 1).putShort((short) 6).putShort((short) 0).putShort((short) 0)
+                .putShort((short) rules.length);
+        for (int[] r : rules) {
+            int start = b.position();
+            b.put((byte) 2).put((byte) 1).putShort((short) 62).putShort((short) r[0]).putShort((short) r[1]);
+            b.position(start + 22);
+            b.putInt(r[2]).putInt(0).putInt(-60);
+            for (int v : new int[] {0, 11, 0, 1, 2, 0, 0, 0}) {
+                b.putShort((short) v);
+            }
+            for (int v : new int[] {0, 3, 0, 2, 2, 0, 0, 0}) {
+                b.putShort((short) v);
+            }
+        }
+        return b.array();
+    }
+
+    @Test
+    void displayUsesTheEffectiveRuleOverALaterYear() {
+        byte[] rules = definition(new int[][] {{2, 2020, 480}, {0, 2024, 420}});
+        assertEquals(ZoneOffset.ofHours(-8),
+                MsgZone.definition(rules, 2026).offset(Instant.parse("2026-01-15T22:00:00Z")));
+        byte[] unflagged = definition(new int[][] {{0, 2020, 480}, {0, 2024, 420}});
+        assertEquals(ZoneOffset.ofHours(-7),
+                MsgZone.definition(unflagged, 2026).offset(Instant.parse("2026-01-15T22:00:00Z")));
+    }
 }

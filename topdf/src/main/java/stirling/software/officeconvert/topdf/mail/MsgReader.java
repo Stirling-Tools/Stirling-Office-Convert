@@ -439,8 +439,15 @@ public final class MsgReader {
                 mail.body.add(new Mail.Text(text != null ? text : b.content()));
                 return;
             }
-            if (b.kind() == RtfBody.Kind.RTF && (depth == 0 || text == null)) {
+            if (b.kind() == RtfBody.Kind.RTF && depth == 0) {
                 mail.rtf = rtf;
+                return;
+            }
+            if (b.kind() == RtfBody.Kind.RTF && text == null) {
+                String shown = RtfBody.text(rtf);
+                if (!shown.isBlank()) {
+                    mail.body.add(new Mail.Text(shown));
+                }
                 return;
             }
         }

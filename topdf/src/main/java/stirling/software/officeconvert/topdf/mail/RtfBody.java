@@ -72,6 +72,12 @@ public final class RtfBody {
         return new Body(kind, r.out.toString());
     }
 
+    static String text(byte[] data) {
+        RtfBody r = new RtfBody(new String(data, StandardCharsets.ISO_8859_1), false);
+        r.run();
+        return r.out.toString();
+    }
+
     static Kind kind(String rtf) {
         int i = 0;
         int n = rtf.length();
