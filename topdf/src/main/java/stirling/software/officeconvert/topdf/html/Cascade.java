@@ -45,6 +45,8 @@ final class Cascade {
     private final Map<String, List<Compiled>> byClass = new HashMap<>();
     private final Map<String, List<Compiled>> byTag = new HashMap<>();
     private final List<Compiled> anyElement = new ArrayList<>();
+    static final String IMAGE_INPUT = "officeconvert.imageInput";
+
     private final Map<Element, List<Hit>> hits = new IdentityHashMap<>();
     private final Map<Element, long[]> ancestry = new IdentityHashMap<>();
     private final Map<String, String> page = new HashMap<>();
@@ -690,15 +692,26 @@ final class Cascade {
             return found;
         }
         found = new ArrayList<>(4);
+        // An image input drawn as an img still matches the stylesheet as the input it is
+        boolean input = e.attributes().userData(IMAGE_INPUT) != null;
         if (work < MAX_MATCH_WORK) {
             Set<Compiled> seen = Collections.newSetFromMap(new IdentityHashMap<>());
             long[] above = ancestry(e);
-            test(e, above, byId.get(e.id()), found, seen);
-            for (String c : e.classNames()) {
-                test(e, above, byClass.get(fold(c)), found, seen);
+            if (input) {
+                e.tagName("input");
             }
-            test(e, above, byTag.get(e.normalName()), found, seen);
-            test(e, above, anyElement, found, seen);
+            try {
+                test(e, above, byId.get(e.id()), found, seen);
+                for (String c : e.classNames()) {
+                    test(e, above, byClass.get(fold(c)), found, seen);
+                }
+                test(e, above, byTag.get(e.normalName()), found, seen);
+                test(e, above, anyElement, found, seen);
+            } finally {
+                if (input) {
+                    e.tagName("img");
+                }
+            }
             found.sort(Comparator.comparingInt(Hit::specificity).thenComparingInt(Hit::order));
             if (work - forgotten >= FORGET_EVERY) {
                 forget();

@@ -4,6 +4,7 @@ import java.io.BufferedOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -148,8 +149,7 @@ final class MailInput {
         if (top.header("Snapshot-Content-Location") != null) {
             return true;
         }
-        String from = top.header("From");
-        if (from != null && from.contains("Saved by")) {
+        if (savedByBrowser(top.header("From"))) {
             return true;
         }
         if (!type.equals("multipart/related")) {
@@ -164,10 +164,27 @@ final class MailInput {
                 && top.header("Message-ID") == null && top.header("Cc") == null;
     }
 
+    static String resolve(String base, String reference) {
+        if (base == null || reference.isEmpty()) {
+            return null;
+        }
+        try {
+            return URI.create(base.strip()).resolve(URI.create(reference)).toString();
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    // Browsers sign a saved page "From: <Saved by Blink>" or "<Saved by Windows Internet Explorer 8>"
+    static boolean savedByBrowser(String from) {
+        String f = from == null ? "" : from.strip();
+        return f.startsWith("<Saved by ") && f.endsWith(">") && f.indexOf('@') < 0;
+    }
+
     private static boolean archived(byte[] head) {
         Mime.Part top = Mime.parse(head);
         String from = top.header("From");
-        return top.header("Snapshot-Content-Location") != null || from != null && from.contains("Saved by");
+        return top.header("Snapshot-Content-Location") != null || savedByBrowser(from);
     }
 
     static String extension(Path source) {
@@ -322,17 +339,23 @@ final class MailInput {
                     }
                 }
             }
-            return MailPage.web(MailCharsets.decode(body, charset), src -> {
+            return MailPage.web(MailCharsets.decode(body, charset), location, (base, src) -> {
                 String s = src.strip();
                 Mime.Part p = pages.get(s);
                 if (p == null && s.regionMatches(true, 0, "cid:", 0, 4)) {
                     p = pages.get("cid:" + s.substring(4).replaceAll("^<|>$", ""));
                 }
                 if (p == null) {
+                    // only names the archive's own parts; nothing is fetched
+                    String resolved = resolve(base, s);
+                    p = resolved == null ? null : pages.get(resolved);
+                }
+                if (p == null) {
                     return null;
                 }
                 String cs = p.charsetName();
-                return MailCharsets.decode(p.body(), cs != null ? cs : MailCharsets.metaCharset(p.body()));
+                return new MailPage.Frame(MailCharsets.decode(p.body(), cs != null ? cs : MailCharsets.metaCharset(p.body())),
+                        p.location() != null ? p.location() : base);
             });
         }
         if (type.startsWith("text/")) {

@@ -186,7 +186,7 @@ public final class DocxWriter implements DocSink, Closeable {
                     + "<w:footnote w:type=\"continuationSeparator\" w:id=\"0\"><w:p><w:pPr><w:spacing w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/></w:pPr><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>";
             subPart("word/footnotes.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<w:footnotes " + NS + ">" + sep + footnotes + "</w:footnotes>");
         }
-        entry("word/styles.xml", StylesPart.xml(styleSheet));
+        entry("word/styles.xml", StylesPart.xml(styleSheet, ctx.exactSizes));
         Map<String, String> embeds = embedFonts();
         entry("word/settings.xml", PackageParts.settings(hf, hasFootnotes(), styleSheet.hyphenation, !embeds.isEmpty(),
                 ctx.exactSizes));

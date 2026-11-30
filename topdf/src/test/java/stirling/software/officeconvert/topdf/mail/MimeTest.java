@@ -138,6 +138,46 @@ class MimeTest {
     }
 
     @Test
+    void anAttachedAlternativeIsNotPickedAsTheBody() {
+        String eml = "From: a@example.com\r\nSubject: s\r\nMIME-Version: 1.0\r\n"
+                + "Content-Type: multipart/alternative; boundary=\"o\"\r\n\r\n"
+                + "--o\r\nContent-Type: text/plain\r\n\r\nPlain body\r\n"
+                + "--o\r\nContent-Type: multipart/mixed; boundary=\"i\"\r\nContent-Disposition: attachment\r\n\r\n"
+                + "--i\r\nContent-Type: text/html\r\n\r\n<p>Saved</p>\r\n--i--\r\n--o--\r\n";
+        Mail mail = EmlReader.read(eml.getBytes(StandardCharsets.US_ASCII), new MimeAssets());
+        assertEquals(1, mail.body.size());
+        assertTrue(((Mail.Text) mail.body.get(0)).text().contains("Plain body"));
+    }
+
+    @Test
+    void anAttachedTextPartOfARelatedMessageIsListed() {
+        String eml = "From: a@example.com\r\nSubject: s\r\nMIME-Version: 1.0\r\n"
+                + "Content-Type: multipart/related; boundary=\"o\"\r\n\r\n"
+                + "--o\r\nContent-Type: text/html\r\n\r\n<p>Body</p>\r\n"
+                + "--o\r\nContent-Type: text/plain\r\nContent-Disposition: attachment\r\n\r\nNotes\r\n"
+                + "--o\r\nContent-Type: text/plain\r\n\r\nUnused\r\n--o--\r\n";
+        Mail mail = EmlReader.read(eml.getBytes(StandardCharsets.US_ASCII), new MimeAssets());
+        assertEquals(1, mail.attachments.size());
+        assertEquals("text/plain", mail.attachments.get(0).type());
+    }
+
+    @Test
+    void aNativeRtfBodyIsFollowedByItsAttachedMessages() {
+        Mail mail = new Mail();
+        mail.subject = "Outer";
+        Mail inner = new Mail();
+        inner.subject = "Forwarded";
+        inner.body.add(new Mail.Text("Inner body {x}"));
+        mail.nested.add(inner);
+        String rtf = "{\\rtf1\\ansi{\\fonttbl{\\f0 Arial;}}\\pard Outer body\\par}";
+        String out = new String(MailRtf.withHeader(rtf.getBytes(StandardCharsets.US_ASCII), mail),
+                StandardCharsets.US_ASCII);
+        assertTrue(out.endsWith("}"), out);
+        assertTrue(out.indexOf("Outer body") < out.indexOf("Inner body \\{x\\}"), out);
+        assertTrue(RtfBody.text(out.getBytes(StandardCharsets.US_ASCII)).contains("Inner body {x}"), out);
+    }
+
+    @Test
     void nativeRtfGivesItsPlainText() {
         String rtf = "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}}{\\colortbl;\\red0\\green0\\blue0;}"
                 + "\\f0 Hello \\b world\\b0\\par Next line}";

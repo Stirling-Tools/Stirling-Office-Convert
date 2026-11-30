@@ -155,7 +155,8 @@ public final class EmlReader {
             }
             if (c.multipart() || c.message() != null) {
                 walk(c, mail, depth);
-            } else if (!c.type().startsWith("text/") || c.fileName() != null) {
+            } else if (!c.type().startsWith("text/") || c.fileName() != null
+                    || c.disposition().equals("attachment")) {
                 attach(c, mail);
             }
         }
@@ -196,6 +197,10 @@ public final class EmlReader {
         Mime.Part text = null;
         for (Mime.Part c : children) {
             String t = c.type();
+            // an attached alternative is saved, never rendered, so it cannot be the body
+            if (c.disposition().equals("attachment")) {
+                continue;
+            }
             if (t.equals("text/html") || c.multipart() && containsHtml(c, 0)) {
                 html = c;
             } else if (t.startsWith("text/") || c.multipart()) {

@@ -58,8 +58,8 @@ public final class MsgReader {
         Mail mail = new Mail();
         Chunks main = msg.getMainChunks();
         mail.subject = EmlReader.clean(string(msg, main.getSubjectChunk()));
-        String sender = sender(msg, main);
         String representing = representing(main);
+        String sender = sender(msg, main, representing != null);
         if (representing != null && sender != null && samePerson(representing, sender)) {
             representing = null;
         }
@@ -156,7 +156,7 @@ public final class MsgReader {
         return 1;
     }
 
-    private static String sender(MAPIMessage msg, Chunks main) {
+    private static String sender(MAPIMessage msg, Chunks main, boolean delegated) {
         String name = EmlReader.clean(string(msg, main.getDisplayFromChunk()));
         String address = null;
         String smtp = stringProperty(main, 0x5D01);
@@ -173,12 +173,17 @@ public final class MsgReader {
             String headers = string(msg, main.getMessageHeaders());
             if (headers != null) {
                 Mime.Part h = Mime.parse(headers.getBytes(MailCharsets.WESTERN));
-                String from = h.header("From");
-                if (from != null) {
-                    List<String> list = MimeWords.addresses(from);
-                    if (!list.isEmpty()) {
-                        return MimeWords.decode(list.get(0), MailCharsets.WESTERN);
+                // From names whoever the delegate sent for, so a delegate is only completed from Sender
+                String from = h.header(delegated ? "Sender" : "From");
+                List<String> list = from == null ? List.of() : MimeWords.addresses(from);
+                if (!list.isEmpty()) {
+                    String found = MimeWords.decode(list.get(0), MailCharsets.WESTERN);
+                    if (!delegated || name == null) {
+                        return found;
                     }
+                    int lt = found.lastIndexOf('<');
+                    String a = lt >= 0 && found.endsWith(">") ? found.substring(lt + 1, found.length() - 1) : found;
+                    address = a.contains("@") ? a.strip() : null;
                 }
             }
         }

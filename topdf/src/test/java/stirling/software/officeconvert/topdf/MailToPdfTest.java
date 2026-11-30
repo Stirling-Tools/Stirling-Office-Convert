@@ -335,6 +335,40 @@ class MailToPdfTest {
     }
 
     @Test
+    void aDelegateWithOnlyAnExchangeAddressIsStillShown() throws IOException {
+        byte[] msg = msg("Agenda", "Pat Assistant", "/O=EXCH/CN=PAT", "Board", "<p>Agenda attached</p>", null,
+                Map.of("0042", "Lee Director", "5D02", "lee@example.org", "007D",
+                        "From: Lee Director <lee@example.org>\r\nSender: Pat Assistant <pat@example.org>\r\n"),
+                Map.of());
+        Converted c = convert("delegate.msg", msg);
+        assertTrue(c.text().contains("From: Lee Director <lee@example.org>"), c.text());
+        assertTrue(c.text().contains("Pat Assistant <pat@example.org>"), c.text());
+    }
+
+    @Test
+    void aWebArchiveFindsRelativeFramesAgainstTheirPage() throws IOException {
+        String archive = "From: <Saved by Blink>\nSnapshot-Content-Location: https://example.org/news/index.html\n"
+                + "MIME-Version: 1.0\nContent-Type: multipart/related; type=\"text/html\"; boundary=\"b\"\n\n"
+                + "--b\nContent-Type: text/html\nContent-Location: https://example.org/news/index.html\n\n"
+                + "<html><body><p>Outer page</p><iframe src=\"details.html\"></iframe></body></html>\n"
+                + "--b\nContent-Type: text/html\nContent-Location: https://example.org/news/details.html\n\n"
+                + "<html><body><p>Details frame</p><iframe src=\"more/inner.html\"></iframe></body></html>\n"
+                + "--b\nContent-Type: text/html\nContent-Location: https://example.org/news/more/inner.html\n\n"
+                + "<html><body><p>Inner frame</p></body></html>\n--b--\n";
+        Converted c = convert("relative.mhtml", ascii(archive));
+        assertTrue(c.text().contains("Details frame"), c.text());
+        assertTrue(c.text().contains("Inner frame"), c.text());
+    }
+
+    @Test
+    void aMessageFromSomeoneNamedSavedByIsStillAMessage() {
+        assertTrue(MailInput.savedByBrowser("<Saved by Blink>"));
+        assertTrue(MailInput.savedByBrowser(" <Saved by Windows Internet Explorer 8> "));
+        assertFalse(MailInput.savedByBrowser("\"Saved by Grace\" <grace@example.org>"));
+        assertFalse(MailInput.savedByBrowser(null));
+    }
+
+    @Test
     void outlookAppointmentsTasksAndContactsShowTheirOwnFields() throws IOException {
         String appointment = "00062002-0000-0000-C000-000000000046";
         byte[] meeting = msg("Design review", "Ana Ruiz", "ana@example.org", "Bob Smith", "<p>Bring the drafts</p>",

@@ -4,6 +4,8 @@ import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Set;
 
+import org.jsoup.Jsoup;
+
 public final class MailRtf {
 
     private static final Set<String> HEADER = Set.of("fonttbl", "colortbl", "stylesheet", "info", "filetbl",
@@ -47,11 +49,51 @@ public final class MailRtf {
         }
         h.append("{\\uc1\\pard\\plain\\ltrpar\\sb0\\sa240\\brdrb\\brdrs\\brdrw10\\brsp40\\fs4\\par}");
         byte[] insert = h.toString().getBytes(StandardCharsets.US_ASCII);
-        ByteArrayOutputStream out = new ByteArrayOutputStream(rtf.length + insert.length);
+        StringBuilder t = new StringBuilder();
+        for (Mail nested : mail.nested) {
+            nested(t, nested, 1);
+        }
+        byte[] trailer = t.toString().getBytes(StandardCharsets.US_ASCII);
+        int end = rtf.length;
+        while (end > at && rtf[end - 1] != '}') {
+            end--;
+        }
+        end = end > at ? end - 1 : rtf.length;
+        ByteArrayOutputStream out = new ByteArrayOutputStream(rtf.length + insert.length + trailer.length);
         out.write(rtf, 0, at);
         out.write(insert, 0, insert.length);
-        out.write(rtf, at, rtf.length - at);
+        out.write(rtf, at, end - at);
+        out.write(trailer, 0, trailer.length);
+        out.write(rtf, end, rtf.length - end);
         return out.toByteArray();
+    }
+
+    // The native RTF body has no place for attached messages, so they follow it as plain paragraphs
+    private static void nested(StringBuilder t, Mail mail, int depth) {
+        t.append("{\\uc1\\pard\\plain\\ltrpar\\ql\\sb240\\sa60\\brdrt\\brdrs\\brdrw20\\brsp80\\fs18 ")
+                .append("Attached message\\par}");
+        t.append("{\\uc1\\pard\\plain\\ltrpar\\ql\\sb0\\sa60\\fs22\\b ")
+                .append(escape(mail.subject == null ? "(no subject)" : mail.subject)).append("\\b0\\par}");
+        row(t, mail.organizer ? "Organizer" : "From", mail.from);
+        row(t, "Sender", MailPage.shownSender(mail));
+        row(t, "To", mail.to);
+        row(t, "Cc", mail.cc);
+        row(t, "Date", mail.date);
+        for (Mail.Segment s : mail.body) {
+            String text = s instanceof Mail.Text x ? x.text()
+                    : s instanceof Mail.Html x ? Jsoup.parse(x.html()).body().wholeText() : null;
+            if (text == null) {
+                continue;
+            }
+            for (String line : text.replace("\r\n", "\n").replace('\r', '\n').split("\n", -1)) {
+                t.append("{\\uc1\\pard\\plain\\ltrpar\\ql\\sb0\\sa0\\fs20 ").append(escape(line)).append("\\par}");
+            }
+        }
+        if (depth < 8) {
+            for (Mail n : mail.nested) {
+                nested(t, n, depth + 1);
+            }
+        }
     }
 
     private static void row(StringBuilder h, String label, String value) {

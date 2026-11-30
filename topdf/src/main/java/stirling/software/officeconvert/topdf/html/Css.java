@@ -45,6 +45,37 @@ final class Css {
         return rules(stripComments(sheet), into, viewportPx, 0);
     }
 
+    // HTML comment wrappers around a sheet are not CSS, but the same characters in a quoted selector value are
+    static String withoutCommentMarkers(String head) {
+        StringBuilder out = new StringBuilder(head.length());
+        char quote = 0;
+        for (int i = 0; i < head.length(); i++) {
+            char c = head.charAt(i);
+            if (quote != 0) {
+                if (c == '\\' && i + 1 < head.length()) {
+                    out.append(c).append(head.charAt(++i));
+                    continue;
+                }
+                if (c == quote) {
+                    quote = 0;
+                }
+                out.append(c);
+            } else if (c == '"' || c == '\'') {
+                quote = c;
+                out.append(c);
+            } else if (head.startsWith("<!--", i)) {
+                out.append(' ');
+                i += 3;
+            } else if (head.startsWith("-->", i)) {
+                out.append(' ');
+                i += 2;
+            } else {
+                out.append(c);
+            }
+        }
+        return out.toString();
+    }
+
     private static List<Rule> rules(String s, List<Rule> into, float viewportPx, int depth) {
         int i = 0;
         while (i < s.length() && into.size() < MAX_RULES) {
@@ -62,7 +93,7 @@ final class Css {
                 head = head.substring(semi + 1).strip();
             }
             if (head.contains("<!--") || head.contains("-->")) {
-                head = head.replace("<!--", " ").replace("-->", " ").strip();
+                head = withoutCommentMarkers(head).strip();
             }
             if (head.startsWith("@")) {
                 String at = head.toLowerCase(Locale.ROOT);

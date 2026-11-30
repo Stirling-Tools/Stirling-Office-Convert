@@ -220,6 +220,7 @@ public final class HtmlDocument {
         Document doc = Jsoup.parse(new ByteArrayInputStream(bytes), null, "");
         for (Element image : doc.select("input[type=image]")) {
             image.tagName("img");
+            image.attributes().userData(Cascade.IMAGE_INPUT, Boolean.TRUE);
         }
         Element baseTag = doc.selectFirst("base[href]");
         linked.rebase(baseTag == null ? null : baseTag.attr("href"));

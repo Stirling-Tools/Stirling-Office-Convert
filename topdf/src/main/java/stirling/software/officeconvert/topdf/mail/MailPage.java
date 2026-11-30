@@ -9,7 +9,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import java.util.function.Function;
+import java.util.function.BiFunction;
 
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
@@ -35,12 +35,15 @@ public final class MailPage {
 
     static final int MAX_FRAME_CHARS = 16 << 20;
 
-    public static String web(String html, Function<String, String> frames) throws IOException {
+    /** A saved frame page and the location its own frames resolve against. */
+    public record Frame(String html, String location) {}
+
+    public static String web(String html, String base, BiFunction<String, String, Frame> frames) throws IOException {
         require(html.length());
         Document doc = Jsoup.parse(html);
         shadowRoots(doc.body());
         int[] budget = {MAX_FRAMES, MAX_FRAME_CHARS};
-        inlineFrames(doc.body(), frames, budget, 0);
+        inlineFrames(doc.body(), base, frames, budget, 0);
         tidy(doc);
         return doc.outerHtml();
     }
@@ -95,19 +98,21 @@ public final class MailPage {
         }
     }
 
-    private static void inlineFrames(Element root, Function<String, String> frames, int[] budget, int depth) {
+    private static void inlineFrames(Element root, String base, BiFunction<String, String, Frame> frames, int[] budget,
+            int depth) {
         for (Element frame : root.select("iframe[src], frame[src]")) {
             if (budget[0] <= 0 || depth >= 3) {
                 return;
             }
-            String html = frames.apply(frame.attr("src"));
+            Frame found = frames.apply(base, frame.attr("src"));
+            String html = found == null ? null : found.html();
             if (html == null || html.length() > budget[1]) {
                 continue;
             }
             budget[0]--;
             budget[1] -= html.length();
             Document inner = Jsoup.parse(html);
-            inlineFrames(inner.body(), frames, budget, depth + 1);
+            inlineFrames(inner.body(), found.location() != null ? found.location() : base, frames, budget, depth + 1);
             String width = frame.attr("width").strip();
             Element box = new Element("div").attr("style", "display:block;clear:both;margin:4px 0;"
                     + "border:1px solid #d0d0d0;" + (width.matches("\\d{1,4}") ? "max-width:" + width + "px;" : ""));

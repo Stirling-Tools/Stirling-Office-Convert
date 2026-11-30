@@ -36,6 +36,10 @@ class CssTest {
         assertEquals(2, rules.size(), rules.toString());
         assertEquals("P", rules.get(0).selector());
         assertEquals("h1", rules.get(1).selector());
+        List<Css.Rule> quoted = Css.rules("<!-- [data-m=\"<!--\"]{color:red} [data-m='-->']{color:blue} -->",
+                new ArrayList<>(), VIEWPORT);
+        assertEquals("[data-m=\"<!--\"]", quoted.get(0).selector());
+        assertEquals("[data-m='-->']", quoted.get(1).selector());
         assertNull(Css.length("0.", 12, 100));
         assertEquals(7.5f, Css.length(".5em", 15, 100));
     }
