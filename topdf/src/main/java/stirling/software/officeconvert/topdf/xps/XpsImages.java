@@ -25,6 +25,8 @@ final class XpsImages {
 
     static final int MAX_IMAGES = 20_000;
 
+    static final long MAX_PROFILED_BYTES = 128L << 20;
+
     record Image(PDImageXObject image, double width, double height) {}
 
     private final PDDocument document;
@@ -38,6 +40,8 @@ final class XpsImages {
     private int hdPhotos;
 
     private int unreadable;
+
+    private long profiled;
 
     XpsImages(PDDocument document, XpsPackage pkg) {
         this.document = document;
@@ -73,7 +77,6 @@ final class XpsImages {
         return new Source(v, null);
     }
 
-    // An associated profile overrides the picture's own colour space when its component count fits
     Image image(String part, String profile, XpsProfiles profiles) throws IOException {
         Image plain = image(part);
         if (plain == null || profile == null) {
@@ -87,7 +90,9 @@ final class XpsImages {
         int n = components(plain.image().getCOSObject().getDictionaryObject(COSName.COLORSPACE));
         COSArray space = n == 0 ? null : profiles.space(profile, n);
         Image made = plain;
-        if (space != null && decoded.size() < MAX_IMAGES) {
+        long size = plain.image().getCOSObject().getLength();
+        if (space != null && decoded.size() < MAX_IMAGES && size <= MAX_PROFILED_BYTES - profiled) {
+            profiled += size;
             made = new Image(new PDImageXObject(new PDStream(withSpace(plain.image().getCOSObject(), space)), null), plain.width(),
                     plain.height());
             decoded.put(key, made);
