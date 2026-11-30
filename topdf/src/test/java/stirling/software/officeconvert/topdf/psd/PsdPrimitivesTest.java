@@ -10,14 +10,14 @@ import org.junit.jupiter.api.Test;
 class PsdPrimitivesTest {
 
     @Test
-    void darkerAndLighterColorCompareChannelTotals() {
+    void darkerAndLighterColorCompareLuminance() {
         float[] red = {1, 0, 0};
         float[] green = {0, 0.6f, 0};
         float[] out = new float[3];
         Blend.pixel(Blend.DARKER_COLOR, red, 0, green, 0, out);
-        assertArrayEquals(green, out, "0.6 total is darker than 1");
+        assertArrayEquals(red, out, "red luminance 0.3 is darker than green 0.354");
         Blend.pixel(Blend.LIGHTER_COLOR, red, 0, green, 0, out);
-        assertArrayEquals(red, out);
+        assertArrayEquals(green, out);
     }
 
     @Test

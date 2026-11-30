@@ -65,14 +65,6 @@ final class LayerEffects {
         }
         if (bevel != null) {
             e = Math.max(e, bevel.size() + 2);
-            double ramp = switch (bevel.style()) {
-                case "OtrB" -> bevel.size();
-                case "Embs", "PlEb" -> Math.max(0.5, bevel.size() / 2);
-                default -> -1;
-            };
-            if (ramp >= 0) {
-                e = Math.max(e, ramp + reach(Math.max(0.5, bevel.size() / 4)) + 1);
-            }
         }
         if (stroke != null) {
             e = Math.max(e, stroke.size() + 2);
@@ -304,14 +296,6 @@ final class LayerEffects {
 
     private static float sample(float[] a, int w, int h, int x, int y) {
         return x < 0 || y < 0 || x >= w || y >= h ? 0 : a[y * w + x];
-    }
-
-    private static int reach(double sigma) {
-        if (!(sigma > 0.2)) {
-            return 0;
-        }
-        int[] r = radii(sigma);
-        return r[0] + r[1] + r[2];
     }
 
     private static int[] radii(double sigma) {

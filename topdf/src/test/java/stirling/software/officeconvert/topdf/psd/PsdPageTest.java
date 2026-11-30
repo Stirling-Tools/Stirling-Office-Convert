@@ -1353,7 +1353,7 @@ class PsdPageTest {
     }
 
     @Test
-    void aClippedLayerInheritsTheBaseOpacityWhenTheBaseBlendsAlone() throws IOException {
+    void aClippedLayerKeepsItsOwnOpacityWhenTheBaseBlendsAlone() throws IOException {
         PsdFixture f = new PsdFixture(1, 1);
         f.hasMerged = false;
         f.flat(255).flat(255).flat(255);
@@ -1369,7 +1369,7 @@ class PsdPageTest {
         try (PDDocument pdf = open("clipped-separate.psd")) {
             int[] px = ints(samples(image(pdf.getPage(0))), 0);
             assertEquals(255, px[0]);
-            assertEquals(127, px[1], 3, "red at half strength over white");
+            assertEquals(0, px[1], 3, "red at full strength over the half opaque base");
         }
     }
 

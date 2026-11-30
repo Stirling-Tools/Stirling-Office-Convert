@@ -1010,9 +1010,6 @@ final class Composer {
         float k = backdrop == null ? 1 : fxOpacity;
         if (!l.blendClipped) {
             composite(dest, src, l.blend, opacity / k, null);
-            for (int x = 0; x < width; x++) {
-                shape[x] *= fxOpacity / k;
-            }
             for (Node c : base.clipped) {
                 if (c.layer.hidden) {
                     continue;

@@ -176,8 +176,8 @@ final class Blend {
         float kb = b[bo + 3];
         float ks = s[so + 3];
         if (mode == DARKER_COLOR || mode == LIGHTER_COLOR) {
-            float lb = (b[bo] + b[bo + 1] + b[bo + 2]) * kb;
-            float ls = (s[so] + s[so + 1] + s[so + 2]) * ks;
+            float lb = (b[bo] * 0.3f + b[bo + 1] * 0.59f + b[bo + 2] * 0.11f) * kb;
+            float ls = (s[so] * 0.3f + s[so + 1] * 0.59f + s[so + 2] * 0.11f) * ks;
             boolean source = mode == DARKER_COLOR ? ls < lb : ls > lb;
             for (int i = 0; i < 4; i++) {
                 out[i] = source ? s[so + i] : b[bo + i];
@@ -196,8 +196,8 @@ final class Blend {
         float sg = s[so + 1];
         float sb = s[so + 2];
         if (mode == DARKER_COLOR || mode == LIGHTER_COLOR) {
-            float lb = br + bg + bb;
-            float ls = sr + sg + sb;
+            float lb = br * 0.3f + bg * 0.59f + bb * 0.11f;
+            float ls = sr * 0.3f + sg * 0.59f + sb * 0.11f;
             boolean source = mode == DARKER_COLOR ? ls < lb : ls > lb;
             out[0] = source ? sr : br;
             out[1] = source ? sg : bg;
