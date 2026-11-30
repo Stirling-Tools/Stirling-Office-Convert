@@ -1160,7 +1160,6 @@ final class SvgDraw {
                 return new Rectangle2D.Double(x(e, "x", s, 0), y(e, "y", s, 0), w, h);
             }
             case "g", "a", "svg", "switch", "use", "symbol": {
-                Rectangle2D out = null;
                 List<Element> kids = new ArrayList<>(e.children());
                 AffineTransform base = new AffineTransform();
                 if (tag.equals("use")) {
@@ -1182,33 +1181,74 @@ final class SvgDraw {
                         active.remove(t);
                     }
                 }
-                for (Element c : kids) {
-                    String ct = SvgDoc.local(c);
-                    if (!isShape(ct) && !ct.equals("g") && !ct.equals("text") && !ct.equals("use") && !ct.equals("a")
-                            && !ct.equals("svg") && !ct.equals("switch")) {
-                        continue;
-                    }
-                    SvgStyle cs = s.child(doc.specified(c));
-                    if (cs.own("display", "inline").equalsIgnoreCase("none")) {
-                        continue;
-                    }
-                    Rectangle2D b = bbox(c, cs, ct, depth + 1);
-                    if (b == null) {
-                        continue;
-                    }
-                    AffineTransform t = transform(cs, c);
-                    if (t != null) {
-                        b = t.createTransformedShape(b).getBounds2D();
-                    }
-                    out = out == null ? b : out.createUnion(b);
+                if (tag.equals("svg") && e != doc.root) {
+                    return nestedBox(e, s, kids, depth);
                 }
-                return out;
+                return kidsBox(s, kids, depth);
             }
             default: {
                 Shape g = geometry(e, s, tag);
                 return g == null ? null : g.getBounds2D();
             }
         }
+    }
+
+    // Mirrors nested(): viewport mapping, percentage base and overflow clip
+    private Rectangle2D nestedBox(Element e, SvgStyle s, List<Element> kids, int depth) {
+        float x = x(e, "x", s, 0);
+        float y = y(e, "y", s, 0);
+        float w = x(e, "width", s, vw());
+        float h = y(e, "height", s, vh());
+        if (!(w > 0) || !(h > 0)) {
+            return null;
+        }
+        float[] vb = numbers(SvgDoc.attr(e, "viewBox"));
+        AffineTransform t = viewBox(vb, SvgDoc.attr(e, "preserveAspectRatio"), x, y, w, h);
+        viewports.push(t != null ? new float[] {vb[2], vb[3]} : new float[] {w, h});
+        Rectangle2D out;
+        try {
+            out = kidsBox(s, kids, depth);
+        } finally {
+            viewports.pop();
+        }
+        if (out == null) {
+            return null;
+        }
+        out = (t != null ? t : AffineTransform.getTranslateInstance(x, y)).createTransformedShape(out).getBounds2D();
+        String overflow = SvgDoc.lower(s.own("overflow", "hidden"));
+        if (!overflow.equals("visible") && !overflow.equals("auto")) {
+            Rectangle2D view = new Rectangle2D.Float(x, y, w, h);
+            if (!out.intersects(view)) {
+                return null;
+            }
+            out = out.createIntersection(view);
+        }
+        return out;
+    }
+
+    private Rectangle2D kidsBox(SvgStyle s, List<Element> kids, int depth) {
+        Rectangle2D out = null;
+        for (Element c : kids) {
+            String ct = SvgDoc.local(c);
+            if (!isShape(ct) && !ct.equals("g") && !ct.equals("text") && !ct.equals("use") && !ct.equals("a")
+                    && !ct.equals("svg") && !ct.equals("switch")) {
+                continue;
+            }
+            SvgStyle cs = s.child(doc.specified(c));
+            if (cs.own("display", "inline").equalsIgnoreCase("none")) {
+                continue;
+            }
+            Rectangle2D b = bbox(c, cs, ct, depth + 1);
+            if (b == null) {
+                continue;
+            }
+            AffineTransform t = transform(cs, c);
+            if (t != null) {
+                b = t.createTransformedShape(b).getBounds2D();
+            }
+            out = out == null ? b : out.createUnion(b);
+        }
+        return out;
     }
 
 
@@ -2928,6 +2968,10 @@ final class SvgDraw {
             }
             Element e = todo.pop();
             charge(e.attributesSize() + 1L);
+            // Hidden subtrees never paint, so their references cannot recurse
+            if (e != root && SvgDoc.lower(doc.specified(e).getOrDefault("display", "")).strip().equals("none")) {
+                continue;
+            }
             for (org.jsoup.nodes.Attribute a : e.attributes()) {
                 String v = a.getValue();
                 int at = v.indexOf("url(");

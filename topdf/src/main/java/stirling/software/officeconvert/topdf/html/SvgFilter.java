@@ -204,7 +204,8 @@ final class SvgFilter {
             }
             i = close + 1;
         }
-        return missing && out.isEmpty() ? null : out;
+        // An unresolved reference disables the whole list (Filter Effects 1)
+        return missing ? List.of() : out;
     }
 
     static void apply(SvgDraw d, String value, Element e, SvgStyle s, Rectangle2D bbox, SvgDraw.Content content)

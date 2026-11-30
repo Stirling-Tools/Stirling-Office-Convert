@@ -97,6 +97,37 @@ class SvgToPdfTest {
     }
 
     @Test
+    void anUnresolvedFilterReferenceDisablesTheWholeList() throws IOException {
+        Drawn d = draw("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"200\" height=\"100\">"
+                + "<rect width=\"50\" height=\"50\" fill=\"#0000ff\" filter=\"url(#missing)\"/>"
+                + "<rect x=\"100\" width=\"50\" height=\"50\" fill=\"#ff0000\" filter=\"url(#missing) grayscale(1)\"/>"
+                + "</svg>");
+        assertTrue(near(rgb(d, 25, 25), 0x0000FF), Integer.toHexString(rgb(d, 25, 25)));
+        assertTrue(near(rgb(d, 125, 25), 0xFF0000), Integer.toHexString(rgb(d, 125, 25)));
+    }
+
+    @Test
+    void spanOpacityHidesItsGlyphs() throws IOException {
+        Drawn d = draw("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"300\" height=\"120\">"
+                + "<text x=\"10\" y=\"90\" font-size=\"80\" fill=\"#ff0000\"><tspan opacity=\"0\">MM</tspan></text>"
+                + "</svg>");
+        for (int y = 0; y < 120; y += 2) {
+            for (int x = 0; x < 300; x += 2) {
+                assertTrue(near(rgb(d, x, y), 0xFFFFFF), x + "," + y + " " + Integer.toHexString(rgb(d, x, y)));
+            }
+        }
+    }
+
+    @Test
+    void nestedSvgViewportCountsTowardsMaskBounds() throws IOException {
+        Drawn d = draw("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"300\" height=\"200\">"
+                + "<mask id=\"m\"><rect width=\"300\" height=\"200\" fill=\"#fff\"/></mask>"
+                + "<g mask=\"url(#m)\"><svg x=\"100\" y=\"50\" width=\"100\" height=\"100\" viewBox=\"0 0 10 10\">"
+                + "<rect width=\"10\" height=\"10\" fill=\"#008000\"/></svg></g></svg>");
+        assertTrue(near(rgb(d, 150, 100), 0x008000), Integer.toHexString(rgb(d, 150, 100)));
+    }
+
+    @Test
     void shapesGradientsAndTextAreVectorsAndText() throws IOException {
         Drawn d = draw("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"300\" height=\"150\">"
                 + "<linearGradient id=\"g\"><stop offset=\"0\" stop-color=\"#f00\"/><stop offset=\"1\" stop-color=\"#00f\"/>"

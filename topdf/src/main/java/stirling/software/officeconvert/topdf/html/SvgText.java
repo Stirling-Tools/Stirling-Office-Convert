@@ -57,11 +57,13 @@ final class SvgText {
         int anchorIndex;
         float inlineStart;
         float scaleX = 1;
+        float scaleY = 1;
+        float opacity = 1;
         GlyphRun shaped;
         boolean inUnit;
     }
 
-    private record Span(Element element, SvgStyle style, int start, int end) {}
+    private record Span(Element element, SvgStyle style, int start, int end, float opacity) {}
 
     private static final class Layout {
         final List<Ch> chars = new ArrayList<>();
@@ -70,7 +72,7 @@ final class SvgText {
 
     private Layout layout(Element text, SvgStyle style) {
         Layout l = new Layout();
-        collect(text, style, l, false, new int[] {0}, null);
+        collect(text, style, l, false, new int[] {0}, null, 1);
         draw.charge(l.chars.size() * 8L);
         if (draw.spent()) {
             l.chars.clear();
@@ -178,19 +180,21 @@ final class SvgText {
         return lo;
     }
 
-    private void collect(Element e, SvgStyle style, Layout l, boolean preserve, int[] depth, Element path) {
+    private void collect(Element e, SvgStyle style, Layout l, boolean preserve, int[] depth, Element path,
+            float opacity) {
         if (depth[0] > 64 || l.chars.size() >= MAX_CHARS) {
             return;
         }
         depth[0]++;
         try {
-            spans(e, style, l, preserve, depth, path);
+            spans(e, style, l, preserve, depth, path, opacity);
         } finally {
             depth[0]--;
         }
     }
 
-    private void spans(Element e, SvgStyle style, Layout l, boolean preserve, int[] depth, Element path) {
+    private void spans(Element e, SvgStyle style, Layout l, boolean preserve, int[] depth, Element path,
+            float opacity) {
         String space = SvgDoc.attr(e, "xml:space");
         boolean keep = space.isEmpty() ? preserve : space.equalsIgnoreCase("preserve");
         String ws = SvgDoc.lower(style.get("white-space"));
@@ -211,6 +215,7 @@ final class SvgText {
                     c.style = style;
                     c.owner = keep ? null : e;
                     c.hidden = !style.visible();
+                    c.opacity = opacity;
                     c.path = path;
                     l.chars.add(c);
                 }
@@ -223,11 +228,13 @@ final class SvgText {
                 if (cs.own("display", "inline").equalsIgnoreCase("none")) {
                     continue;
                 }
+                // Span opacity multiplies into its glyphs' alpha
+                float op = opacity * Css.opacity(cs.own("opacity", "1"));
                 switch (tag) {
-                    case "tspan", "a" -> collect(c, cs, l, keep, depth, path);
+                    case "tspan", "a" -> collect(c, cs, l, keep, depth, path, op);
                     case "textpath" -> {
                         if (path == null) {
-                            collect(c, cs, l, keep, depth, c);
+                            collect(c, cs, l, keep, depth, c, op);
                         }
                     }
                     case "tref" -> {
@@ -247,17 +254,18 @@ final class SvgText {
                                 ch.style = cs;
                                 ch.owner = keep ? null : c;
                                 ch.hidden = !cs.visible();
+                                ch.opacity = op;
                                 ch.path = path;
                                 l.chars.add(ch);
                             }
-                            l.spans.add(new Span(c, cs, st, l.chars.size()));
+                            l.spans.add(new Span(c, cs, st, l.chars.size(), op));
                         }
                     }
                     default -> { }
                 }
             }
         }
-        l.spans.set(slot, new Span(e, style, start, l.chars.size()));
+        l.spans.set(slot, new Span(e, style, start, l.chars.size(), opacity));
     }
 
     private static void whitespace(Layout l, Element text) {
@@ -397,10 +405,9 @@ final class SvgText {
             return known;
         }
         List<FontFace> out = new ArrayList<>();
-        int n = 0;
         for (String raw : Css.splitTopLevel(family, ',')) {
             String f = raw.strip().replaceAll("^[\"']|[\"']$", "").strip();
-            if (f.isEmpty() || ++n > 16) {
+            if (f.isEmpty()) {
                 continue;
             }
             FontFace face = resolve(f, numeric, numeric >= 600, italic);
@@ -789,7 +796,9 @@ final class SvgText {
                 c.y = top + (c.y - top) * k;
                 c.inlineStart = top + (c.inlineStart - top) * k;
                 c.anchorIndex = Math.round((top + (c.anchorIndex / 1000f - top) * k) * 1000);
-                if (!upright(c.cp)) {
+                if (upright(c.cp)) {
+                    c.scaleY = k;
+                } else {
                     c.scaleX = k;
                     c.advance *= k;
                 }
@@ -1258,7 +1267,8 @@ final class SvgText {
                 }
                 if (d.inUnit || d.shaped != null || d.face != c.face || d.style != c.style || d.size != c.size || d.rotate != 0 || c.rotate != 0
                         || d.onPath || c.onPath || Math.abs(d.x - end) > 0.01f || d.y != c.y || d.shift != c.shift
-                        || d.scaleX != c.scaleX || d.hidden != c.hidden) {
+                        || d.scaleX != c.scaleX || d.scaleY != c.scaleY || d.hidden != c.hidden
+                        || d.opacity != c.opacity) {
                     break;
                 }
                 end = d.x + d.advance + extra(d);
@@ -1293,8 +1303,8 @@ final class SvgText {
         SvgDraw.Paint stroke = draw.paint(st.get("stroke"), st).inContext(user, bbox);
         float sw = draw.strokeWidth(st);
         boolean visible = !c.hidden;
-        float fo = alpha * Css.opacity(st.get("fill-opacity"));
-        float so = alpha * Css.opacity(st.get("stroke-opacity"));
+        float fo = alpha * c.opacity * Css.opacity(st.get("fill-opacity"));
+        float so = alpha * c.opacity * Css.opacity(st.get("stroke-opacity"));
         boolean plain = fill.server() == null && (stroke.none() || sw <= 0) && !c.onPath;
         var canvas = draw.canvas;
         canvas.save();
@@ -1306,8 +1316,8 @@ final class SvgText {
             if (c.rotate != 0) {
                 canvas.transform(AffineTransform.getRotateInstance(Math.toRadians(c.rotate)));
             }
-            if (c.scaleX != 1) {
-                canvas.scale(c.scaleX, 1);
+            if (c.scaleX != 1 || c.scaleY != 1) {
+                canvas.scale(c.scaleX, c.scaleY);
             }
             float ls = spacing(st, "letter-spacing");
             float ws = spacing(st, "word-spacing");
@@ -1346,8 +1356,8 @@ final class SvgText {
                 if (c.rotate != 0) {
                     inv.rotate(Math.toRadians(c.rotate));
                 }
-                if (c.scaleX != 1) {
-                    inv.scale(c.scaleX, 1);
+                if (c.scaleX != 1 || c.scaleY != 1) {
+                    inv.scale(c.scaleX, c.scaleY);
                 }
                 local = inv.createInverse();
                 box = local.createTransformedShape(bbox).getBounds2D();
@@ -1375,8 +1385,8 @@ final class SvgText {
         SvgDraw.Paint fill = draw.paint(st.get("fill"), st).inContext(user, bbox);
         SvgDraw.Paint stroke = draw.paint(st.get("stroke"), st).inContext(user, bbox);
         float sw = draw.strokeWidth(st);
-        float fo = alpha * Css.opacity(st.get("fill-opacity"));
-        float so = alpha * Css.opacity(st.get("stroke-opacity"));
+        float fo = alpha * c.opacity * Css.opacity(st.get("fill-opacity"));
+        float so = alpha * c.opacity * Css.opacity(st.get("stroke-opacity"));
         boolean plain = fill.server() == null && (stroke.none() || sw <= 0);
         var canvas = draw.canvas;
         canvas.save();
@@ -1385,8 +1395,8 @@ final class SvgText {
             if (c.rotate != 0) {
                 canvas.transform(AffineTransform.getRotateInstance(Math.toRadians(c.rotate)));
             }
-            if (c.scaleX != 1) {
-                canvas.scale(c.scaleX, 1);
+            if (c.scaleX != 1 || c.scaleY != 1) {
+                canvas.scale(c.scaleX, c.scaleY);
             }
             TextStyle ts = new TextStyle(c.face, Math.max(0.01f, Math.min(10_000, c.size)), Color.BLACK, 0, 100, 0,
                     false);
@@ -1413,8 +1423,8 @@ final class SvgText {
                 if (c.rotate != 0) {
                     inv.rotate(Math.toRadians(c.rotate));
                 }
-                if (c.scaleX != 1) {
-                    inv.scale(c.scaleX, 1);
+                if (c.scaleX != 1 || c.scaleY != 1) {
+                    inv.scale(c.scaleX, c.scaleY);
                 }
                 box = inv.createInverse().createTransformedShape(bbox).getBounds2D();
             } catch (java.awt.geom.NoninvertibleTransformException e) {
@@ -1503,7 +1513,7 @@ final class SvgText {
                 continue;
             }
             SvgStyle ds = sp.style();
-            if (vertical(style) && l.chars.stream().noneMatch(ch -> ch.path != null)) {
+            if (vertical(style)) {
                 verticalDecorations(l, sp, deco, ds, bbox, alpha);
                 continue;
             }
@@ -1552,7 +1562,7 @@ final class SvgText {
                     r.lineTo(x0, y + thick / 2);
                     r.closePath();
                     if (ds.visible()) {
-                        draw.paintShape(r, sp.element(), ds, alpha, false);
+                        draw.paintShape(r, sp.element(), ds, alpha * sp.opacity(), false);
                     }
                 }
                 i = j;
@@ -1576,7 +1586,7 @@ final class SvgText {
             float thick = Math.max(size / 20, m.underlineThickness() / upem * size);
             boolean up = upright(c.cp);
             float axis = up ? c.x + c.advance / 2 : c.x + (asc + desc) / 2;
-            float top = up ? c.y - c.size : c.y;
+            float top = up ? c.y - c.size * c.scaleY : c.y;
             float bottom = up ? c.y : c.y + c.advance;
             float base = axis - (asc + desc) / 2;
             List<Float> xs = new ArrayList<>();
@@ -1599,7 +1609,7 @@ final class SvgText {
         }
         if (ds.visible() && lines.getCurrentPoint() != null) {
             java.awt.geom.Area merged = new java.awt.geom.Area(lines);
-            draw.paintShape(new Path2D.Float(merged), sp.element(), ds, alpha, false);
+            draw.paintShape(new Path2D.Float(merged), sp.element(), ds, alpha * sp.opacity(), false);
         }
     }
 
@@ -1613,7 +1623,8 @@ final class SvgText {
             float upem = c.face.unitsPerEm();
             float asc = (m.useTypoMetrics() ? m.typoAscender() : m.hheaAscender()) / upem * c.size;
             float desc = (m.useTypoMetrics() ? m.typoDescender() : m.hheaDescender()) / upem * c.size;
-            Rectangle2D r = new Rectangle2D.Float(c.x, c.y + c.shift - asc, Math.max(c.advance, 0.001f), asc - desc);
+            Rectangle2D r = new Rectangle2D.Float(c.x, c.y + c.shift - asc * c.scaleY, Math.max(c.advance, 0.001f),
+                    (asc - desc) * c.scaleY);
             if (c.onPath || c.rotate != 0) {
                 AffineTransform t = AffineTransform.getTranslateInstance(c.x, c.y + c.shift);
                 t.rotate(c.onPath ? c.pathAngle : Math.toRadians(c.rotate));
@@ -1642,8 +1653,8 @@ final class SvgText {
                 if (c.rotate != 0) {
                     t.rotate(Math.toRadians(c.rotate));
                 }
-                if (c.scaleX != 1) {
-                    t.scale(c.scaleX, 1);
+                if (c.scaleX != 1 || c.scaleY != 1) {
+                    t.scale(c.scaleX, c.scaleY);
                 }
                 all.append(t.createTransformedShape(outline(c)), false);
                 continue;
@@ -1660,7 +1671,7 @@ final class SvgText {
             if (c.rotate != 0) {
                 t.rotate(Math.toRadians(c.rotate));
             }
-            t.scale(k * c.scaleX, k);
+            t.scale(k * c.scaleX, k * c.scaleY);
             all.append(t.createTransformedShape(g), false);
         }
         return all;
