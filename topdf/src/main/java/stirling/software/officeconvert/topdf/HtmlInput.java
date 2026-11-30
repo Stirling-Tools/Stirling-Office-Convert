@@ -150,6 +150,8 @@ final class HtmlInput {
         Admission.Ticket ticket = Admission.jvm().enter(MARKDOWN_FACTOR * bytes + Admission.BASE_BYTES);
         try {
             html = MarkdownPage.html(Files.readAllBytes(source));
+        } catch (IllegalArgumentException e) {
+            throw new IOException(e.getMessage(), e);
         } finally {
             ticket.close();
         }

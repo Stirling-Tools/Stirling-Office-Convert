@@ -114,7 +114,11 @@ public final class MarkdownPage {
         try {
             return PARSER.parse(markdown);
         } catch (StackOverflowError e) {
-            return PARSER.parse(defused(markdown));
+            try {
+                return PARSER.parse(defused(markdown));
+            } catch (StackOverflowError again) {
+                throw new IllegalArgumentException("The Markdown nests too deeply", again);
+            }
         }
     }
 
