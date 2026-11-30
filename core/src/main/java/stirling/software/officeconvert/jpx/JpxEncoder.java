@@ -517,7 +517,6 @@ public final class JpxEncoder {
             colour = Colour.SRGB;
         } else if (cs.getType() == ColorSpace.TYPE_GRAY
                 && (cs == ColorSpace.getInstance(ColorSpace.CS_GRAY) || !(cs instanceof ICC_ColorSpace))) {
-            // Java's built-in grey holds gamma-encoded samples by convention; real grey profiles are kept below
             colour = Colour.GREY;
         } else if (cs instanceof ICC_ColorSpace icc) {
             colour = Colour.icc(icc.getProfile().getData());

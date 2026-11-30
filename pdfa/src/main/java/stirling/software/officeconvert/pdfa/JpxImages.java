@@ -140,7 +140,6 @@ final class JpxImages {
             }
         }
         if (mask != null && smaskInData == 2) {
-            // Colours stay premultiplied, so the mask needs a Matte (black when the file gives none)
             int colours = components(from.getDictionaryObject(COSName.COLORSPACE));
             if (colours > 0) {
                 mask.getCOSObject().setItem(COSName.getPDFName("Matte"), matte(s, colours));
