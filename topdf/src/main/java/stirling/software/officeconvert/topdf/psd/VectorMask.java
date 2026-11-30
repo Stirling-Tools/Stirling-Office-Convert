@@ -17,7 +17,6 @@ final class VectorMask {
 
     private final Area area;
 
-    // Open subpaths enclose no area but still take a stroke
     private final Path2D.Double open;
 
     private final boolean invert;

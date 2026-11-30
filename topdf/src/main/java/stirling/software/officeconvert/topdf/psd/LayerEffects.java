@@ -65,7 +65,6 @@ final class LayerEffects {
         }
         if (bevel != null) {
             e = Math.max(e, bevel.size() + 2);
-            // Outward ramp, the blur's spread and the derivative tap
             double ramp = switch (bevel.style()) {
                 case "OtrB" -> bevel.size();
                 case "Embs", "PlEb" -> Math.max(0.5, bevel.size() / 2);
@@ -201,7 +200,6 @@ final class LayerEffects {
         return soft(alpha, width, height, shadow, globalAngle, 0);
     }
 
-    // clear: sides (1 left, 2 top, 4 right, 8 bottom) where the layer ends; past them the complement is 1
     private static float[] soft(float[] alpha, int width, int height, Shadow shadow, double globalAngle, int clear) {
         double angle = Math.toRadians(shadow.global() ? globalAngle : shadow.angle());
         int dx = (int) Math.floor(-Math.cos(angle) * shadow.distance() + 0.5 + 1e-9);

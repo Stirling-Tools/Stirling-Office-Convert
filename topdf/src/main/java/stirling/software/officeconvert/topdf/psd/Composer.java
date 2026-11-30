@@ -726,7 +726,6 @@ final class Composer {
             }
             Plane plane = new Plane(ch, m.top, m.left, m.bottom, m.right, m.fill);
             plane.density = (rendered ? l.vectorDensity : m.density) / 255f;
-            // The real mask (-3) already folds in the vector mask
             plane.fromVector = rendered || m.channel == -3 && l.vectorMask && l.vector != null;
             double feather = rendered ? l.vectorFeather : m.feather;
             plane.feather = Double.isFinite(feather) ? Math.min(1000, Math.max(0, feather)) : 0;
@@ -1011,7 +1010,6 @@ final class Composer {
         float k = backdrop == null ? 1 : fxOpacity;
         if (!l.blendClipped) {
             composite(dest, src, l.blend, opacity / k, null);
-            // Clipped layers inherit the base layer's opacity
             for (int x = 0; x < width; x++) {
                 shape[x] *= fxOpacity / k;
             }
@@ -1164,7 +1162,6 @@ final class Composer {
         float[] m = maskRow;
         Arrays.fill(m, 1);
         float[] tmp = maskTmp;
-        // Pixel planes kept apart from vector ones so shape strokes past the fill survive
         if (node.masks.stream().anyMatch(p -> !p.fromVector)) {
             if (pixelMask == null) {
                 pixelMask = new float[width];
@@ -1675,7 +1672,6 @@ final class Composer {
             y = 0;
             close(copy);
         }
-        // Only pixel layers have known bounds; past them the layer is transparent
         int clear = node instanceof Pixels cp && cp.color != null
                 ? (bx0 >= x0 ? 1 : 0) | (by0 >= y0 ? 2 : 0) | (bx1 <= x1 ? 4 : 0) | (by1 <= y1 ? 8 : 0) : 0;
         node.fx = LayerEffects.build(alpha, x0, y0, w, h, l.stroke, l.shadow, l.bevel, l.glow, l.innerShadow,
@@ -1683,7 +1679,6 @@ final class Composer {
                 l.fillOpacity >= 255 && !whole, clear);
     }
 
-    // Feathered masks are stateless rasters, so the effect copy can reuse them
     private static void feathered(Node from, Node to) {
         int own = to.masks.size();
         for (int i = 0; i < from.masks.size(); i++) {
@@ -1841,7 +1836,6 @@ final class Composer {
         release(src);
     }
 
-    // Layer opacity covers content plus inner effects once, not each in turn
     private float[] isolate(float[] dest, Node node, float o) {
         if (!(o > 0 && o < 1) || node.layer.blend == Blend.DISSOLVE || !inner(node)) {
             return null;
@@ -1865,7 +1859,6 @@ final class Composer {
                 || l.innerGlow != null && fx.innerGlow != null || l.bevel != null && fx.highlight != null);
     }
 
-    // Premultiplied lerp from the backdrop to the fully drawn layer
     private void mix(float[] dest, float[] backdrop, float o) {
         for (int x = 0; x < width; x++) {
             int at = x * stride;

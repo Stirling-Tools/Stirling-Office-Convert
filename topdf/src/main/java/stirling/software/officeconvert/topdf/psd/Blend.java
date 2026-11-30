@@ -196,7 +196,6 @@ final class Blend {
         float sg = s[so + 1];
         float sb = s[so + 2];
         if (mode == DARKER_COLOR || mode == LIGHTER_COLOR) {
-            // Photoshop compares channel totals here, not luminance
             float lb = br + bg + bb;
             float ls = sr + sg + sb;
             boolean source = mode == DARKER_COLOR ? ls < lb : ls > lb;
