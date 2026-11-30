@@ -204,7 +204,6 @@ final class SvgFilter {
             }
             i = close + 1;
         }
-        // An unresolved reference disables the whole list (Filter Effects 1)
         return missing ? List.of() : out;
     }
 

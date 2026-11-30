@@ -228,7 +228,6 @@ final class SvgText {
                 if (cs.own("display", "inline").equalsIgnoreCase("none")) {
                     continue;
                 }
-                // Span opacity multiplies into its glyphs' alpha
                 float op = opacity * Css.opacity(cs.own("opacity", "1"));
                 switch (tag) {
                     case "tspan", "a" -> collect(c, cs, l, keep, depth, path, op);

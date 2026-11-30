@@ -1193,7 +1193,6 @@ final class SvgDraw {
         }
     }
 
-    // Mirrors nested(): viewport mapping, percentage base and overflow clip
     private Rectangle2D nestedBox(Element e, SvgStyle s, List<Element> kids, int depth) {
         float x = x(e, "x", s, 0);
         float y = y(e, "y", s, 0);
@@ -2968,7 +2967,6 @@ final class SvgDraw {
             }
             Element e = todo.pop();
             charge(e.attributesSize() + 1L);
-            // Hidden subtrees never paint, so their references cannot recurse
             if (e != root && SvgDoc.lower(doc.specified(e).getOrDefault("display", "")).strip().equals("none")) {
                 continue;
             }
