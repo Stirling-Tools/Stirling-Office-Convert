@@ -5,8 +5,10 @@ import java.io.InputStream;
 import java.io.InterruptedIOException;
 import java.io.OutputStream;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import org.apache.pdfbox.cos.COSArray;
 import org.apache.pdfbox.cos.COSBase;
@@ -43,6 +45,8 @@ final class XpsImages {
 
     private long profiled;
 
+    private final Set<String> unprofiled = new HashSet<>();
+
     XpsImages(PDDocument document, XpsPackage pkg) {
         this.document = document;
         this.pkg = pkg;
@@ -50,6 +54,10 @@ final class XpsImages {
 
     int hdPhotos() {
         return hdPhotos;
+    }
+
+    int unprofiled() {
+        return unprofiled.size();
     }
 
     int unreadable() {
@@ -89,14 +97,20 @@ final class XpsImages {
         }
         int n = components(plain.image().getCOSObject().getDictionaryObject(COSName.COLORSPACE));
         COSArray space = n == 0 ? null : profiles.space(profile, n);
-        Image made = plain;
-        long size = plain.image().getCOSObject().getLength();
-        if (space != null && decoded.size() < MAX_IMAGES && size <= MAX_PROFILED_BYTES - profiled) {
-            profiled += size;
-            made = new Image(new PDImageXObject(new PDStream(withSpace(plain.image().getCOSObject(), space)), null), plain.width(),
-                    plain.height());
-            decoded.put(key, made);
+        if (space == null) {
+            return plain;
         }
+        long size = plain.image().getCOSObject().getLength();
+        if (decoded.size() >= MAX_IMAGES || size > MAX_PROFILED_BYTES - profiled) {
+            if (unprofiled.size() < MAX_IMAGES) {
+                unprofiled.add(key);
+            }
+            return plain;
+        }
+        COSStream copy = withSpace(plain.image().getCOSObject(), space);
+        profiled += size;
+        Image made = new Image(new PDImageXObject(new PDStream(copy), null), plain.width(), plain.height());
+        decoded.put(key, made);
         return made;
     }
 

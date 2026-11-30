@@ -2553,6 +2553,11 @@ final class XpsRenderer {
             warnings.add(images.hdPhotos() + " HD Photo (JPEG XR) picture" + (images.hdPhotos() == 1 ? " was" : "s were")
                     + " left out: that format is not supported");
         }
+        if (images.unprofiled() > 0) {
+            warnings.add(images.unprofiled() + " picture" + (images.unprofiled() == 1 ? " was" : "s were")
+                    + " drawn without " + (images.unprofiled() == 1 ? "its" : "their") + " colour profile: the document's"
+                    + " profiled pictures are larger than " + (XpsImages.MAX_PROFILED_BYTES >> 20) + " MB");
+        }
         if (images.unreadable() > 0) {
             warnings.add(images.unreadable() + " picture" + (images.unreadable() == 1 ? "" : "s")
                     + " of the XPS document could not be read and " + (images.unreadable() == 1 ? "was" : "were")
