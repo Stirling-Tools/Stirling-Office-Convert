@@ -346,6 +346,14 @@ class MailToPdfTest {
     }
 
     @Test
+    void anOwnMessageWithOnlyAnExchangeAddressTakesTheAddressFromItsHeaders() throws IOException {
+        byte[] msg = msg("Agenda", "Lee Director", "/O=EXCH/CN=LEE", "Board", "<p>Agenda</p>", null,
+                Map.of("0042", "Lee Director", "007D", "From: Lee Director <lee@example.org>\r\n"), Map.of());
+        Converted c = convert("own.msg", msg);
+        assertTrue(c.text().contains("From: Lee Director <lee@example.org>"), c.text());
+    }
+
+    @Test
     void aWebArchiveFindsRelativeFramesAgainstTheirPage() throws IOException {
         String archive = "From: <Saved by Blink>\nSnapshot-Content-Location: https://example.org/news/index.html\n"
                 + "MIME-Version: 1.0\nContent-Type: multipart/related; type=\"text/html\"; boundary=\"b\"\n\n"

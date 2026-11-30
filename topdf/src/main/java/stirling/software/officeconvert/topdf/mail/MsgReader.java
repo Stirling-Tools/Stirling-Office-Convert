@@ -173,11 +173,15 @@ public final class MsgReader {
             String headers = string(msg, main.getMessageHeaders());
             if (headers != null) {
                 Mime.Part h = Mime.parse(headers.getBytes(MailCharsets.WESTERN));
-                String from = h.header(delegated ? "Sender" : "From");
+                String from = delegated ? h.header("Sender") : null;
+                boolean bySender = from != null;
+                if (!bySender) {
+                    from = h.header("From");
+                }
                 List<String> list = from == null ? List.of() : MimeWords.addresses(from);
                 if (!list.isEmpty()) {
                     String found = MimeWords.decode(list.get(0), MailCharsets.WESTERN);
-                    if (!delegated || name == null) {
+                    if (!bySender || name == null) {
                         return found;
                     }
                     int lt = found.lastIndexOf('<');
