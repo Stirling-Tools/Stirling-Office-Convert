@@ -821,7 +821,8 @@ final class XpsRenderer {
             boolean evenOdd = g.fill.getWindingRule() == Path2D.WIND_EVEN_ODD;
             if (fill != null && fill.kind().equals("SolidColorBrush") && stroke != null
                     && stroke.kind().equals("SolidColorBrush") && !g.strokeDiffers() && !ownCaps(e)
-                    && clippedMiters(e, g.fill) == null && opacity >= 1) {
+                    && clippedMiters(e, g.fill) == null && opacity >= 1
+                    && !(masked && stroke.color().alpha() * stroke.opacity() < 1)) {
                 double fa = fill.color().alpha() * fill.opacity() * opacity;
                 double sa = stroke.color().alpha() * stroke.opacity() * opacity;
                 if (fa < 1 || sa < 1) {
@@ -831,7 +832,14 @@ final class XpsRenderer {
                 stroke(ops, stroke.color());
                 boolean stroking = sa > 0 && strokeStyle(e, ops) != null;
                 boolean filling = fa > 0;
-                if ((stroking || filling) && ops.path(g.fill, null)) {
+                if (stroking && filling && sa < 1) {
+                    if (ops.path(g.fill, null)) {
+                        ops.op(evenOdd ? "f*\n" : "f\n");
+                    }
+                    if (ops.path(g.fill, null)) {
+                        ops.op("S\n");
+                    }
+                } else if ((stroking || filling) && ops.path(g.fill, null)) {
                     ops.op(stroking && filling ? (evenOdd ? "B*\n" : "B\n") : stroking ? "S\n"
                             : evenOdd ? "f*\n" : "f\n");
                 }
@@ -2254,6 +2262,7 @@ final class XpsRenderer {
             }
             Rectangle2D box = runBounds(font, placed, em, sideways);
             Brush mask = brush(e, "OpacityMask", scope);
+            boolean maskedRun = false;
             if (mask != null) {
                 if (mask.kind().equals("SolidColorBrush")) {
                     opacity *= mask.color().alpha() * mask.opacity();
@@ -2261,6 +2270,7 @@ final class XpsRenderer {
                         return;
                     }
                 } else {
+                    maskedRun = true;
                     mask(mask, clampRect(box), ctx);
                 }
             }
@@ -2295,7 +2305,10 @@ final class XpsRenderer {
             }
             text(ops, font, placed, em, italic, sideways);
             ops.op("ET\n");
-            if (!solid) {
+            if (!solid && maskedRun && fill.kind().endsWith("GradientBrush")) {
+                double o = opacity;
+                group(1, ctx, sub -> paint(fill, box, o, sub, true));
+            } else if (!solid) {
                 paint(fill, box, opacity, ctx, true);
             }
             if (!consistent && !unicode.isEmpty()) {

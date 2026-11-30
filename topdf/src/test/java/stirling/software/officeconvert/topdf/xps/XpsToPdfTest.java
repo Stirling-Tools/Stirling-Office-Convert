@@ -463,6 +463,63 @@ class XpsToPdfTest {
     }
 
     @Test
+    void aTranslucentStrokeIsPaintedOverItsFill() throws IOException {
+        Path in = write("knockout.xps", xps(List.of(page("<Path Fill='#FFFF0000' Stroke='#800000FF'"
+                + " StrokeThickness='40' Data='M 50,50 L 250,50 250,250 50,250 Z'/>"))));
+        Path out = dir.resolve("knockout.pdf");
+        convert(in, out);
+        try (PDDocument pdf = Loader.loadPDF(out.toFile())) {
+            List<String> ops = new ArrayList<>();
+            org.apache.pdfbox.pdfparser.PDFStreamParser parser = new org.apache.pdfbox.pdfparser.PDFStreamParser(
+                    pdf.getPage(0));
+            for (Object t = parser.parseNextToken(); t != null; t = parser.parseNextToken()) {
+                if (t instanceof org.apache.pdfbox.contentstream.operator.Operator o) {
+                    ops.add(o.getName());
+                }
+            }
+            assertFalse(ops.contains("B") || ops.contains("B*"), ops.toString());
+            int filled = Math.max(ops.indexOf("f"), ops.indexOf("f*"));
+            assertTrue(filled >= 0 && filled < ops.lastIndexOf("S"), ops.toString());
+            Color edge = pixel(pdf, 0, 150, 60);
+            assertTrue(edge.getRed() > 100 && edge.getBlue() > 100 && edge.getGreen() < 40, edge.toString());
+        }
+    }
+
+    @Test
+    void aGlyphOpacityMaskStillAppliesToAGradientWithItsOwnAlpha() throws IOException {
+        String run = "<Glyphs FontUri='/Resources/font.ttf' FontRenderingEmSize='120' OriginX='0' OriginY='300'"
+                + " UnicodeString='MMMMMMMMMMMM'><Glyphs.Fill><LinearGradientBrush MappingMode='Absolute'"
+                + " StartPoint='0,0' EndPoint='816,0'><LinearGradientBrush.GradientStops>"
+                + "<GradientStop Color='#80FF0000' Offset='0'/><GradientStop Color='#FFFF0000' Offset='1'/>"
+                + "</LinearGradientBrush.GradientStops></LinearGradientBrush></Glyphs.Fill>"
+                + "<Glyphs.OpacityMask><LinearGradientBrush MappingMode='Absolute' StartPoint='0,0' EndPoint='816,0'>"
+                + "<LinearGradientBrush.GradientStops><GradientStop Color='#FF000000' Offset='0'/>"
+                + "<GradientStop Color='#00000000' Offset='0.6'/></LinearGradientBrush.GradientStops>"
+                + "</LinearGradientBrush></Glyphs.OpacityMask></Glyphs>";
+        Path in = write("glyphmask.xps", xps(List.of(page(run))));
+        Path out = dir.resolve("glyphmask.pdf");
+        convert(in, out);
+        try (PDDocument pdf = Loader.loadPDF(out.toFile())) {
+            BufferedImage img = new PDFRenderer(pdf).renderImageWithDPI(0, 96);
+            int left = 0;
+            int right = 0;
+            for (int y = 180; y < 320; y++) {
+                for (int x = 0; x < 816; x++) {
+                    if (new Color(img.getRGB(x, y)).getGreen() < 200) {
+                        if (x < 200) {
+                            left++;
+                        } else if (x > 560) {
+                            right++;
+                        }
+                    }
+                }
+            }
+            assertTrue(left > 500, "left " + left);
+            assertEquals(0, right);
+        }
+    }
+
+    @Test
     void aClosedFigureWithAnUnstrokedSegmentStrokesBackToItsStart() throws IOException {
         Path in = write("brokenclose.xps", xps(List.of(page("<Path Stroke='#FF000000' StrokeThickness='10'>"
                 + "<Path.Data><PathGeometry><PathFigure StartPoint='20,20' IsClosed='true'>"
