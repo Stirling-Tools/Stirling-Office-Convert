@@ -173,7 +173,6 @@ public final class MsgReader {
             String headers = string(msg, main.getMessageHeaders());
             if (headers != null) {
                 Mime.Part h = Mime.parse(headers.getBytes(MailCharsets.WESTERN));
-                // From names whoever the delegate sent for, so a delegate is only completed from Sender
                 String from = h.header(delegated ? "Sender" : "From");
                 List<String> list = from == null ? List.of() : MimeWords.addresses(from);
                 if (!list.isEmpty()) {

@@ -692,7 +692,6 @@ final class Cascade {
             return found;
         }
         found = new ArrayList<>(4);
-        // An image input drawn as an img still matches the stylesheet as the input it is
         boolean input = e.attributes().userData(IMAGE_INPUT) != null;
         if (work < MAX_MATCH_WORK) {
             Set<Compiled> seen = Collections.newSetFromMap(new IdentityHashMap<>());

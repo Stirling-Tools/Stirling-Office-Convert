@@ -35,7 +35,6 @@ public final class MailPage {
 
     static final int MAX_FRAME_CHARS = 16 << 20;
 
-    /** A saved frame page and the location its own frames resolve against. */
     public record Frame(String html, String location) {}
 
     public static String web(String html, String base, BiFunction<String, String, Frame> frames) throws IOException {

@@ -175,7 +175,6 @@ final class MailInput {
         }
     }
 
-    // Browsers sign a saved page "From: <Saved by Blink>" or "<Saved by Windows Internet Explorer 8>"
     static boolean savedByBrowser(String from) {
         String f = from == null ? "" : from.strip();
         return f.startsWith("<Saved by ") && f.endsWith(">") && f.indexOf('@') < 0;
@@ -346,7 +345,6 @@ final class MailInput {
                     p = pages.get("cid:" + s.substring(4).replaceAll("^<|>$", ""));
                 }
                 if (p == null) {
-                    // only names the archive's own parts; nothing is fetched
                     String resolved = resolve(base, s);
                     p = resolved == null ? null : pages.get(resolved);
                 }

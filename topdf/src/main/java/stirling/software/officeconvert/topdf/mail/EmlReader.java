@@ -197,7 +197,6 @@ public final class EmlReader {
         Mime.Part text = null;
         for (Mime.Part c : children) {
             String t = c.type();
-            // an attached alternative is saved, never rendered, so it cannot be the body
             if (c.disposition().equals("attachment")) {
                 continue;
             }

@@ -45,7 +45,6 @@ final class Css {
         return rules(stripComments(sheet), into, viewportPx, 0);
     }
 
-    // HTML comment wrappers around a sheet are not CSS, but the same characters in a quoted selector value are
     static String withoutCommentMarkers(String head) {
         StringBuilder out = new StringBuilder(head.length());
         char quote = 0;

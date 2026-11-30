@@ -68,7 +68,6 @@ public final class MailRtf {
         return out.toByteArray();
     }
 
-    // The native RTF body has no place for attached messages, so they follow it as plain paragraphs
     private static void nested(StringBuilder t, Mail mail, int depth) {
         t.append("{\\uc1\\pard\\plain\\ltrpar\\ql\\sb240\\sa60\\brdrt\\brdrs\\brdrw20\\brsp80\\fs18 ")
                 .append("Attached message\\par}");
