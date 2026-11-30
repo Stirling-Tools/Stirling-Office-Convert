@@ -68,10 +68,24 @@ final class OfdOutlines {
         }
     }
 
-    Shape outline(int gid) {
-        if (gid <= 0) {
-            return null;
+    /** The glyph's advance in ems, or one em when the font does not say. */
+    double advance(int gid) {
+        load();
+        try {
+            if (cff != null && gid >= 0 && gid < cff.getNumCharStrings()) {
+                int code = cff instanceof CFFCIDFont ? cff.getCharset().getCIDForGID(gid) : gid;
+                return cff.getType2CharString(code).getWidth() * perEm;
+            }
+            if (ttf != null && gid >= 0 && gid < ttf.getNumberOfGlyphs()) {
+                return ttf.getAdvanceWidth(gid) * perEm;
+            }
+        } catch (IOException | RuntimeException e) {
+            return 1;
         }
+        return 1;
+    }
+
+    private void load() {
         if (pending != null) {
             OfdOutlines read = of(pending);
             pending = null;
@@ -81,6 +95,13 @@ final class OfdOutlines {
                 perEm = read.perEm;
             }
         }
+    }
+
+    Shape outline(int gid) {
+        if (gid <= 0) {
+            return null;
+        }
+        load();
         Shape known = cache.get(gid);
         if (known != null || cache.containsKey(gid)) {
             return known;

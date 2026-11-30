@@ -125,6 +125,68 @@ class OfdRendererTest {
     }
 
     @Test
+    void anObjectIsClippedToItsBoundary() throws IOException {
+        String body = "<ofd:PathObject ID=\"11\" Boundary=\"10 10 5 5\" Fill=\"true\" Stroke=\"false\">"
+                + "<ofd:FillColor Value=\"255 0 0\"/>"
+                + "<ofd:AbbreviatedData>M 0 0 L 20 0 L 20 20 L 0 20 C</ofd:AbbreviatedData></ofd:PathObject>"
+                + "<ofd:PathObject ID=\"12\" Boundary=\"40 50 60 0\" LineWidth=\"2\">"
+                + "<ofd:AbbreviatedData>M 0 0 L 60 0</ofd:AbbreviatedData></ofd:PathObject>";
+        BufferedImage image = render(convert(ofd(body).bytes()));
+        assertTrue(reddish(at(image, 12, 12)), "inside: " + at(image, 12, 12));
+        assertEquals(Color.WHITE, at(image, 25, 25));
+        assertTrue(at(image, 70, 50).getRed() < 100, "a zero-height line stays: " + at(image, 70, 50));
+    }
+
+    private Path embeddedText(String text) throws IOException {
+        String res = "<ofd:Res " + NS + " BaseLoc=\"Res\"><ofd:Fonts><ofd:Font ID=\"4\" FontName=\"Embedded\">"
+                + "<ofd:FontFile>font.ttf</ofd:FontFile></ofd:Font></ofd:Fonts></ofd:Res>";
+        String body = "<ofd:TextObject ID=\"10\" Boundary=\"10 10 150 60\" Font=\"4\" Size=\"40\">" + text
+                + "</ofd:TextObject>";
+        byte[] data = new ZipBytes().add("OFD.xml", root(""))
+                .add("Doc_0/Document.xml", document("", "<ofd:Page ID=\"1\" BaseLoc=\"Pages/Page_0/Content.xml\"/>", ""))
+                .add("Doc_0/PublicRes.xml", res).add("Doc_0/DocumentRes.xml", documentRes(""))
+                .add("Doc_0/Res/font.ttf", stirling.software.officeconvert.topdf.testing.TestFonts.bundled())
+                .add("Doc_0/Pages/Page_0/Content.xml", page(body)).bytes();
+        Path in = Files.write(dir.resolve("glyphs.ofd"), data);
+        Path out = Files.createTempFile(dir, "glyphs", ".pdf");
+        OfficeToPdf.convert(in, out);
+        return out;
+    }
+
+    private static int differing(BufferedImage a, BufferedImage b) {
+        int n = 0;
+        for (int y = 0; y < a.getHeight(); y++) {
+            for (int x = 0; x < a.getWidth(); x++) {
+                n += Math.abs((a.getRGB(x, y) & 0xFF) - (b.getRGB(x, y) & 0xFF)) > 128 ? 1 : 0;
+            }
+        }
+        return n;
+    }
+
+    @Test
+    void explicitGlyphsWinOverTheCmapAndMaySpanSeveralCodes() throws IOException {
+        stirling.software.officeconvert.topdf.font.FontFace face = stirling.software.officeconvert.topdf.font
+                .FontLibrary.documentFont(stirling.software.officeconvert.topdf.testing.TestFonts.bundled());
+        int b = face.glyph('B');
+        int c = face.glyph('C');
+        BufferedImage plainA = render(embeddedText("<ofd:TextCode X=\"0\" Y=\"40\">A</ofd:TextCode>"));
+        BufferedImage plainB = render(embeddedText("<ofd:TextCode X=\"0\" Y=\"40\">B</ofd:TextCode>"));
+        BufferedImage mapped = render(embeddedText("<ofd:CGTransform CodePosition=\"0\" CodeCount=\"1\""
+                + " GlyphCount=\"1\"><ofd:Glyphs>" + b + "</ofd:Glyphs></ofd:CGTransform>"
+                + "<ofd:TextCode X=\"0\" Y=\"40\">A</ofd:TextCode>"));
+        assertTrue(differing(mapped, plainB) * 10 < differing(mapped, plainA),
+                differing(mapped, plainB) + " vs " + differing(mapped, plainA));
+        BufferedImage plainC = render(embeddedText("<ofd:TextCode X=\"0\" Y=\"40\">C</ofd:TextCode>"));
+        Path ligature = embeddedText("<ofd:CGTransform CodePosition=\"0\" CodeCount=\"2\" GlyphCount=\"1\">"
+                + "<ofd:Glyphs>" + c + "</ofd:Glyphs></ofd:CGTransform>"
+                + "<ofd:TextCode X=\"0\" Y=\"40\">AB</ofd:TextCode>");
+        assertTrue(differing(render(ligature), plainC) * 10 < differing(plainA, plainC));
+        try (PDDocument doc = Loader.loadPDF(ligature.toFile())) {
+            assertEquals("AB", new PDFTextStripper().getText(doc).strip());
+        }
+    }
+
+    @Test
     void pathsAreFilledInTheirColourSpace() throws IOException {
         String body = "<ofd:PathObject ID=\"11\" Boundary=\"10 10 50 40\" Fill=\"true\" Stroke=\"false\">"
                 + "<ofd:FillColor Value=\"0 255 255 0\" ColorSpace=\"3\"/>"

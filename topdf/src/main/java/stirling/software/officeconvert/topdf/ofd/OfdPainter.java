@@ -101,6 +101,7 @@ final class OfdPainter {
         canvas.save();
         try {
             canvas.translate((float) box.x, (float) box.y);
+            boundaryClip(e, param, ctm, box);
             clipsIn(e, ctm);
             switch (Dom.local(e)) {
                 case "PathObject" -> path(e, param, ctm, alpha, depth);
@@ -112,6 +113,26 @@ final class OfdPainter {
         } finally {
             canvas.restore();
         }
+    }
+
+    // Drawing past Boundary is cut off; text and zero-size axes stay open as producers size them loosely
+    private void boundaryClip(Element e, Element param, AffineTransform ctm, Rectangle2D.Double box)
+            throws IOException {
+        String kind = Dom.local(e);
+        if (kind.equals("TextObject")) {
+            return;
+        }
+        double pad = 0;
+        if (kind.equals("PathObject") && flag(e, "Stroke", true)) {
+            double scale = ctm == null ? 1 : Math.sqrt(Math.abs(ctm.getDeterminant()));
+            pad = Math.clamp(OfdNumbers.number(attr(e, param, "LineWidth"), DEFAULT_LINE_WIDTH), 0, 1000) * scale;
+        }
+        double open = 1e6;
+        double x = box.width > 0.01 ? -pad : -open;
+        double y = box.height > 0.01 ? -pad : -open;
+        double w = box.width > 0.01 ? box.width + 2 * pad : 2 * open;
+        double h = box.height > 0.01 ? box.height + 2 * pad : 2 * open;
+        canvas.clip(new Rectangle2D.Double(x, y, w, h));
     }
 
     private boolean clips(Element e) throws IOException {

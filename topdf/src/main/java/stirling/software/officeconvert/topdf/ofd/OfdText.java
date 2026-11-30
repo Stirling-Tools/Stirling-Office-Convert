@@ -29,6 +29,11 @@ final class OfdText {
 
     record Program(FontFace face, OfdOutlines outlines) {}
 
+    // The glyphs a CGTransform draws for the codes starting here; a code inside a longer span draws none
+    private record Span(int[] glyphs, int codes) {}
+
+    private static final Span INSIDE = new Span(new int[0], 0);
+
     private final OfdPackage pkg;
 
     private final OfdResources res;
@@ -76,7 +81,7 @@ final class OfdText {
         }
         int readDir = direction(e.getAttribute("ReadDirection"));
         int charDir = direction(e.getAttribute("CharDirection"));
-        Map<Integer, Integer> glyphs = glyphs(e);
+        Map<Integer, Span> glyphs = glyphs(e);
         if (ctm != null) {
             canvas.transform(ctm);
         }
@@ -101,9 +106,13 @@ final class OfdText {
                     OfficeZip.checkNotInterrupted();
                 }
                 int cp = cps[i];
-                if (!Character.isWhitespace(cp) && !Character.isISOControl(cp)) {
-                    glyph(canvas, cp, glyphs.getOrDefault(code, 0), x, y, f, base, hscale, charDir, outlineFill,
-                            outlineStroke);
+                Span span = glyphs.get(code);
+                if (span != null && span.codes() > 1) {
+                    String chars = new String(cps, i, Math.min(span.codes(), cps.length - i));
+                    glyph(canvas, chars, cp, span.glyphs(), x, y, f, base, hscale, charDir, outlineFill, outlineStroke);
+                } else if (span != INSIDE && !Character.isWhitespace(cp) && !Character.isISOControl(cp)) {
+                    glyph(canvas, new String(Character.toChars(cp)), cp, span == null ? new int[0] : span.glyphs(), x,
+                            y, f, base, hscale, charDir, outlineFill, outlineStroke);
                 }
                 if (i < dx.length || i < dy.length) {
                     x += i < dx.length ? dx[i] : 0;
@@ -123,12 +132,15 @@ final class OfdText {
         }
     }
 
-    private void glyph(PdfCanvas canvas, int cp, int glyphId, double x, double y, Faces f, TextStyle base,
-            double hscale, int charDir, Fill outlineFill, Stroke outlineStroke) throws IOException {
-        String ch = new String(Character.toChars(cp));
+    private void glyph(PdfCanvas canvas, String ch, int cp, int[] glyphIds, double x, double y, Faces f,
+            TextStyle base, double hscale, int charDir, Fill outlineFill, Stroke outlineStroke) throws IOException {
         FontFace embedded = f.embedded();
         boolean covered = embedded != null && embedded.covers(cp);
-        Shape shape = !covered && glyphId > 0 && f.outlines() != null ? f.outlines().outline(glyphId) : null;
+        // An explicit mapping wins unless it names the glyph the font's own cmap would draw anyway
+        boolean plain = glyphIds.length == 1 && ch.codePointCount(0, ch.length()) == 1;
+        boolean explicit = glyphIds.length > 0 && f.outlines() != null
+                && (!plain || !covered || embedded.glyph(cp) != glyphIds[0]);
+        Shape shape = explicit ? outline(f.outlines(), glyphIds) : null;
         boolean privateUse = Character.getType(cp) == Character.PRIVATE_USE;
         if (shape == null && !covered && privateUse && !f.system().covers(cp)) {
             return;
@@ -160,8 +172,25 @@ final class OfdText {
         }
     }
 
-    private static Map<Integer, Integer> glyphs(Element e) {
-        Map<Integer, Integer> out = new HashMap<>();
+    // Several glyphs in one span sit side by side, each moved on by the advance of the one before it
+    private static Shape outline(OfdOutlines outlines, int[] glyphIds) {
+        if (glyphIds.length == 1) {
+            return outlines.outline(glyphIds[0]);
+        }
+        java.awt.geom.Path2D.Double all = new java.awt.geom.Path2D.Double();
+        double pen = 0;
+        for (int gid : glyphIds) {
+            Shape s = outlines.outline(gid);
+            if (s != null) {
+                all.append(AffineTransform.getTranslateInstance(pen, 0).createTransformedShape(s), false);
+            }
+            pen += outlines.advance(gid);
+        }
+        return all.getCurrentPoint() == null ? null : all;
+    }
+
+    private static Map<Integer, Span> glyphs(Element e) {
+        Map<Integer, Span> out = new HashMap<>();
         for (Element cg : Dom.kids(e, "CGTransform")) {
             if (out.size() >= MAX_CODES) {
                 break;
@@ -169,11 +198,25 @@ final class OfdText {
             double[] list = OfdNumbers.list(Dom.text(Dom.kid(cg, "Glyphs")));
             int position = OfdNumbers.integer(cg.getAttribute("CodePosition"), 0);
             int count = Math.max(1, OfdNumbers.integer(cg.getAttribute("CodeCount"), 1));
-            if (count != list.length || position < 0 || count > MAX_CODES) {
+            int glyphCount = cg.hasAttribute("GlyphCount")
+                    ? Math.max(1, OfdNumbers.integer(cg.getAttribute("GlyphCount"), 1)) : Math.max(1, list.length);
+            if (position < 0 || count > MAX_CODES || glyphCount > MAX_CODES || list.length < glyphCount) {
                 continue;
             }
-            for (int i = 0; i < count && out.size() < MAX_CODES; i++) {
-                out.putIfAbsent(position + i, (int) list[i]);
+            if (count == glyphCount) {
+                for (int i = 0; i < count && out.size() < MAX_CODES; i++) {
+                    out.putIfAbsent(position + i, new Span(new int[] {(int) list[i]}, 1));
+                }
+                continue;
+            }
+            int[] ids = new int[glyphCount];
+            for (int i = 0; i < glyphCount; i++) {
+                ids[i] = (int) list[i];
+            }
+            if (out.putIfAbsent(position, new Span(ids, count)) == null) {
+                for (int i = 1; i < count && out.size() < MAX_CODES; i++) {
+                    out.putIfAbsent(position + i, INSIDE);
+                }
             }
         }
         return out;
