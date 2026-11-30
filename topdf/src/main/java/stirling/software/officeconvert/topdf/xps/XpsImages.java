@@ -1,12 +1,19 @@
 package stirling.software.officeconvert.topdf.xps;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InterruptedIOException;
+import java.io.OutputStream;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 
+import org.apache.pdfbox.cos.COSArray;
+import org.apache.pdfbox.cos.COSBase;
+import org.apache.pdfbox.cos.COSName;
+import org.apache.pdfbox.cos.COSStream;
 import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.common.PDStream;
 import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
 
 import stirling.software.officeconvert.topdf.io.DecodedPicture;
@@ -45,7 +52,9 @@ final class XpsImages {
         return unreadable;
     }
 
-    static String source(String value) {
+    record Source(String image, String profile) {}
+
+    static Source source(String value) {
         if (value == null) {
             return null;
         }
@@ -54,11 +63,65 @@ final class XpsImages {
             String inner = v.substring(1, v.length() - 1).strip();
             if (inner.startsWith("ColorConvertedBitmap")) {
                 String[] parts = inner.substring("ColorConvertedBitmap".length()).strip().split("\\s+");
-                return parts.length > 0 && !parts[0].isEmpty() ? parts[0] : null;
+                if (parts.length == 0 || parts[0].isEmpty()) {
+                    return null;
+                }
+                return new Source(parts[0], parts.length > 1 ? parts[1] : null);
             }
             return null;
         }
-        return v;
+        return new Source(v, null);
+    }
+
+    // An associated profile overrides the picture's own colour space when its component count fits
+    Image image(String part, String profile, XpsProfiles profiles) throws IOException {
+        Image plain = image(part);
+        if (plain == null || profile == null) {
+            return plain;
+        }
+        String key = part.toLowerCase(Locale.ROOT) + "|" + profile.toLowerCase(Locale.ROOT);
+        Image known = decoded.get(key);
+        if (known != null) {
+            return known;
+        }
+        int n = components(plain.image().getCOSObject().getDictionaryObject(COSName.COLORSPACE));
+        COSArray space = n == 0 ? null : profiles.space(profile, n);
+        Image made = plain;
+        if (space != null && decoded.size() < MAX_IMAGES) {
+            made = new Image(new PDImageXObject(new PDStream(withSpace(plain.image().getCOSObject(), space)), null), plain.width(),
+                    plain.height());
+            decoded.put(key, made);
+        }
+        return made;
+    }
+
+    private static int components(COSBase space) {
+        if (COSName.DEVICEGRAY.equals(space)) {
+            return 1;
+        }
+        if (COSName.DEVICERGB.equals(space)) {
+            return 3;
+        }
+        if (COSName.DEVICECMYK.equals(space)) {
+            return 4;
+        }
+        if (space instanceof COSArray a && a.size() == 2 && COSName.ICCBASED.equals(a.getObject(0))
+                && a.getObject(1) instanceof COSStream s) {
+            return s.getInt(COSName.N);
+        }
+        return 0;
+    }
+
+    private COSStream withSpace(COSStream source, COSArray space) throws IOException {
+        COSStream copy = document.getDocument().createCOSStream();
+        for (Map.Entry<COSName, COSBase> e : source.entrySet()) {
+            copy.setItem(e.getKey(), e.getValue());
+        }
+        copy.setItem(COSName.COLORSPACE, space);
+        try (InputStream in = source.createRawInputStream(); OutputStream out = copy.createRawOutputStream()) {
+            in.transferTo(out);
+        }
+        return copy;
     }
 
     Image image(String part) throws IOException {

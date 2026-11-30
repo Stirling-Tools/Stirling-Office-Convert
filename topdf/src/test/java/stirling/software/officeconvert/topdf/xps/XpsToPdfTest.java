@@ -286,6 +286,43 @@ class XpsToPdfTest {
     }
 
     @Test
+    void colorConvertedBitmapKeepsItsProfile() throws IOException {
+        BufferedImage img = new BufferedImage(4, 4, BufferedImage.TYPE_INT_RGB);
+        ByteArrayOutputStream png = new ByteArrayOutputStream();
+        ImageIO.write(img, "png", png);
+        String brush = "<Path Data='M %1$d,0 L %2$d,0 %2$d,100 %1$d,100 Z'><Path.Fill><ImageBrush ImageSource='%3$s'"
+                + " Viewbox='0,0,4,4' ViewboxUnits='Absolute' Viewport='%1$d,0,100,100' ViewportUnits='Absolute'/>"
+                + "</Path.Fill></Path>";
+        Map<String, byte[]> parts = xps(List.of(page(
+                String.format(brush, 0, 100, "{ColorConvertedBitmap /img.png /p.icc}")
+                + String.format(brush, 200, 300, "{ColorConvertedBitmap /img.png /gray.icc}")
+                + String.format(brush, 400, 500, "/img.png"))));
+        parts.put("img.png", png.toByteArray());
+        parts.put("p.icc", java.awt.color.ICC_Profile.getInstance(java.awt.color.ColorSpace.CS_sRGB).getData());
+        parts.put("gray.icc", java.awt.color.ICC_Profile.getInstance(java.awt.color.ColorSpace.CS_GRAY).getData());
+        Path out = dir.resolve("ccb.pdf");
+        convert(write("ccb.xps", parts), out);
+        try (PDDocument pdf = Loader.loadPDF(out.toFile())) {
+            int icc = 0;
+            int plain = 0;
+            for (org.apache.pdfbox.cos.COSObjectKey k : pdf.getDocument().getXrefTable().keySet()) {
+                if (pdf.getDocument().getObjectFromPool(k).getObject() instanceof org.apache.pdfbox.cos.COSStream s
+                        && COSName.IMAGE.equals(s.getCOSName(COSName.SUBTYPE))
+                        && s.getInt(COSName.WIDTH) == 4) {
+                    if (s.getDictionaryObject(COSName.COLORSPACE) instanceof org.apache.pdfbox.cos.COSArray a
+                            && COSName.ICCBASED.equals(a.getObject(0))) {
+                        icc++;
+                    } else {
+                        plain++;
+                    }
+                }
+            }
+            assertEquals(1, icc);
+            assertEquals(1, plain);
+        }
+    }
+
+    @Test
     void contextColorKeepsItsProfile() throws IOException {
         Map<String, byte[]> parts = xps(List.of(page(
                 "<Path Data='M 0,0 L 100,0 100,100 0,100 Z' Fill='ContextColor /p.icc 1,0.1,0.8,0.2'/>"

@@ -2031,9 +2031,11 @@ final class XpsRenderer {
         COSStream content;
         AffineTransform contentPlacement;
         if (b.getLocalName().equals("ImageBrush")) {
-            String src = XpsImages.source(XpsXml.attr(b, "ImageSource"));
-            String part = src == null ? null : OfficeZip.resolve(base(b, ctx), src);
-            XpsImages.Image img = part == null ? null : images.image(part);
+            XpsImages.Source src = XpsImages.source(XpsXml.attr(b, "ImageSource"));
+            String part = src == null ? null : OfficeZip.resolve(base(b, ctx), src.image());
+            String profile = part == null || src.profile() == null ? null
+                    : OfficeZip.resolve(base(b, ctx), src.profile());
+            XpsImages.Image img = part == null ? null : images.image(part, profile, profiles);
             if (img == null) {
                 return null;
             }

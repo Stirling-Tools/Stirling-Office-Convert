@@ -46,9 +46,10 @@ final class XpsProfiles implements XpsColor.Profiles {
             return null;
         }
         String part = OfficeZip.resolve("/", c.profile());
-        if (part == null) {
-            return null;
-        }
+        return part == null ? null : space(part, c.components().length);
+    }
+
+    COSArray space(String part, int components) {
         String key = part.toLowerCase(Locale.ROOT);
         Optional<COSArray> known = pdf.get(key);
         if (known == null) {
@@ -56,7 +57,7 @@ final class XpsProfiles implements XpsColor.Profiles {
             pdf.put(key, known);
         }
         if (known.isEmpty() || known.get().getObject(1) instanceof COSStream s
-                && s.getInt(COSName.N) != c.components().length) {
+                && s.getInt(COSName.N) != components) {
             return null;
         }
         return known.get();
