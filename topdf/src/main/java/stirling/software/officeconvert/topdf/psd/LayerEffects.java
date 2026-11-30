@@ -65,6 +65,15 @@ final class LayerEffects {
         }
         if (bevel != null) {
             e = Math.max(e, bevel.size() + 2);
+            // Outward ramp, the blur's spread and the derivative tap
+            double ramp = switch (bevel.style()) {
+                case "OtrB" -> bevel.size();
+                case "Embs", "PlEb" -> Math.max(0.5, bevel.size() / 2);
+                default -> -1;
+            };
+            if (ramp >= 0) {
+                e = Math.max(e, ramp + reach(Math.max(0.5, bevel.size() / 4)) + 1);
+            }
         }
         if (stroke != null) {
             e = Math.max(e, stroke.size() + 2);
@@ -77,7 +86,7 @@ final class LayerEffects {
 
     static LayerEffects build(float[] alpha, int left, int top, int width, int height, Stroke stroke, Shadow shadow,
             Bevel bevel, Shadow glow, Shadow innerShadow, Shadow innerGlow, Shadow satin, List<Stroke> strokes,
-            double globalAngle, boolean opaque) {
+            double globalAngle, boolean opaque, int clear) {
         byte[] s = stroke == null ? null : stroke(alpha, width, height, stroke, opaque);
         boolean under = s != null && stroke.position().equals("OutF");
         byte[] sh = null;
@@ -99,7 +108,7 @@ final class LayerEffects {
             }
         }
         if (innerShadow != null) {
-            float[] shifted = soft(outside, width, height, innerShadow, globalAngle);
+            float[] shifted = soft(outside, width, height, innerShadow, globalAngle, clear);
             for (int i = 0; i < shifted.length; i++) {
                 shifted[i] = alpha[i] * clamp(shifted[i]);
             }
@@ -189,6 +198,11 @@ final class LayerEffects {
     }
 
     private static float[] soft(float[] alpha, int width, int height, Shadow shadow, double globalAngle) {
+        return soft(alpha, width, height, shadow, globalAngle, 0);
+    }
+
+    // clear: sides (1 left, 2 top, 4 right, 8 bottom) where the layer ends; past them the complement is 1
+    private static float[] soft(float[] alpha, int width, int height, Shadow shadow, double globalAngle, int clear) {
         double angle = Math.toRadians(shadow.global() ? globalAngle : shadow.angle());
         int dx = (int) Math.floor(-Math.cos(angle) * shadow.distance() + 0.5 + 1e-9);
         int dy = (int) Math.floor(Math.sin(angle) * shadow.distance() + 0.5 + 1e-9);
@@ -212,7 +226,11 @@ final class LayerEffects {
         float[] base = new float[width * height];
         for (int y = 0; y < height; y++) {
             for (int x = 0; x < width; x++) {
-                base[y * width + x] = sample(grown, width, height, x - dx, y - dy);
+                int sx = x - dx;
+                int sy = y - dy;
+                boolean past = sx < 0 && (clear & 1) != 0 || sy < 0 && (clear & 2) != 0
+                        || sx >= width && (clear & 4) != 0 || sy >= height && (clear & 8) != 0;
+                base[y * width + x] = past ? 1 : sample(grown, width, height, sx, sy);
             }
         }
         gauss(base, width, height, shadow.size() * (1 - spread) * 0.4);
@@ -290,10 +308,15 @@ final class LayerEffects {
         return x < 0 || y < 0 || x >= w || y >= h ? 0 : a[y * w + x];
     }
 
-    static void gauss(float[] a, int w, int h, double sigma) {
+    private static int reach(double sigma) {
         if (!(sigma > 0.2)) {
-            return;
+            return 0;
         }
+        int[] r = radii(sigma);
+        return r[0] + r[1] + r[2];
+    }
+
+    private static int[] radii(double sigma) {
         double ideal = Math.sqrt(12 * sigma * sigma / 3 + 1);
         int lower = (int) Math.floor(ideal);
         if (lower % 2 == 0) {
@@ -302,8 +325,18 @@ final class LayerEffects {
         int upper = lower + 2;
         double m = (12 * sigma * sigma - 3 * lower * lower - 4 * 3 * lower - 3 * 3) / (-4.0 * lower - 4);
         long small = Math.round(m);
+        int[] out = new int[3];
         for (int pass = 0; pass < 3; pass++) {
-            int r = ((pass < small ? lower : upper) - 1) / 2;
+            out[pass] = Math.max(0, ((pass < small ? lower : upper) - 1) / 2);
+        }
+        return out;
+    }
+
+    static void gauss(float[] a, int w, int h, double sigma) {
+        if (!(sigma > 0.2)) {
+            return;
+        }
+        for (int r : radii(sigma)) {
             if (r > 0) {
                 blur(a, w, h, r);
             }

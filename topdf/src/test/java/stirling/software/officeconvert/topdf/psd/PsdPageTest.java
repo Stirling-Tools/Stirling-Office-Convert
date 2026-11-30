@@ -1353,6 +1353,54 @@ class PsdPageTest {
     }
 
     @Test
+    void aClippedLayerInheritsTheBaseOpacityWhenTheBaseBlendsAlone() throws IOException {
+        PsdFixture f = new PsdFixture(1, 1);
+        f.hasMerged = false;
+        f.flat(255).flat(255).flat(255);
+        f.layers.add(new PsdFixture.Layer().rect(0, 0, 1, 1).fill(-1, 255).fill(0, 255).fill(1, 255).fill(2, 255));
+        PsdFixture.Layer base = new PsdFixture.Layer().rect(0, 0, 1, 1).fill(-1, 255).fill(0, 255).fill(1, 255)
+                .fill(2, 255).block("clbl", new byte[] {0, 0, 0, 0});
+        base.opacity = 128;
+        f.layers.add(base);
+        PsdFixture.Layer red = new PsdFixture.Layer().rect(0, 0, 1, 1).fill(-1, 255).fill(0, 255).fill(1, 0).fill(2, 0);
+        red.clipped = true;
+        f.layers.add(red);
+        convert(f, "clipped-separate.psd");
+        try (PDDocument pdf = open("clipped-separate.psd")) {
+            int[] px = ints(samples(image(pdf.getPage(0))), 0);
+            assertEquals(255, px[0]);
+            assertEquals(127, px[1], 3, "red at half strength over white");
+        }
+    }
+
+    @Test
+    void aHideAllPixelMaskAlsoHidesTheShapeStroke() throws IOException {
+        PsdFixture f = new PsdFixture(8, 8);
+        f.hasMerged = false;
+        f.flat(255).flat(255).flat(255);
+        f.layers.add(new PsdFixture.Layer().rect(0, 0, 8, 8).fill(-1, 255).fill(0, 255).fill(1, 255).fill(2, 255));
+        PsdFixture.Layer shape = new PsdFixture.Layer().rect(0, 0, 8, 8);
+        shape.mask = new int[] {0, 0, 8, 8};
+        shape.maskFill = 0;
+        shape.channels.put(-2, new byte[64]);
+        Desc stroke = new Desc("strokeStyle").bool("strokeEnabled", true).bool("fillEnabled", true)
+                .unit("strokeStyleLineWidth", "#Pxl", 2)
+                .en("strokeStyleLineAlignment", "strokeStyleLineAlignment", "strokeStyleAlignCenter")
+                .unit("strokeStyleOpacity", "#Prc", 100)
+                .obj("strokeStyleContent", new Desc("solidColorLayer").obj("Clr ", rgb(0, 0, 0)));
+        shape.block("vmsk", square(2 / 8.0, 2 / 8.0, 6 / 8.0, 6 / 8.0)).block("vstk", stroke.bytes(true))
+                .block("SoCo", new Desc("null").obj("Clr ", rgb(0, 0, 0)).bytes(true));
+        f.layers.add(shape);
+        convert(f, "hidden-stroke.psd");
+        try (PDDocument pdf = open("hidden-stroke.psd")) {
+            byte[] s = samples(image(pdf.getPage(0)));
+            for (int i = 0; i < 64; i++) {
+                assertArrayEquals(new int[] {255, 255, 255}, ints(s, i * 3), "pixel " + i);
+            }
+        }
+    }
+
+    @Test
     void maskParametersAfterARealMaskAreReadInOrder() throws IOException {
         PsdFixture f = new PsdFixture(2, 1);
         f.hasMerged = false;

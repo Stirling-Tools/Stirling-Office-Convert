@@ -73,6 +73,12 @@ final class Composer {
 
     private float[] maskTmp;
 
+    private float[] pixelMask;
+
+    private boolean pixelMasked;
+
+    private float[] laterMask;
+
     private int y;
 
     private Composer(Source src, PsdDocument doc) {
@@ -249,6 +255,7 @@ final class Composer {
         boolean done;
         boolean cacheable;
         float density = 1;
+        boolean fromVector;
         double feather;
         float[] raster;
         int rx;
@@ -719,6 +726,8 @@ final class Composer {
             }
             Plane plane = new Plane(ch, m.top, m.left, m.bottom, m.right, m.fill);
             plane.density = (rendered ? l.vectorDensity : m.density) / 255f;
+            // The real mask (-3) already folds in the vector mask
+            plane.fromVector = rendered || m.channel == -3 && l.vectorMask && l.vector != null;
             double feather = rendered ? l.vectorFeather : m.feather;
             plane.feather = Double.isFinite(feather) ? Math.min(1000, Math.max(0, feather)) : 0;
             node.masks.add(plane);
@@ -971,9 +980,12 @@ final class Composer {
             drawGlow(dest, base, fxOpacity, null);
             drawStrokes(dest, base, fxOpacity, null, true);
             releaseShape(shape);
-            composite(dest, src, l.blend, opacity, null, lo, hi);
+            float[] backdrop = isolate(dest, base, fxOpacity);
+            float k = backdrop == null ? 1 : fxOpacity;
+            composite(dest, src, l.blend, opacity / k, null, lo, hi);
             release(src);
-            drawBevel(dest, base, fxOpacity, null);
+            drawBevel(dest, base, fxOpacity / k, null);
+            settle(dest, backdrop, fxOpacity);
             drawStrokes(dest, base, fxOpacity, null, false);
             return;
         }
@@ -995,8 +1007,14 @@ final class Composer {
         }
         drawGlow(dest, base, fxOpacity, null);
         drawStrokes(dest, base, fxOpacity, null, true);
+        float[] backdrop = isolate(dest, base, fxOpacity);
+        float k = backdrop == null ? 1 : fxOpacity;
         if (!l.blendClipped) {
-            composite(dest, src, l.blend, opacity, null);
+            composite(dest, src, l.blend, opacity / k, null);
+            // Clipped layers inherit the base layer's opacity
+            for (int x = 0; x < width; x++) {
+                shape[x] *= fxOpacity / k;
+            }
             for (Node c : base.clipped) {
                 if (c.layer.hidden) {
                     continue;
@@ -1017,11 +1035,12 @@ final class Composer {
             if (later) {
                 restyle((Pixels) base, src);
             }
-            composite(dest, src, l.blend, opacity, null);
+            composite(dest, src, l.blend, opacity / k, null);
         }
         release(src);
         releaseShape(shape);
-        drawBevel(dest, base, fxOpacity, null);
+        drawBevel(dest, base, fxOpacity / k, null);
+        settle(dest, backdrop, fxOpacity);
         drawStrokes(dest, base, fxOpacity, null, false);
     }
 
@@ -1068,9 +1087,12 @@ final class Composer {
         releaseShape(own);
         drawGlow(dest, c, opacity, shape);
         drawStrokes(dest, c, opacity, shape, true);
-        composite(dest, s, l.blend, opacity, shape, lo, hi);
+        float[] backdrop = isolate(dest, c, opacity);
+        float k = backdrop == null ? 1 : opacity;
+        composite(dest, s, l.blend, opacity / k, shape, lo, hi);
         release(s);
-        drawBevel(dest, c, opacity, shape);
+        drawBevel(dest, c, opacity / k, shape);
+        settle(dest, backdrop, opacity);
         drawStrokes(dest, c, opacity, shape, false);
     }
 
@@ -1130,6 +1152,7 @@ final class Composer {
     }
 
     private float[] mask(Node node) throws IOException {
+        pixelMasked = false;
         boolean baked = node.vectorBaked && !shapeOnly;
         if (node.masks.isEmpty() && (node.vector == null || baked)) {
             return null;
@@ -1141,10 +1164,22 @@ final class Composer {
         float[] m = maskRow;
         Arrays.fill(m, 1);
         float[] tmp = maskTmp;
+        // Pixel planes kept apart from vector ones so shape strokes past the fill survive
+        if (node.masks.stream().anyMatch(p -> !p.fromVector)) {
+            if (pixelMask == null) {
+                pixelMask = new float[width];
+            }
+            Arrays.fill(pixelMask, 1);
+            pixelMasked = true;
+        }
         for (Plane p : node.masks) {
             p.read(tmp, 0, 1, p.fill / 255f);
             for (int x = 0; x < width; x++) {
-                m[x] *= 1 - p.density * (1 - tmp[x]);
+                float v = 1 - p.density * (1 - tmp[x]);
+                m[x] *= v;
+                if (!p.fromVector) {
+                    pixelMask[x] *= v;
+                }
             }
         }
         if (node.vector != null && !baked) {
@@ -1236,6 +1271,13 @@ final class Composer {
             out[at] = a * fill;
         }
         boolean later = styleLater && fill >= 1;
+        float[] pm = m != null && pixelMasked ? pixelMask : null;
+        if (later) {
+            laterMask = pm == null ? null : shapeRow();
+            if (pm != null) {
+                System.arraycopy(pm, 0, laterMask, 0, width);
+            }
+        }
         if (!later) {
             overlay(p, out, shape, base, scale);
         }
@@ -1246,7 +1288,7 @@ final class Composer {
             }
         }
         if (!later) {
-            line(p, out, shape);
+            line(p, out, shape, pm);
         }
         if (l.blend == Blend.DISSOLVE) {
             for (int x = 0; x < width; x++) {
@@ -1273,7 +1315,10 @@ final class Composer {
         }
         overlay(p, out, alpha, 1, 1);
         releaseShape(alpha);
-        line(p, out, null);
+        float[] pm = laterMask;
+        laterMask = null;
+        line(p, out, null, pm);
+        releaseShape(pm);
     }
 
     private void overlay(Pixels p, float[] out, float[] alpha, float base, float scale) {
@@ -1338,13 +1383,16 @@ final class Composer {
         }
     }
 
-    private void line(Pixels p, float[] out, float[] shape) {
+    private void line(Pixels p, float[] out, float[] shape, float[] pixelMask) {
         if (p.line == null) {
             return;
         }
         float[] line = new float[width];
         p.line.row(y, line);
         for (int x = 0; x < width; x++) {
+            if (pixelMask != null) {
+                line[x] *= pixelMask[x];
+            }
             float as = line[x] * p.lineOpacity;
             if (as <= 0) {
                 continue;
@@ -1519,6 +1567,10 @@ final class Composer {
             x1 = (int) Math.ceil(b.getMaxX());
             y1 = (int) Math.ceil(b.getMaxY());
         }
+        int bx0 = x0;
+        int by0 = y0;
+        int bx1 = x1;
+        int by1 = y1;
         VectorMask beyond = node instanceof Pixels bp && bp.vector != null && bp.layer.masks.isEmpty()
                 && (bp.layer.fill || bp.layer.solid != null) && bp.vector.outside(width, doc.height) ? bp.vector : null;
         int cx0 = Math.max(0, x0 - e);
@@ -1580,6 +1632,7 @@ final class Composer {
         if (copy == null) {
             return;
         }
+        feathered(node, copy);
         cacheRows(copy, false);
         int w = x1 - x0;
         int h = y1 - y0;
@@ -1622,9 +1675,39 @@ final class Composer {
             y = 0;
             close(copy);
         }
+        // Only pixel layers have known bounds; past them the layer is transparent
+        int clear = node instanceof Pixels cp && cp.color != null
+                ? (bx0 >= x0 ? 1 : 0) | (by0 >= y0 ? 2 : 0) | (bx1 <= x1 ? 4 : 0) | (by1 <= y1 ? 8 : 0) : 0;
         node.fx = LayerEffects.build(alpha, x0, y0, w, h, l.stroke, l.shadow, l.bevel, l.glow, l.innerShadow,
                 l.innerGlow, l.satin, l.strokes, doc.globalAngle,
-                l.fillOpacity >= 255 && !whole);
+                l.fillOpacity >= 255 && !whole, clear);
+    }
+
+    // Feathered masks are stateless rasters, so the effect copy can reuse them
+    private static void feathered(Node from, Node to) {
+        int own = to.masks.size();
+        for (int i = 0; i < from.masks.size(); i++) {
+            Plane p = from.masks.get(i);
+            if (p.raster == null) {
+                continue;
+            }
+            if (i < own) {
+                to.masks.set(i, p);
+            } else {
+                to.masks.add(p);
+                to.vector = null;
+            }
+        }
+        if (from instanceof Group fg && to instanceof Group tg && fg.children.size() == tg.children.size()) {
+            for (int i = 0; i < fg.children.size(); i++) {
+                feathered(fg.children.get(i), tg.children.get(i));
+            }
+        }
+        if (from.clipped.size() == to.clipped.size()) {
+            for (int i = 0; i < from.clipped.size(); i++) {
+                feathered(from.clipped.get(i), to.clipped.get(i));
+            }
+        }
     }
 
     private static boolean extent(Group g, int[] b) {
@@ -1677,6 +1760,7 @@ final class Composer {
             java.awt.geom.Rectangle2D b = node.vector.shape();
             Plane p = new Plane(null, 0, 0, 0, 0, 0);
             p.density = node.vectorDensity;
+            p.fromVector = true;
             if (blurred(p, (int) Math.floor(b.getMinY()), (int) Math.floor(b.getMinX()), (int) Math.ceil(b.getMaxY()),
                     (int) Math.ceil(b.getMaxX()), Math.min(1000, vf), budget, node.vector)) {
                 node.vector = null;
@@ -1755,6 +1839,48 @@ final class Composer {
         }
         composite(dest, src, g.blend(), layerOpacity, clip);
         release(src);
+    }
+
+    // Layer opacity covers content plus inner effects once, not each in turn
+    private float[] isolate(float[] dest, Node node, float o) {
+        if (!(o > 0 && o < 1) || node.layer.blend == Blend.DISSOLVE || !inner(node)) {
+            return null;
+        }
+        float[] backdrop = buffer();
+        System.arraycopy(dest, 0, backdrop, 0, width * stride);
+        return backdrop;
+    }
+
+    private void settle(float[] dest, float[] backdrop, float o) {
+        if (backdrop != null) {
+            mix(dest, backdrop, o);
+            release(backdrop);
+        }
+    }
+
+    private static boolean inner(Node node) {
+        Layers.Layer l = node.layer;
+        LayerEffects fx = node.fx;
+        return fx != null && (l.satin != null && fx.satin != null || l.innerShadow != null && fx.innerShadow != null
+                || l.innerGlow != null && fx.innerGlow != null || l.bevel != null && fx.highlight != null);
+    }
+
+    // Premultiplied lerp from the backdrop to the fully drawn layer
+    private void mix(float[] dest, float[] backdrop, float o) {
+        for (int x = 0; x < width; x++) {
+            int at = x * stride;
+            float ab = backdrop[at + n] * (1 - o);
+            float al = dest[at + n] * o;
+            float a = ab + al;
+            if (a <= 0) {
+                dest[at + n] = 0;
+                continue;
+            }
+            for (int i = 0; i < n; i++) {
+                dest[at + i] = (ab * backdrop[at + i] + al * dest[at + i]) / a;
+            }
+            dest[at + n] = a;
+        }
     }
 
     private void drawBevel(float[] dest, Node node, float layerOpacity, float[] clip) {

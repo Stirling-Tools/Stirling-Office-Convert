@@ -17,6 +17,9 @@ final class VectorMask {
 
     private final Area area;
 
+    // Open subpaths enclose no area but still take a stroke
+    private final Path2D.Double open;
+
     private final boolean invert;
 
     private final Rectangle bounds;
@@ -29,8 +32,9 @@ final class VectorMask {
 
     private int stripTop = Integer.MIN_VALUE;
 
-    private VectorMask(Area area, boolean invert, int width, int height) {
+    private VectorMask(Area area, Path2D.Double open, boolean invert, int width, int height) {
         this.area = area;
+        this.open = open;
         this.invert = invert;
         this.width = width;
         this.height = height;
@@ -47,6 +51,7 @@ final class VectorMask {
         }
         Area total = null;
         Path2D.Double path = null;
+        Path2D.Double open = null;
         int op = 1;
         boolean closed = false;
         double[] first = null;
@@ -62,6 +67,7 @@ final class VectorMask {
             } else if (selector == 0 || selector == 3) {
                 if (path != null) {
                     total = combine(total, finish(path, closed, first, last), op);
+                    open = keepOpen(open, path, closed, first);
                 }
                 path = new Path2D.Double(Path2D.WIND_NON_ZERO);
                 closed = selector == 0;
@@ -88,11 +94,21 @@ final class VectorMask {
         }
         if (path != null) {
             total = combine(total, finish(path, closed, first, last), op);
+            open = keepOpen(open, path, closed, first);
         }
         if (total == null) {
             total = startFull ? full() : new Area();
         }
-        return new VectorMask(total, (flags & 1) != 0, width, height);
+        return new VectorMask(total, open, (flags & 1) != 0, width, height);
+    }
+
+    private static Path2D.Double keepOpen(Path2D.Double open, Path2D.Double path, boolean closed, double[] first) {
+        if (closed || first == null) {
+            return open;
+        }
+        Path2D.Double out = open == null ? new Path2D.Double(Path2D.WIND_NON_ZERO) : open;
+        out.append(path, false);
+        return out;
     }
 
     private static Area full() {
@@ -138,7 +154,12 @@ final class VectorMask {
         } else if (!center) {
             line.subtract(area);
         }
-        return new VectorMask(line, false, width, height);
+        if (open != null) {
+            java.awt.BasicStroke middle = new java.awt.BasicStroke((float) lineWidth, java.awt.BasicStroke.CAP_BUTT,
+                    java.awt.BasicStroke.JOIN_MITER, 10);
+            line.add(new Area(middle.createStrokedShape(open)));
+        }
+        return new VectorMask(line, null, false, width, height);
     }
 
     java.awt.geom.Rectangle2D whole() {
