@@ -115,7 +115,6 @@ final class OfdPainter {
         }
     }
 
-    // Drawing past Boundary is cut off; text and zero-size axes stay open as producers size them loosely
     private void boundaryClip(Element e, Element param, AffineTransform ctm, Rectangle2D.Double box)
             throws IOException {
         String kind = Dom.local(e);

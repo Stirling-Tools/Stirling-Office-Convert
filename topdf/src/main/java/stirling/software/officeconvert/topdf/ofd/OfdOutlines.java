@@ -68,7 +68,6 @@ final class OfdOutlines {
         }
     }
 
-    /** The glyph's advance in ems, or one em when the font does not say. */
     double advance(int gid) {
         load();
         try {

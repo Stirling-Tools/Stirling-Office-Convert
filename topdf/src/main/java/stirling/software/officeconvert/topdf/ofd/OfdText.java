@@ -29,7 +29,6 @@ final class OfdText {
 
     record Program(FontFace face, OfdOutlines outlines) {}
 
-    // The glyphs a CGTransform draws for the codes starting here; a code inside a longer span draws none
     private record Span(int[] glyphs, int codes) {}
 
     private static final Span INSIDE = new Span(new int[0], 0);
@@ -136,7 +135,6 @@ final class OfdText {
             TextStyle base, double hscale, int charDir, Fill outlineFill, Stroke outlineStroke) throws IOException {
         FontFace embedded = f.embedded();
         boolean covered = embedded != null && embedded.covers(cp);
-        // An explicit mapping wins unless it names the glyph the font's own cmap would draw anyway
         boolean plain = glyphIds.length == 1 && ch.codePointCount(0, ch.length()) == 1;
         boolean explicit = glyphIds.length > 0 && f.outlines() != null
                 && (!plain || !covered || embedded.glyph(cp) != glyphIds[0]);
@@ -172,7 +170,6 @@ final class OfdText {
         }
     }
 
-    // Several glyphs in one span sit side by side, each moved on by the advance of the one before it
     private static Shape outline(OfdOutlines outlines, int[] glyphIds) {
         if (glyphIds.length == 1) {
             return outlines.outline(glyphIds[0]);
