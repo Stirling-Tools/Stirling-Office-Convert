@@ -155,6 +155,8 @@ final class XpsFonts {
 
         final boolean noSubsetting;
 
+        final boolean licensed;
+
         Font(String part, TrueTypeFont ttf, byte[] data, boolean collection) throws IOException {
             this.part = part;
             this.ttf = ttf;
@@ -221,6 +223,8 @@ final class XpsFonts {
             this.symbol = sym;
             this.cids = cff ? cidMap((OpenTypeFont) ttf, glyphs) : null;
             this.noSubsetting = os2 != null && (os2.getFsType() & OS2WindowsMetricsTable.FSTYPE_NO_SUBSETTING) != 0;
+            this.licensed = os2 == null || (os2.getFsType() & 0x000F) != OS2WindowsMetricsTable.FSTYPE_RESTRICTED
+                    && (os2.getFsType() & OS2WindowsMetricsTable.FSTYPE_BITMAP_ONLY) == 0;
         }
 
         byte[] data() throws IOException {
@@ -360,7 +364,11 @@ final class XpsFonts {
         } else {
             ttf = new TTFParser(true).parse(new RandomAccessReadBuffer(data));
         }
-        return new Font(part, ttf, data, collection);
+        Font font = new Font(part, ttf, data, collection);
+        if (!font.licensed || font.noSubsetting && collection) {
+            throw new IOException("the font's licence does not permit embedding it");
+        }
+        return font;
     }
 
     private static TrueTypeFont fromCollection(byte[] data, int index) throws IOException {

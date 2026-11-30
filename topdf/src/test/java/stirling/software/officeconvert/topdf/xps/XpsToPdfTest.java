@@ -706,6 +706,62 @@ class XpsToPdfTest {
         }
     }
 
+    static byte[] withFsType(byte[] font, int fsType) {
+        byte[] f = font.clone();
+        int tables = (f[4] & 0xFF) << 8 | f[5] & 0xFF;
+        for (int i = 0; i < tables; i++) {
+            int r = 12 + 16 * i;
+            if (f[r] == 'O' && f[r + 1] == 'S' && f[r + 2] == '/' && f[r + 3] == '2') {
+                int at = (f[r + 8] & 0xFF) << 24 | (f[r + 9] & 0xFF) << 16 | (f[r + 10] & 0xFF) << 8 | f[r + 11] & 0xFF;
+                f[at + 8] = (byte) (fsType >> 8);
+                f[at + 9] = (byte) fsType;
+            }
+        }
+        return f;
+    }
+
+    static byte[] collection(byte[] font) {
+        int shift = 16;
+        byte[] f = font.clone();
+        int tables = (f[4] & 0xFF) << 8 | f[5] & 0xFF;
+        for (int i = 0; i < tables; i++) {
+            int r = 12 + 16 * i + 8;
+            int at = ((f[r] & 0xFF) << 24 | (f[r + 1] & 0xFF) << 16 | (f[r + 2] & 0xFF) << 8 | f[r + 3] & 0xFF) + shift;
+            f[r] = (byte) (at >> 24);
+            f[r + 1] = (byte) (at >> 16);
+            f[r + 2] = (byte) (at >> 8);
+            f[r + 3] = (byte) at;
+        }
+        byte[] out = new byte[shift + f.length];
+        byte[] head = {'t', 't', 'c', 'f', 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, (byte) shift};
+        System.arraycopy(head, 0, out, 0, shift);
+        System.arraycopy(f, 0, out, shift, f.length);
+        return out;
+    }
+
+    @Test
+    void fontsWhoseLicenceForbidsTheirOutlinesAreNotEmbedded() throws IOException {
+        byte[] plain = TestFonts.bundled();
+        Map<String, byte[]> cases = new LinkedHashMap<>();
+        cases.put("bitmap.ttf", withFsType(plain, 0x0200));
+        cases.put("restricted.ttf", withFsType(plain, 0x0002));
+        cases.put("whole.ttc", collection(withFsType(plain, 0x0100)));
+        cases.put("allowed.ttc", collection(plain));
+        cases.put("whole.ttf", withFsType(plain, 0x0100));
+        for (Map.Entry<String, byte[]> c : cases.entrySet()) {
+            Map<String, byte[]> parts = xps(List.of(page("<Glyphs Fill='#FF000000' FontUri='/Resources/" + c.getKey()
+                    + "' FontRenderingEmSize='20' OriginX='10' OriginY='100' UnicodeString='Licence'/>")));
+            parts.put("Resources/" + c.getKey(), c.getValue());
+            Path out = dir.resolve("licence.pdf");
+            OfficeToPdf.Result r = convert(write("licence.xps", parts), out);
+            boolean allowed = c.getKey().startsWith("allowed") || c.getKey().equals("whole.ttf");
+            assertEquals(allowed, r.warnings().isEmpty(), c.getKey() + " " + r.warnings());
+            try (PDDocument pdf = Loader.loadPDF(out.toFile())) {
+                assertTrue(text(pdf).contains("Licence"), c.getKey());
+            }
+        }
+    }
+
     @Test
     void bleedAndContentBoxesBecomePdfBoxes() throws IOException {
         Path in = write("boxes.xps", xps(List.of("<FixedPage xmlns='" + NS + "' Width='800' Height='600'"
