@@ -137,6 +137,28 @@ class OfdRendererTest {
         assertTrue(at(image, 70, 50).getRed() < 100, "a zero-height line stays: " + at(image, 70, 50));
     }
 
+    @Test
+    void textIsClippedToItsBoundary() throws IOException {
+        String body = "<ofd:TextObject ID=\"10\" Boundary=\"10 10 30 15\" Font=\"2\" Size=\"20\">"
+                + "<ofd:TextCode X=\"0\" Y=\"14\">MMMMMMMM</ofd:TextCode></ofd:TextObject>";
+        BufferedImage image = render(convert(ofd(body).bytes()));
+        int inside = 0;
+        int outside = 0;
+        for (int y = Math.round(5 * MM); y < Math.round(40 * MM); y++) {
+            for (int x = Math.round(5 * MM); x < Math.round(180 * MM); x++) {
+                if ((image.getRGB(x, y) & 0xFF) < 128) {
+                    if (x < 40 * MM) {
+                        inside++;
+                    } else {
+                        outside++;
+                    }
+                }
+            }
+        }
+        assertTrue(inside > 0, "inside: " + inside);
+        assertEquals(0, outside);
+    }
+
     private Path embeddedText(String text) throws IOException {
         String res = "<ofd:Res " + NS + " BaseLoc=\"Res\"><ofd:Fonts><ofd:Font ID=\"4\" FontName=\"Embedded\">"
                 + "<ofd:FontFile>font.ttf</ofd:FontFile></ofd:Font></ofd:Fonts></ofd:Res>";

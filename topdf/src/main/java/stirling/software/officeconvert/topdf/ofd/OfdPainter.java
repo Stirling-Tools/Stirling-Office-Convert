@@ -119,9 +119,6 @@ final class OfdPainter {
     private void boundaryClip(Element e, Element param, AffineTransform ctm, Rectangle2D.Double box)
             throws IOException {
         String kind = Dom.local(e);
-        if (kind.equals("TextObject")) {
-            return;
-        }
         double pad = 0;
         if (kind.equals("PathObject") && flag(e, "Stroke", true)) {
             double scale = ctm == null ? 1 : Math.sqrt(Math.abs(ctm.getDeterminant()));
