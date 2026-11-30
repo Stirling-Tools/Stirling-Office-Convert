@@ -235,6 +235,21 @@ class JpxEncoderTest {
     }
 
     @Test
+    void anEmbeddedGreyProfileIsKeptButJavasBuiltInGreyIsEnumerated() {
+        java.awt.color.ColorSpace builtIn = java.awt.color.ColorSpace.getInstance(java.awt.color.ColorSpace.CS_GRAY);
+        java.awt.color.ColorSpace embedded = new java.awt.color.ICC_ColorSpace(java.awt.color.ICC_Profile
+                .getInstance(((java.awt.color.ICC_ColorSpace) builtIn).getProfile().getData()));
+        assertEquals(JpxEncoder.Colour.GREY, JpxEncoder.planes(grey(builtIn)).colour());
+        assertNotNull(JpxEncoder.planes(grey(embedded)).colour().icc());
+    }
+
+    private static java.awt.image.BufferedImage grey(java.awt.color.ColorSpace cs) {
+        java.awt.image.ComponentColorModel cm = new java.awt.image.ComponentColorModel(cs, false, false,
+                java.awt.Transparency.OPAQUE, java.awt.image.DataBuffer.TYPE_BYTE);
+        return new java.awt.image.BufferedImage(cm, cm.createCompatibleWritableRaster(4, 4), false, null);
+    }
+
+    @Test
     void samplesChangedAfterCheckingAreRefused() {
         int[] row = new int[16];
         JpxEncoder.Planes p = new JpxEncoder.Planes(4, 4, new int[][] {row}, new int[] {1}, null,
