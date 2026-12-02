@@ -89,7 +89,7 @@ final class OfdText {
         double originY = 0;
         int code = 0;
         for (Element tc : Dom.kids(e, "TextCode")) {
-            String s = Dom.text(tc);
+            String s = unescape(Dom.text(tc));
             if (s.isEmpty()) {
                 continue;
             }
@@ -269,6 +269,32 @@ final class OfdText {
             return name.substring(0, name.length() - "_gb2312".length());
         }
         return name;
+    }
+
+    static String unescape(String s) {
+        if (s.indexOf('\\') < 0) {
+            return s;
+        }
+        StringBuilder out = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            if (ch == '\\' &&i + 4 < s.length() && hex4(s, i + 1)) {
+                out.append((char) Integer.parseInt(s.substring(i + 1, i + 5), 16));
+                i += 4;
+            } else {
+                out.append(ch);
+            }
+        }
+        return out.toString();
+    }
+
+    private static boolean hex4(String s, int from) {
+        for (int i = from; i < from + 4; i++) {
+            if (Character.digit(s.charAt(i), 16) < 0) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static int direction(String s) {
