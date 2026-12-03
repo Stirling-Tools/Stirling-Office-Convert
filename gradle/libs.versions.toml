@@ -2,7 +2,6 @@
 pdfbox = "3.0.8"
 poi = "5.5.1"
 junit = "5.13.4"
-jackson = "2.21.7"
 log4j = "2.25.5"
 
 [libraries]
@@ -16,8 +15,6 @@ poi-scratchpad = { module = "org.apache.poi:poi-scratchpad", version.ref = "poi"
 jsoup = { module = "org.jsoup:jsoup", version = "1.23.2" }
 imageio-webp = { module = "com.twelvemonkeys.imageio:imageio-webp", version = "3.15.2" }
 proguard-base = { module = "com.guardsquare:proguard-base", version = "7.9.1" }
-jackson-core = { module = "com.fasterxml.jackson.core:jackson-core", version.ref = "jackson" }
-jackson-databind = { module = "com.fasterxml.jackson.core:jackson-databind", version.ref = "jackson" }
 log4j-api = { module = "org.apache.logging.log4j:log4j-api", version.ref = "log4j" }
 log4j-core = { module = "org.apache.logging.log4j:log4j-core", version.ref = "log4j" }
 org-json = { module = "org.json:json", version = "20260814" }

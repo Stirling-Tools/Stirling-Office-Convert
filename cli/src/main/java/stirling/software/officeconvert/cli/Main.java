@@ -264,7 +264,7 @@ public final class Main {
                 yield (in, target) -> archivalNotes(PdfToPdfA.convert(in, target, archival));
             }
             case LINE_ART -> {
-                LineArt.Options bilevel = a.lineArt().password(a.password());
+                LineArt.Options bilevel = a.lineArt().password(a.password()).timeout(office.timeout());
                 yield (in, target) -> lineArtNotes(LineArt.convert(in, target, bilevel));
             }
             case OPTIMIZE -> {
@@ -541,7 +541,7 @@ public final class Main {
                         + System.lineSeparator()
                         + "       office-convert <in.pdf|dir>... --line-art sauvola|otsu|fixed|edges [-o out.pdf|dir] [--threshold 0-100]"
                         + " [--edge-level 1|2|3] [--window px] [--sauvola-k 0-1] [--codec smallest|jbig2|g4|flate] [--ink-colour]"
-                        + " [--password p] [--overwrite] [-q]"
+                        + " [--password p] [--timeout s] [--overwrite] [-q]"
                         + System.lineSeparator()
                         + "       office-convert <in.pdf|dir>... --optimize [--effort fast|default|max] [--keep-private-data]"
                         + " [--image-dpi n [--image-quality 0-1]] [--grayscale] [-o out.pdf|dir] [--password p] [--timeout s] [--overwrite] [-q]"
@@ -554,7 +554,7 @@ public final class Main {
                         + " .stw .sxc .stc .sxi .sti .sxd .std), SYLK, DIF and dBASE tables (.slk .dif .dbf), Lotus 1-2-3"
                         + " worksheets (.wk1 .wks .wk3 .wk4 .123), Apple iWork"
                         + " files, Publisher publications and Visio 2003-2010 drawings from their preview (.pages .numbers"
-                        + " .key .pub .vsd .vss .vst .vsw), plain text (.txt .text .log .asc) and comma or"
+                        + " .key .pub .vsd .vss .vst .vsw), XPS and OpenXPS documents (.xps .oxps), plain text (.txt .text .log .asc) and comma or"
                         + " tab separated tables (.csv .tsv .tab), HTML (.html .htm .xhtml) and the JSON this tool writes (.json) convert to PDF; --password opens a protected one. A folder converts its PDFs, Office files and eBooks,"
                         + " and its .zip files with --allow-packages; --format pdf takes all but its PDFs, and its text, HTML and JSON files too. Nothing a document"
                         + " links to is fetched and no macro, field or formula is run. A .zip of an HTML page converts only"
