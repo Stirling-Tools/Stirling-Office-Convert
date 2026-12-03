@@ -38,7 +38,7 @@ final class Footprint {
             }
         }
         long markup = switch (format) {
-            case DOCX, TEXT, HTML, EPUB, JSON -> xml * 8 + media / 2;
+            case DOCX, TEXT, HTML, EPUB, JSON, SVG -> xml * 8 + media / 2;
             case PPTX -> xml * 7 + media * 2;
             case XLSX, CSV, TSV -> {
                 Tree parsed = treeBytes(zip);
@@ -242,7 +242,9 @@ final class Footprint {
     private static long decodeBytes(OfficeZip zip, String part, long size) {
         byte[] head;
         try {
-            head = zip.head(part, MEDIA_HEAD_BYTES);
+            // A JPEG is known by its first bytes, so a photo deck need not inflate 64 KB of each photo up front
+            head = zip.head(part, 3, MEDIA_HEAD_BYTES,
+                    start -> (start[0] & 0xFF) == 0xFF && (start[1] & 0xFF) == 0xD8 && (start[2] & 0xFF) == 0xFF);
         } catch (IOException | RuntimeException e) {
             return 0;
         }
