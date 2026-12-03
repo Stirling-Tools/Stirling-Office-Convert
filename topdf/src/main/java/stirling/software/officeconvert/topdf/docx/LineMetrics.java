@@ -145,7 +145,10 @@ final class LineMetrics {
             case EXACT -> h = value;
             case AT_LEAST -> {
                 float pitch = bodyGrid ? gridPitch : 0;
-                h = Math.max(snap(natural, pitch, pp, 0.05f), snap(Math.max(value, objectExtent), pitch, pp, 1e-4f));
+                h = pp.halfLeading && !objects && labelAsc == 0 && runLine <= value
+                        && withinStrut(pi.markLook, textAsc, textDesc)
+                        ? snap(value, pitch, pp, 1e-4f)
+                        : Math.max(snap(natural, pitch, pp, 0.05f), snap(Math.max(value, objectExtent), pitch, pp, 1e-4f));
             }
             default -> {
                 // A list label's height is not multiplied with the text's
@@ -172,6 +175,10 @@ final class LineMetrics {
         } else {
             line.baseline = h - desc;
         }
+    }
+
+    private static boolean withinStrut(Look mark, float asc, float desc) {
+        return mark != null && asc <= mark.ascent() + mark.leading() + 0.01f && desc <= mark.descent() + 0.01f;
     }
 
     private static float snap(float h, float gridPitch, ParaProps pp) {

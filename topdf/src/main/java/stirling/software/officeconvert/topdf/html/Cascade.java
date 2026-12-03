@@ -45,6 +45,8 @@ final class Cascade {
     private final Map<String, List<Compiled>> byClass = new HashMap<>();
     private final Map<String, List<Compiled>> byTag = new HashMap<>();
     private final List<Compiled> anyElement = new ArrayList<>();
+    static final String IMAGE_INPUT = "officeconvert.imageInput";
+
     private final Map<Element, List<Hit>> hits = new IdentityHashMap<>();
     private final Map<Element, long[]> ancestry = new IdentityHashMap<>();
     private final Map<String, String> page = new HashMap<>();
@@ -690,24 +692,34 @@ final class Cascade {
             return found;
         }
         found = new ArrayList<>(4);
+        boolean input = e.attributes().userData(IMAGE_INPUT) != null;
         if (work < MAX_MATCH_WORK) {
             long[] above = ancestry(e);
-            test(e, above, byId.get(e.id()), found);
-            Set<String> classes = e.classNames();
-            // Each rule sits in one bucket, so only two classes folding alike could test a rule twice
-            Set<String> seen = classes.size() > 1 ? new HashSet<>() : null;
-            for (String c : classes) {
-                String key = fold(c);
-                List<Compiled> rules = byClass.get(key);
-                if (seen == null || seen.add(key)) {
-                    test(e, above, rules, found);
-                } else if (rules != null && !rules.isEmpty()) {
-                    long left = work + rules.size();
-                    work = left <= MAX_MATCH_WORK ? left : Math.max(work, MAX_MATCH_WORK) + 1;
+            if (input) {
+                e.tagName("input");
+            }
+            try {
+                test(e, above, byId.get(e.id()), found);
+                Set<String> classes = e.classNames();
+                // Each rule sits in one bucket, so only two classes folding alike could test a rule twice
+                Set<String> seen = classes.size() > 1 ? new HashSet<>() : null;
+                for (String c : classes) {
+                    String key = fold(c);
+                    List<Compiled> rules = byClass.get(key);
+                    if (seen == null || seen.add(key)) {
+                        test(e, above, rules, found);
+                    } else if (rules != null && !rules.isEmpty()) {
+                        long left = work + rules.size();
+                        work = left <= MAX_MATCH_WORK ? left : Math.max(work, MAX_MATCH_WORK) + 1;
+                    }
+                }
+                test(e, above, byTag.get(e.normalName()), found);
+                test(e, above, anyElement, found);
+            } finally {
+                if (input) {
+                    e.tagName("img");
                 }
             }
-            test(e, above, byTag.get(e.normalName()), found);
-            test(e, above, anyElement, found);
             found.sort(Comparator.comparingInt(Hit::specificity).thenComparingInt(Hit::order));
             if (work - forgotten >= FORGET_EVERY) {
                 forget();
@@ -796,6 +808,7 @@ final class Cascade {
             if (!WORD.matcher(value).matches()) {
                 return null;
             }
+            value = value.replace(".", "\\.").replace(":", "\\:");
             m.appendReplacement(out, Matcher.quoteReplacement("[" + m.group(1).strip() + "~=(^|\\s)" + value + "(\\s|$)]"));
         }
         m.appendTail(out);
@@ -803,7 +816,7 @@ final class Cascade {
     }
 
     private static final Pattern WORD_ATTRIBUTE = Pattern.compile("\\[([^\\[\\]~|^$*=]+)~=([^\\[\\]]*)\\]");
-    private static final Pattern WORD = Pattern.compile("[-_A-Za-z0-9]+");
+    private static final Pattern WORD = Pattern.compile("[-_A-Za-z0-9][-_A-Za-z0-9:/.@]*");
 
     private static final Pattern PSEUDO = Pattern.compile("(?<!\\\\):([a-zA-Z-]+)");
     private static final Pattern QUOTED = Pattern.compile("\"[^\"]*\"|'[^']*'");
@@ -821,6 +834,28 @@ final class Cascade {
         boolean word = false;
         for (int i = 0; i < selector.length(); i++) {
             char c = selector.charAt(i);
+            if (c == '\\') {
+                i++;
+                continue;
+            }
+            if (c == '[') {
+                classes++;
+                word = true;
+                char quote = 0;
+                for (i++; i < selector.length(); i++) {
+                    char a = selector.charAt(i);
+                    if (a == '\\') {
+                        i++;
+                    } else if (quote != 0) {
+                        quote = a == quote ? 0 : quote;
+                    } else if (a == '"' || a == '\'') {
+                        quote = a;
+                    } else if (a == ']') {
+                        break;
+                    }
+                }
+                continue;
+            }
             if (c == '#') {
                 ids++;
                 word = true;
@@ -890,6 +925,14 @@ final class Cascade {
             if (marked == important) {
                 String key = marked ? d.getKey().substring(1) : d.getKey();
                 Css.resetBorderSide(out, key);
+                if (key.startsWith("margin")) {
+                    if (!key.equals("margin-bottom")) {
+                        out.remove(Presentation.DEFAULT_TOP);
+                    }
+                    if (!key.equals("margin-top")) {
+                        out.remove(Presentation.DEFAULT_BOTTOM);
+                    }
+                }
                 out.put(key, d.getValue());
             }
         }

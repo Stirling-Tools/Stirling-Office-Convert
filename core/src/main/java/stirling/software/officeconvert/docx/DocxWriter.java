@@ -83,6 +83,11 @@ public final class DocxWriter implements DocSink, Closeable {
         out.write("<w:document " + NS + "><w:body>");
     }
 
+    public DocxWriter exactSizes() {
+        ctx.exactSizes = true;
+        return this;
+    }
+
     @Override
     public void begin(StyleSheet styles, HeaderFooterSet running) {
         this.body = new BodyXml(ctx, styles);
@@ -181,9 +186,10 @@ public final class DocxWriter implements DocSink, Closeable {
                     + "<w:footnote w:type=\"continuationSeparator\" w:id=\"0\"><w:p><w:pPr><w:spacing w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/></w:pPr><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>";
             subPart("word/footnotes.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<w:footnotes " + NS + ">" + sep + footnotes + "</w:footnotes>");
         }
-        entry("word/styles.xml", StylesPart.xml(styleSheet));
+        entry("word/styles.xml", StylesPart.xml(styleSheet, ctx.exactSizes));
         Map<String, String> embeds = embedFonts();
-        entry("word/settings.xml", PackageParts.settings(hf, hasFootnotes(), styleSheet.hyphenation, !embeds.isEmpty()));
+        entry("word/settings.xml", PackageParts.settings(hf, hasFootnotes(), styleSheet.hyphenation, !embeds.isEmpty(),
+                ctx.exactSizes));
         entry("word/fontTable.xml", PackageParts.fontTable(ctx.fonts, embeds));
         for (Object[] m : mediaFiles) {
             ZipParts.picture(zip, "word/media/" + m[0], m[1] instanceof byte[] b ? b : spill.read((SpillFile.Block) m[1]));

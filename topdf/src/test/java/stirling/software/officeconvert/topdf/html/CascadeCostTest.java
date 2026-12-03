@@ -54,6 +54,19 @@ class CascadeCostTest {
     }
 
     @Test
+    void anImageInputDrawnAsAnImgKeepsItsInputRules() {
+        Document d = Jsoup.parse("<style>input[type=image]{display:none} img{color:red}</style>"
+                + "<input type=image id=t src=a.png>");
+        Element t = d.getElementById("t");
+        t.tagName("img");
+        t.attributes().userData(Cascade.IMAGE_INPUT, Boolean.TRUE);
+        java.util.Map<String, String> declared = new Cascade(d, 800).declared(t);
+        assertEquals("none", declared.get("display"));
+        assertNull(declared.get("color"));
+        assertEquals("img", t.normalName());
+    }
+
+    @Test
     void onlyAncestorStepsAreRequiredAbove() {
         assertNull(Cascade.above("span.x"));
         assertNull(Cascade.above("h1 + p"));
