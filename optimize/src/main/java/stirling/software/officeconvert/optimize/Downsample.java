@@ -28,6 +28,8 @@ import javax.imageio.ImageWriteParam;
 import javax.imageio.ImageWriter;
 import javax.imageio.stream.ImageInputStream;
 import javax.imageio.stream.ImageOutputStream;
+import javax.imageio.stream.MemoryCacheImageInputStream;
+import javax.imageio.stream.MemoryCacheImageOutputStream;
 
 import org.apache.pdfbox.contentstream.PDFStreamEngine;
 import org.apache.pdfbox.contentstream.operator.Operator;
@@ -62,6 +64,8 @@ import org.apache.pdfbox.util.Matrix;
 import stirling.software.officeconvert.extract.BrotliBudget;
 import stirling.software.officeconvert.extract.ImageBudget;
 import stirling.software.officeconvert.extract.PdfFiles;
+import stirling.software.officeconvert.jpx.JpxDecoder;
+import stirling.software.officeconvert.jpx.JpxEncoder;
 
 final class Downsample {
 
@@ -80,6 +84,8 @@ final class Downsample {
     private static final String JDK_PLUGINS = "com.sun.imageio.plugins.";
 
     private static final double MIN_SAVING = 0.92;
+
+    private static final long MAX_JPX_SAMPLES = 1L << 22;
 
     private static final float GRAY_QUALITY = 0.9f;
 
@@ -242,14 +248,18 @@ final class Downsample {
 
         private void record(PDImageXObject image) {
             COSObjectKey key = image.getCOSObject().getKey();
-            if (key == null || image.getWidth() <= 0 || image.getHeight() <= 0) {
+            if (key == null) {
+                return;
+            }
+            int[] size = size(image);
+            if (size[0] <= 0 || size[1] <= 0) {
                 return;
             }
             Matrix ctm = getGraphicsState().getCurrentTransformationMatrix();
             Point2D.Float origin = ctm.transformPoint(0, 0);
             double widthPt = origin.distance(ctm.transformPoint(1, 0));
             double heightPt = origin.distance(ctm.transformPoint(0, 1));
-            double inchesPerPixel = Math.max(widthPt / 72 / image.getWidth(), heightPt / 72 / image.getHeight());
+            double inchesPerPixel = Math.max(widthPt / 72 / size[0], heightPt / 72 / size[1]);
             needed.merge(key, inchesPerPixel, Math::max);
             streams.putIfAbsent(key, image.getCOSObject());
         }
@@ -348,8 +358,15 @@ final class Downsample {
             if (toGray) {
                 jpeg = noLargerThan(resized.image, quality, jpeg, stream.getLength());
             }
-            options.add(new Encoded(jpeg, COSName.DCT_DECODE, null, 8, width, height,
-                    grayOut ? Output.GRAY : Output.RGB, null));
+            Encoded dct = new Encoded(jpeg, COSName.DCT_DECODE, null, 8, width, height,
+                    grayOut ? Output.GRAY : Output.RGB, null);
+            options.add(dct);
+            boolean jpegReplaces = toGray || cost(dct) < stream.getLength() * MIN_SAVING;
+            byte[] jpx = onlyJpx(stream) && jpegReplaces ? jpx(resized.image, jpeg, grayOut) : null;
+            if (jpx != null) {
+                options.add(new Encoded(jpx, COSName.JPX_DECODE, null, 8, width, height,
+                        grayOut ? Output.GRAY : Output.RGB, null));
+            }
             if (resample && !manyColours) {
                 lossless(resized.image, grayOut, false, options);
             }
@@ -442,9 +459,11 @@ final class Downsample {
         if (image.getType() == BufferedImage.TYPE_BYTE_GRAY) {
             return true;
         }
+        int[] row = new int[image.getWidth()];
         for (int y = 0; y < image.getHeight(); y++) {
+            Palette.rgbRow(image, y, row);
             for (int x = 0; x < image.getWidth(); x++) {
-                int c = image.getRGB(x, y);
+                int c = row[x];
                 int r = c >> 16 & 0xFF;
                 if (r != (c >> 8 & 0xFF) || r != (c & 0xFF)) {
                     return false;
@@ -624,6 +643,23 @@ final class Downsample {
         return stream.getDictionaryObject(COSName.SMASK) instanceof COSStream mask && mask.containsKey(MATTE);
     }
 
+    private static int[] size(PDImageXObject image) {
+        COSStream stream = image.getCOSObject();
+        int width = stream.getInt(COSName.WIDTH);
+        int height = stream.getInt(COSName.HEIGHT);
+        if (width > 0 && height > 0 && onlyJpx(stream)) {
+            try (var in = stream.createRawInputStream()) {
+                int[] header = JpxDecoder.size(in.readAllBytes());
+                if (header[0] == width && header[1] == height) {
+                    return new int[] {width, height};
+                }
+            } catch (IOException | RuntimeException e) {
+                return new int[] {image.getWidth(), image.getHeight()};
+            }
+        }
+        return new int[] {image.getWidth(), image.getHeight()};
+    }
+
     private static boolean onlyJpx(COSStream stream) {
         COSBase filter = stream.getDictionaryObject(COSName.FILTER);
         if (filter instanceof COSArray array && array.size() == 1) {
@@ -728,11 +764,14 @@ final class Downsample {
     private static BufferedImage toGray(BufferedImage rgb) {
         BufferedImage gray = new BufferedImage(rgb.getWidth(), rgb.getHeight(), BufferedImage.TYPE_BYTE_GRAY);
         WritableRaster raster = gray.getRaster();
+        int[] row = new int[rgb.getWidth()];
         for (int y = 0; y < rgb.getHeight(); y++) {
+            Palette.rgbRow(rgb, y, row);
             for (int x = 0; x < rgb.getWidth(); x++) {
-                int c = rgb.getRGB(x, y);
-                raster.setSample(x, y, 0, ((c >> 16 & 0xFF) * 299 + (c >> 8 & 0xFF) * 587 + (c & 0xFF) * 114) / 1000);
+                int c = row[x];
+                row[x] = ((c >> 16 & 0xFF) * 299 + (c >> 8 & 0xFF) * 587 + (c & 0xFF) * 114) / 1000;
             }
+            raster.setSamples(0, y, row.length, 1, 0, row);
         }
         return gray;
     }
@@ -756,12 +795,16 @@ final class Downsample {
         int height = image.getHeight();
         byte[] samples = new byte[width * height * (gray ? 1 : 3)];
         int i = 0;
+        int[] row = new int[width];
         for (int y = 0; y < height; y++) {
+            if (!gray) {
+                Palette.rgbRow(image, y, row);
+            }
             for (int x = 0; x < width; x++) {
                 if (gray) {
                     samples[i++] = (byte) image.getRaster().getSample(x, y, 0);
                 } else {
-                    int rgb = image.getRGB(x, y);
+                    int rgb = row[x];
                     samples[i++] = (byte) (rgb >> 16);
                     samples[i++] = (byte) (rgb >> 8);
                     samples[i++] = (byte) rgb;
@@ -794,7 +837,8 @@ final class Downsample {
         if (reader == null) {
             return null;
         }
-        try (ImageInputStream in = ImageIO.createImageInputStream(new ByteArrayInputStream(data))) {
+        // Memory-cached streams keep document bytes out of ImageIO's temp-file cache
+        try (ImageInputStream in = new MemoryCacheImageInputStream(new ByteArrayInputStream(data))) {
             reader.setInput(in, true, true);
             return reader.read(0);
         } finally {
@@ -819,10 +863,32 @@ final class Downsample {
         return first;
     }
 
+    private static byte[] jpx(BufferedImage image, byte[] jpeg, boolean gray) throws IOException {
+        if ((long) image.getWidth() * image.getHeight() * (gray ? 1 : 3) > MAX_JPX_SAMPLES) {
+            return null;
+        }
+        JpxEncoder.Planes planes = JpxEncoder.planes(image);
+        JpxEncoder.Target target = target(planes, jpeg, gray);
+        return target == null ? null : JpxEncoder.encodeAsClose(planes, target, jpeg.length);
+    }
+
+    private static JpxEncoder.Target target(JpxEncoder.Planes planes, byte[] jpeg, boolean gray) throws IOException {
+        BufferedImage decoded = decodeJpeg(jpeg);
+        if (decoded == null || planes.depths().length != (gray ? 1 : 3)) {
+            return null;
+        }
+        JpxEncoder.Planes reference = JpxEncoder.planes(decoded);
+        if (reference.width() != planes.width() || reference.height() != planes.height()
+                || reference.depths().length != planes.depths().length) {
+            return null;
+        }
+        return JpxEncoder.target(planes, reference);
+    }
+
     private static byte[] jpeg(BufferedImage image, float quality) throws IOException {
         ImageWriter writer = jpegWriter();
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        try (ImageOutputStream out = ImageIO.createImageOutputStream(bytes)) {
+        try (ImageOutputStream out = new MemoryCacheImageOutputStream(bytes)) {
             ImageWriteParam param = writer.getDefaultWriteParam();
             param.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
             param.setCompressionQuality(quality);

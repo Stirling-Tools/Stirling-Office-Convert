@@ -1,7 +1,5 @@
 package stirling.software.officeconvert.docx;
 
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
@@ -10,6 +8,7 @@ import java.util.regex.Pattern;
 
 import stirling.software.officeconvert.build.DocSink.HeaderFooterSet;
 import stirling.software.officeconvert.extract.FontNames;
+import stirling.software.officeconvert.sink.Timestamps;
 
 final class PackageParts {
 
@@ -26,6 +25,11 @@ final class PackageParts {
     }
 
     static String settings(HeaderFooterSet hf, boolean footnotes, boolean hyphenation, boolean embedded) {
+        return settings(hf, footnotes, hyphenation, embedded, false);
+    }
+
+    static String settings(HeaderFooterSet hf, boolean footnotes, boolean hyphenation, boolean embedded,
+            boolean browserBreaks) {
         boolean evenOdd = hf != null && (!hf.evenHeader().isEmpty() || !hf.evenFooter().isEmpty());
         return "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
                 + "<w:settings xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">"
@@ -35,7 +39,7 @@ final class PackageParts {
                 + (evenOdd ? "<w:evenAndOddHeaders/>" : "")
                 + "<w:characterSpacingControl w:val=\"doNotCompress\"/>"
                 + (footnotes ? "<w:footnotePr><w:footnote w:id=\"-1\"/><w:footnote w:id=\"0\"/></w:footnotePr>" : "")
-                + "<w:compat>"
+                + "<w:compat>" + (browserBreaks ? "<w:doNotExpandShiftReturn/>" : "")
                 + "<w:compatSetting w:name=\"compatibilityMode\" w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"15\"/>"
                 + "<w:compatSetting w:name=\"overrideTableStyleFontSizeAndJustification\" w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"1\"/>"
                 + "<w:compatSetting w:name=\"enableOpenTypeFeatures\" w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"1\"/>"
@@ -169,7 +173,7 @@ final class PackageParts {
     }
 
     static String core(String title, String author) {
-        String now = Instant.now().truncatedTo(ChronoUnit.SECONDS).toString();
+        String now = Timestamps.now().toString();
         return "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
                 + "<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\""
                 + " xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:dcterms=\"http://purl.org/dc/terms/\""

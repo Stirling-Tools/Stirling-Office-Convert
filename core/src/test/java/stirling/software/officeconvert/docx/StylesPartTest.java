@@ -20,4 +20,11 @@ class StylesPartTest {
         on.widowControl = true;
         assertTrue(StylesPart.xml(on).contains("<w:pPr><w:widowControl/>"));
     }
+
+    @Test
+    void exactSizesKeepFractionalDefaults() {
+        StyleSheet sheet = new StyleSheet(new RunStyle("Arial", 9.75f, false, false, false, false, 0, -1, 0, false));
+        assertTrue(StylesPart.xml(sheet, true).contains("<w:sz w:val=\"9.75pt\"/>"));
+        assertTrue(StylesPart.xml(sheet).contains("<w:sz w:val=\"20\"/>"));
+    }
 }

@@ -4,6 +4,7 @@ import java.awt.geom.GeneralPath;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.io.OutputStreamWriter;
 import java.io.Writer;
 import java.nio.charset.StandardCharsets;
@@ -31,6 +32,7 @@ import org.apache.pdfbox.cos.COSArray;
 import org.apache.pdfbox.cos.COSDictionary;
 import org.apache.pdfbox.cos.COSInteger;
 import org.apache.pdfbox.cos.COSName;
+import org.apache.pdfbox.io.RandomAccessReadBuffer;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.apache.pdfbox.pdmodel.common.PDStream;
@@ -158,7 +160,8 @@ final class SubsetFont {
         gidToCid.forEach((gid, cid) -> cidToGid.put(cid, gid));
         toUnicode(gidToCid);
         PDStream file = new PDStream(document, new ByteArrayInputStream(subset), COSName.FLATE_DECODE);
-        TrueTypeFont embedded = new TTFParser().parseEmbedded(new ByteArrayInputStream(subset));
+        // parseEmbedded(InputStream) grows a buffer to read what is already in memory, several MB for a CJK subset
+        TrueTypeFont embedded = new TTFParser(true).parse(new RandomAccessReadBuffer(subset));
         if (!embeddingPermitted(embedded)) {
             throw new IOException("This font does not permit embedding");
         }
@@ -186,9 +189,9 @@ final class SubsetFont {
         if (table == null) {
             throw new IOException("The font has no CFF table");
         }
-        byte[] outlines = blank ? null
-                : source != null ? FontScanner.table(source, "CFF ", FontProgram.MAX_WHOLE_BYTES)
-                        : ttf.getTableBytes(table);
+        ByteBuffer outlines = blank ? null
+                : source != null ? FontScanner.mappedTable(source, "CFF ", FontProgram.MAX_WHOLE_BYTES)
+                        : ByteBuffer.wrap(ttf.getTableBytes(table));
         int count = ttf.getNumberOfGlyphs();
         TreeMap<Integer, Integer> cidToGid = new TreeMap<>();
         cidToGid.put(0, 0);

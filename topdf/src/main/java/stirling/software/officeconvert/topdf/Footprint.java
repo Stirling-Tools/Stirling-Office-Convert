@@ -38,7 +38,7 @@ final class Footprint {
             }
         }
         long markup = switch (format) {
-            case DOCX, TEXT, HTML, EPUB, JSON, MARKDOWN -> xml * 8 + media / 2;
+            case DOCX, TEXT, HTML, EPUB, JSON, SVG, MARKDOWN -> xml * 8 + media / 2;
             case PPTX -> xml * 7 + media * 2;
             case XLSX, CSV, TSV -> {
                 Tree parsed = treeBytes(zip);
@@ -242,7 +242,11 @@ final class Footprint {
     private static long decodeBytes(OfficeZip zip, String part, long size) {
         byte[] head;
         try {
-            head = zip.head(part, MEDIA_HEAD_BYTES);
+            // A JPEG or PNG is sized from its first bytes, so a photo deck need not inflate 64 KB of each picture up front
+            head = zip.head(part, QUICK_HEAD_BYTES, MEDIA_HEAD_BYTES, start -> {
+                PictureDecoder.Kind quick = PictureDecoder.sniff(start);
+                return quick == PictureDecoder.Kind.JPEG || quick == PictureDecoder.Kind.PNG && pngSize(start);
+            });
         } catch (IOException | RuntimeException e) {
             return 0;
         }
@@ -266,6 +270,17 @@ final class Footprint {
             }
         }
     }
+
+    private static boolean pngSize(byte[] head) {
+        return head.length >= 24 && head[12] == 'I' && head[13] == 'H' && head[14] == 'D' && head[15] == 'R'
+                && be32(head, 16) > 0 && be32(head, 20) > 0;
+    }
+
+    private static int be32(byte[] b, int at) {
+        return (b[at] & 0xFF) << 24 | (b[at + 1] & 0xFF) << 16 | (b[at + 2] & 0xFF) << 8 | b[at + 3] & 0xFF;
+    }
+
+    private static final int QUICK_HEAD_BYTES = 64;
 
     private static long saturated(long v) {
         return v < 0 ? Long.MAX_VALUE : v;

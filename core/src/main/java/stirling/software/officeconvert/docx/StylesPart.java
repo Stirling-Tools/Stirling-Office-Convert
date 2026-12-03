@@ -9,6 +9,10 @@ final class StylesPart {
     private StylesPart() {}
 
     static String xml(StyleSheet sheet) {
+        return xml(sheet, false);
+    }
+
+    static String xml(StyleSheet sheet, boolean exactSizes) {
         RunStyle normal = sheet.normal;
         StringBuilder sb = new StringBuilder(4096);
         sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n")
@@ -18,7 +22,7 @@ final class StylesPart {
         String latin = Xml.esc(normal.font());
         sb.append("<w:rFonts w:ascii=\"").append(latin).append("\" w:hAnsi=\"").append(latin).append("\" w:eastAsia=\"")
                 .append(Xml.esc(slots.eastAsian())).append("\" w:cs=\"").append(Xml.esc(slots.complex())).append("\"/>");
-        int hp = Xml.halfPoints(normal.size());
+        String hp = Xml.size(normal.size(), exactSizes);
         sb.append(sheet.kerning ? "<w:kern w:val=\"1\"/>" : "");
         sb.append("<w:sz w:val=\"").append(hp).append("\"/><w:szCs w:val=\"").append(hp).append("\"/>")
                 .append("<w:lang w:val=\"").append(latinLanguage(sheet.scripts)).append("\" w:eastAsia=\"")
@@ -93,7 +97,7 @@ final class StylesPart {
                 if (r.rgb() != 0) {
                     sb.append("<w:color w:val=\"").append(Xml.hex(r.rgb())).append("\"/>");
                 }
-                int size = Xml.halfPoints(r.size());
+                String size = Xml.size(r.size(), exactSizes);
                 sb.append("<w:sz w:val=\"").append(size).append("\"/><w:szCs w:val=\"").append(size).append("\"/>");
                 sb.append("</w:rPr>");
             }
