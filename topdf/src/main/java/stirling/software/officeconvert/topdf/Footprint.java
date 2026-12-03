@@ -38,7 +38,7 @@ final class Footprint {
             }
         }
         long markup = switch (format) {
-            case DOCX, TEXT, HTML, EPUB, JSON -> xml * 8 + media / 2;
+            case DOCX, TEXT, HTML, EPUB, JSON, SVG -> xml * 8 + media / 2;
             case PPTX -> xml * 7 + media * 2;
             case XLSX, CSV, TSV -> {
                 Tree parsed = treeBytes(zip);
@@ -242,16 +242,11 @@ final class Footprint {
     private static long decodeBytes(OfficeZip zip, String part, long size) {
         byte[] head;
         try {
-            head = zip.head(part, QUICK_HEAD_BYTES);
-            PictureDecoder.Kind quick = PictureDecoder.sniff(head);
-            if (quick == PictureDecoder.Kind.JPEG) {
-                return 0;
-            }
-            if (quick == PictureDecoder.Kind.PNG && pngSize(head)) {
-                Dimension d = PictureDecoder.pixelSize(head);
-                return 4 * Math.min((long) d.width * d.height, PictureDecoder.DECODE_PIXELS);
-            }
-            head = zip.head(part, MEDIA_HEAD_BYTES);
+            // A JPEG or PNG is sized from its first bytes, so a photo deck need not inflate 64 KB of each picture up front
+            head = zip.head(part, QUICK_HEAD_BYTES, MEDIA_HEAD_BYTES, start -> {
+                PictureDecoder.Kind quick = PictureDecoder.sniff(start);
+                return quick == PictureDecoder.Kind.JPEG || quick == PictureDecoder.Kind.PNG && pngSize(start);
+            });
         } catch (IOException | RuntimeException e) {
             return 0;
         }

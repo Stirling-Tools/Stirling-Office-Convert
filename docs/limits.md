@@ -88,7 +88,7 @@ restart the process. The test app does this itself with `EXIT_WHEN_STUCK`.
 | Office to PDF timeout | 5 minutes (0 = none) | `OfficeToPdf.Options.timeout`, CLI `--timeout` | `OfficeToPdf.TimedOut` |
 | PDF to PDF/A timeout | 5 minutes (0 = none) | `PdfToPdfA.Options.timeout`, CLI `--timeout` | `PdfToPdfA.TimedOut` |
 | Office to PDF pages | 10,000 (0 = all) | `OfficeToPdf.Options.maxPages`, CLI `--max-pages` | stops there with a warning; a DOCX stops reading its body once page breaks reach it |
-| Office to PDF scratch space | 2 GB (0 = none) | `OfficeToPdf.Options.maxScratchBytes` | `OfficeToPdf.OutputTooLarge` |
+| Office to PDF scratch space (output cache; temporary copies of the input are not counted) | 2 GB (0 = none) | `OfficeToPdf.Options.maxScratchBytes` | `OfficeToPdf.OutputTooLarge` |
 | PDF to PDF/A pages | 10,000 (0 = all) | `PdfToPdfA.Options.maxPages`, CLI `--max-pages` | refused |
 | PDF to Office pages | all | `OfficeConvert.Settings` page range, CLI `--pages` | only the range is converted |
 | Office input size | 512 MB | **fixed** | refused before reading |
@@ -114,6 +114,7 @@ Every page render goes through one guarded renderer, so these limits hold for pa
 | Decoded image size | 256 MB, counting the raster PDFBox builds | the image is drawn at the smallest subsampling (up to 1/16) that fits; beyond that it is left out |
 | JPEG 2000 samples | 2^26, judged from the codestream the decoder reads; decoding needs about 6 bytes of working memory per sample (some 400 MB at the limit), outside the 256 MB decoded-image figure | the image is left out |
 | Decoded stream size | 256 MB | a content stream is emptied, an image refused |
+| JPEG 2000 re-encoding in PDF/A parts 2 to 4 and the optimizer | 2^22 samples (width × height × components); the attempt holds about 20 bytes per sample | the picture is stored as JPEG or lossless, as before; the optimizer keeps the original stream when neither saves enough |
 | Path segments in PDF/A flattening (fill, stroke and clip paths) | 100,000 | flattening fails |
 | Transparency group nesting in PDF/A flattening | 64 | flattening fails |
 | PDF/A flattening raster | 40 M pixels | the resolution is lowered |
@@ -149,7 +150,7 @@ misses a drawn form. Images are charged wherever they are listed.
 | XML element depth | 1,000 | parse error; the part is left out |
 | XML elements in any XML part POI reads | 250,000 | the part is left out with a warning; for the main part or its relationships the conversion fails |
 | XML elements in a DOCX header, footer, notes, numbering, chart or theme part | 500,000 | the part is left out with a warning naming it |
-| XML elements in other parts read whole (workbooks, spreadsheet drawings, Visio pages and others) | memory budget ÷ 512 bytes, between 500,000 and 4,000,000 | the part is left out with a warning naming it; for the main part the conversion fails |
+| XML elements in other parts read whole (workbooks, spreadsheet drawings, Visio pages, OpenDocument, flat OPC, FB2, OpenOffice.org 1.x XML and others) | memory budget ÷ 512 bytes, between 500,000 and 4,000,000 | the part is left out with a warning naming it; for the main part, and OpenDocument styles and settings, the conversion fails |
 | XML elements in a DOCX body | one conversion slot's share of the memory budget ÷ 384 bytes, between 250,000 and 8,000,000 | the rest of the body is skipped with "The document is too long" and the result is marked partial; a final section break still keeps up to 10,000 |
 | XML elements in spreadsheet styles | 500,000 | default styles are used, with a warning |
 | Custom shape path commands | 100,000 | the path is cut short |
@@ -160,7 +161,16 @@ misses a drawn form. Images are charged wherever they are listed.
 | CSS rules / style sheet characters (inline `<style>` included) | 200,000 / 8 MB | the rest is dropped with a warning |
 | CSS selector match work (weighted by selector complexity) | 10 M | later elements keep default styles, with a warning |
 | CSS `@import` depth / at-rule nesting | 8 / 16 | ignored deeper |
-| SVG elements / depth / pixels | 20,000 / 48 / 4 M | further elements and deeper ones are skipped; larger pictures are scaled down |
+| PSD canvas / channels / layers / group depth | 30,000 (PSD) or 300,000 (PSB) pixels a side, 2^32 pixels in all / 56 / 8,000 / 64 | refused; with more layers none are read and the merged picture is used, groups deeper than 64 are flattened into their parent, with a warning |
+| PSD compositing (no merged picture) | 2^30 canvas pixels, 16 G pixel-layer steps, layers up to 1.2 M pixels a side | refused with a reason; larger layers are left out |
+| PSD shape, adjustment and effect data kept / one effect or feather buffer / all of them | 64 MB / 4 M pixels / 16 M pixels | left out with a warning naming it |
+| PSD patterns: one pattern / all patterns held | 4 M pixels / 64 MB | left out with a warning naming the fill or overlay |
+| SVG elements / depth / pixels (inline in HTML) | 20,000 / 48 / 4 M | further elements and deeper ones are skipped; larger pictures are scaled down |
+| SVG file: drawn elements / drawn nesting / `use` depth / transparency groups | 200,000 / 64 / 24 / 24 | further elements are skipped; deeper groups are drawn without their effect |
+| SVG file: size / elements parsed / nesting | 64 MB (unpacked, SVGZ too) / 1,000,000 / 1,000 | larger or deeper files are refused |
+| SVG file: work / filter picture / filter steps | 400 M units (path data, text, pixels) / 2 M pixels / 16 | the rest of the drawing is left out; filtered elements are drawn at a lower resolution or unfiltered |
+| PDF to SVG: operators / forms / elements per page | 5 M / 50,000 / 400,000 | the rest of the page is left out |
+| PDF to SVG: web fonts | 4 MB each, 64 MB per document | larger fonts are drawn as outlines |
 | ODS repeated rows and columns | 8–192 MB of work | truncated with a warning |
 | Spreadsheet cells / merged ranges | 4 M / 100,000 | truncated |
 | Spreadsheet data read before admission | 256 MB | the rest is charged conservatively |
@@ -180,6 +190,29 @@ misses a drawn form. Images are charged wherever they are listed.
 | UOF pictures (base64) | 32 MB each, 256 MB in all | the picture is left out |
 | UOF slide group nesting / members per group | 16 / 10,000 | deeper groups and later members are left out |
 | UOF slides / shapes / sheets / cells | 5,000 / 200,000 / 1,000 / 1,000,000 | the rest is left out |
+| Password key stretching (encrypted OOXML spin count) | 1,000,000 (the format allows 10,000,000; Office writes 100,000), **fixed**; Office's built-in read-only password is tried only up to 100,000 | refused unread, as the derivation inside POI cannot be interrupted |
+
+XPS and OpenXPS input has its own limits, on top of the package limits above:
+
+| Limit | Value | When reached |
+|---|---|---|
+| Documents in a sequence | 1,000 | the rest are left out |
+| Path segments in one path | 1,000,000 | the path is left out with a warning |
+| Path segments / drawn elements per page | 8,000,000 / 4,000,000 | the rest of the page is left out with a warning |
+| Glyphs in one text run | 100,000 | the rest of the run is left out |
+| Visual brush nesting | 8 | deeper visuals are not drawn |
+| Gradient repeats (reflect and repeat) | 256 | the gradient is padded past them |
+| Font part / all fonts / fonts | 64 MB / 256 MB / 2,000 | the font's text uses a standard font, with a warning |
+| Picture part / pictures | 128 MB / 20,000 | the picture is left out with a warning |
+| ICC profile / profiles | 4 MB / 64 | colours using further profiles are converted without them |
+| ICC profiles kept in the PDF | 16 MB in all | colours using further profiles are converted to sRGB |
+| Pictures copied to carry their colour profile | 128 MB in all | further pictures are drawn without their profile |
+| Outline entries / link targets per page | 100,000 / 1,000,000 | the rest are left out |
+| Links / named elements per page | 10,000 / 100,000 | further links are not made; further names are not targets |
+| Gradient stops / dash array entries | 1,024 / 512 | further stops are ignored; a longer or near-zero dash pattern is drawn solid |
+| Resource dictionaries / visual brush drawings | 10,000 each | further ones are not read or drawn |
+| Text of one run kept as its searchable text | 10,000 characters | the rest of that run's text is not searchable |
+| Page size | 200 inches a side | the page is cut to it |
 
 The library changes this JVM-wide state, which also affects other code in the same JVM:
 
