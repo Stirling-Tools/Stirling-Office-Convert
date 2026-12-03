@@ -10,7 +10,12 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -29,6 +34,7 @@ import stirling.software.officeconvert.UnsupportedFormatException;
 import stirling.software.officeconvert.extract.PdfFiles;
 import stirling.software.officeconvert.jpx.JpxImageIO;
 import stirling.software.officeconvert.memory.Admission;
+import stirling.software.officeconvert.memory.ConversionTimedOut;
 import stirling.software.officeconvert.topdf.crypt.EncryptedPackage;
 import stirling.software.officeconvert.topdf.docx.DocxRenderer;
 import stirling.software.officeconvert.topdf.font.FontLibrary;
@@ -64,26 +70,29 @@ public final class OfficeToPdf {
         TSV,
         HTML,
         EPUB,
-        JSON;
+        JSON,
+        SVG;
 
         public static Format of(Path file) {
             Objects.requireNonNull(file, "file");
             String ext = extension(file);
             return switch (ext) {
                 case "docx", "docm", "dotx", "dotm", "doc", "dot", "rtf", "odt", "ott", "fodt", "odm", "xml", "sxw",
-                        "stw", "pages", "pub" -> DOCX;
+                        "stw", "pages", "pub", "ofd", "wps", "wpt", "uot", "uof" -> DOCX;
                 case "txt", "text", "log", "asc" -> TEXT;
                 case "pptx", "pptm", "ppsx", "ppsm", "potx", "potm", "odp", "otp", "fodp", "odg", "otg", "fodg", "sxi",
-                        "sti", "sxd", "std", "key", "vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm", "vsd", "vss", "vst", "vsw" -> PPTX;
+                        "sti", "sxd", "std", "key", "vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm", "vsd", "vss", "vst", "vsw",
+                        "xps", "oxps", "psd", "psb" -> PPTX;
                 case "xlsx", "xlsm", "xltx", "xltm", "xls", "xlt", "xlsb", "ods", "ots", "fods", "sxc", "stc", "slk",
-                        "sylk", "dif", "dbf", "numbers", "wk1", "wks", "wk3", "wk4", "123" -> XLSX;
+                        "sylk", "dif", "dbf", "numbers", "wk1", "wks", "wk3", "wk4", "123", "et", "ett", "uos" -> XLSX;
                 case "csv" -> CSV;
                 case "tsv", "tab" -> TSV;
                 case "html", "htm", "xhtml", "zip", "htmlz", "mobi", "azw3", "azw", "prc", "pdb", "fb2", "fbz", "eml",
                         "msg", "mht", "mhtml" -> HTML;
                 case "epub" -> EPUB;
                 case "json" -> JSON;
-                case "ppt", "pps", "pot" -> PPT;
+                case "svg", "svgz" -> SVG;
+                case "ppt", "pps", "pot", "dps", "dpt", "uop" -> PPT;
                 default -> {
                     String reason = UnsupportedFormats.byExtension(ext);
                     throw new IllegalArgumentException(reason != null ? reason : "Not an Office document: "
@@ -92,8 +101,9 @@ public final class OfficeToPdf {
                             + " .odt, .ott, .fodt, .odm, .ods, .ots, .fods, .odp, .otp, .fodp, .odg, .otg, .fodg, .sxw, .stw,"
                             + " .sxc, .stc, .sxi, .sti, .sxd, .std, .vsdx, .vsdm, .vssx, .vssm, .vstx, .vstm, .xml, .slk,"
                             + " .dif, .dbf, .wk1, .wks, .wk3, .wk4, .123, .pages, .numbers, .key, .pub, .vsd, .vss, .vst, .vsw,"
+                            + " .xps, .oxps, .psd, .psb,"
                             + " .txt,"
-                            + " .text, .log, .asc, .csv, .tsv, .tab, .html, .htm, .xhtml, .zip of HTML, .htmlz, .epub, .mobi, .azw3, .azw, .prc, .pdb, .fb2, .fbz, .eml, .msg, .mht, .mhtml or .json");
+                            + " .text, .log, .asc, .csv, .tsv, .tab, .html, .htm, .xhtml, .zip of HTML, .htmlz, .epub, .mobi, .azw3, .azw, .prc, .pdb, .fb2, .fbz, .eml, .msg, .mht, .mhtml, .svg, .svgz or .json");
                 }
             };
         }
@@ -106,10 +116,13 @@ public final class OfficeToPdf {
                         "odm", "ods", "ots", "fods", "odp", "otp", "fodp", "odg", "otg", "fodg", "xml", "sxw", "stw", "sxc",
                         "stc", "sxi", "sti", "sxd", "std", "vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm" -> true;
                 case "txt", "text", "log", "asc", "csv", "tsv", "tab", "html", "htm", "xhtml", "json" -> true;
+                case "svg", "svgz" -> true;
                 case "mobi", "azw3", "azw", "prc", "fb2", "fbz", "htmlz" -> true;
                 case "eml", "msg", "mht", "mhtml" -> true;
                 case "slk", "sylk", "dif", "dbf", "pages", "numbers", "key", "wk1", "wks", "wk3", "wk4", "123" -> true;
                 case "pub", "vsd", "vss", "vst", "vsw" -> true;
+                case "ofd", "wps", "wpt", "et", "ett", "dps", "dpt", "uof", "uot", "uos", "uop" -> true;
+                case "xps", "oxps", "psd", "psb" -> true;
                 default -> false;
             };
         }
@@ -122,8 +135,6 @@ public final class OfficeToPdf {
         }
     }
 
-    /** {@code password} opens a password protected document; it is never written anywhere, nor printed by
-     * {@link #toString()}. */
     public record MailAttachments(long maxEachBytes, long maxTotalBytes) {
 
         public static final long DEFAULT_MAX_EACH_BYTES = 10L << 20;
@@ -144,9 +155,11 @@ public final class OfficeToPdf {
         }
     }
 
+    /** {@code password} opens a password protected document; it is never written anywhere, nor printed by
+     * {@link #toString()}. A null {@code locale}, {@code zone} or {@code clock} means the host's. */
     public record Options(Duration timeout, List<Path> fontDirs, int maxPages, long maxScratchBytes, FontSet fonts,
             String displayName, String password, HtmlAssets htmlAssets, boolean allowPackages, boolean tableOfContents,
-            boolean pageNumbers, float zoom, MailAttachments mailAttachments) {
+            boolean pageNumbers, float zoom, Locale locale, ZoneId zone, Clock clock, MailAttachments mailAttachments) {
 
         public static final float MIN_ZOOM = 0.1f;
 
@@ -187,7 +200,7 @@ public final class OfficeToPdf {
                 String displayName, String password, HtmlAssets htmlAssets, boolean allowPackages,
                 boolean tableOfContents, boolean pageNumbers, float zoom) {
             this(timeout, fontDirs, maxPages, maxScratchBytes, fonts, displayName, password, htmlAssets, allowPackages,
-                    tableOfContents, pageNumbers, zoom, null);
+                    tableOfContents, pageNumbers, zoom, null, null, null, null);
         }
 
         public Options(Duration timeout, List<Path> fontDirs, int maxPages, long maxScratchBytes, FontSet fonts,
@@ -232,67 +245,98 @@ public final class OfficeToPdf {
 
         public Options timeout(Duration limit) {
             return new Options(limit, fontDirs, maxPages, maxScratchBytes, fonts, displayName, password, htmlAssets,
-                    allowPackages, tableOfContents, pageNumbers, zoom, mailAttachments);
+                    allowPackages, tableOfContents, pageNumbers, zoom, locale, zone, clock, mailAttachments);
         }
 
         public Options fontDirs(List<Path> dirs) {
             return new Options(timeout, dirs, maxPages, maxScratchBytes, fonts, displayName, password, htmlAssets,
-                    allowPackages, tableOfContents, pageNumbers, zoom, mailAttachments);
+                    allowPackages, tableOfContents, pageNumbers, zoom, locale, zone, clock, mailAttachments);
         }
 
         public Options fonts(FontSet set) {
             return new Options(timeout, fontDirs, maxPages, maxScratchBytes, set, displayName, password, htmlAssets,
-                    allowPackages, tableOfContents, pageNumbers, zoom, mailAttachments);
+                    allowPackages, tableOfContents, pageNumbers, zoom, locale, zone, clock, mailAttachments);
         }
 
         public Options maxPages(int pages) {
             return new Options(timeout, fontDirs, pages, maxScratchBytes, fonts, displayName, password, htmlAssets,
-                    allowPackages, tableOfContents, pageNumbers, zoom, mailAttachments);
+                    allowPackages, tableOfContents, pageNumbers, zoom, locale, zone, clock, mailAttachments);
         }
 
+        /** Bounds the PDF being written; temporary copies of the input are not counted. */
         public Options maxScratchBytes(long bytes) {
             return new Options(timeout, fontDirs, maxPages, bytes, fonts, displayName, password, htmlAssets,
-                    allowPackages, tableOfContents, pageNumbers, zoom, mailAttachments);
+                    allowPackages, tableOfContents, pageNumbers, zoom, locale, zone, clock, mailAttachments);
         }
 
         public Options displayName(String name) {
             return new Options(timeout, fontDirs, maxPages, maxScratchBytes, fonts, name, password, htmlAssets,
-                    allowPackages, tableOfContents, pageNumbers, zoom, mailAttachments);
+                    allowPackages, tableOfContents, pageNumbers, zoom, locale, zone, clock, mailAttachments);
         }
 
         public Options password(String secret) {
             return new Options(timeout, fontDirs, maxPages, maxScratchBytes, fonts, displayName, secret, htmlAssets,
-                    allowPackages, tableOfContents, pageNumbers, zoom, mailAttachments);
+                    allowPackages, tableOfContents, pageNumbers, zoom, locale, zone, clock, mailAttachments);
         }
 
         public Options htmlAssets(HtmlAssets assets) {
             return new Options(timeout, fontDirs, maxPages, maxScratchBytes, fonts, displayName, password, assets,
-                    allowPackages, tableOfContents, pageNumbers, zoom, mailAttachments);
+                    allowPackages, tableOfContents, pageNumbers, zoom, locale, zone, clock, mailAttachments);
         }
 
+        /** Gates a plain .zip of a page; .htmlz, .fbz and .epub are their own formats and need no flag. */
         public Options allowPackages(boolean allow) {
             return new Options(timeout, fontDirs, maxPages, maxScratchBytes, fonts, displayName, password, htmlAssets,
-                    allow, tableOfContents, pageNumbers, zoom, mailAttachments);
+                    allow, tableOfContents, pageNumbers, zoom, locale, zone, clock, mailAttachments);
         }
 
         public Options tableOfContents(boolean add) {
             return new Options(timeout, fontDirs, maxPages, maxScratchBytes, fonts, displayName, password, htmlAssets,
-                    allowPackages, add, pageNumbers, zoom, mailAttachments);
+                    allowPackages, add, pageNumbers, zoom, locale, zone, clock, mailAttachments);
         }
 
         public Options pageNumbers(boolean add) {
             return new Options(timeout, fontDirs, maxPages, maxScratchBytes, fonts, displayName, password, htmlAssets,
-                    allowPackages, tableOfContents, add, zoom, mailAttachments);
+                    allowPackages, tableOfContents, add, zoom, locale, zone, clock, mailAttachments);
         }
 
         public Options zoom(float scale) {
             return new Options(timeout, fontDirs, maxPages, maxScratchBytes, fonts, displayName, password, htmlAssets,
-                    allowPackages, tableOfContents, pageNumbers, scale, mailAttachments);
+                    allowPackages, tableOfContents, pageNumbers, scale, locale, zone, clock, mailAttachments);
         }
 
         public Options mailAttachments(MailAttachments limits) {
             return new Options(timeout, fontDirs, maxPages, maxScratchBytes, fonts, displayName, password, htmlAssets,
-                    allowPackages, tableOfContents, pageNumbers, zoom, limits);
+                    allowPackages, tableOfContents, pageNumbers, zoom, locale, zone, clock, limits);
+        }
+
+        /** The short date order of built-in spreadsheet date formats. */
+        public Options locale(Locale formats) {
+            return new Options(timeout, fontDirs, maxPages, maxScratchBytes, fonts, displayName, password, htmlAssets,
+                    allowPackages, tableOfContents, pageNumbers, zoom, formats, zone, clock, mailAttachments);
+        }
+
+        /** The time zone of header dates and the PDF's creation date. */
+        public Options zone(ZoneId id) {
+            return new Options(timeout, fontDirs, maxPages, maxScratchBytes, fonts, displayName, password, htmlAssets,
+                    allowPackages, tableOfContents, pageNumbers, zoom, locale, id, clock, mailAttachments);
+        }
+
+        /** The conversion's time; a given clock also fixes the PDF's /ID, so the same input gives the same bytes. */
+        public Options clock(Clock time) {
+            return new Options(timeout, fontDirs, maxPages, maxScratchBytes, fonts, displayName, password, htmlAssets,
+                    allowPackages, tableOfContents, pageNumbers, zoom, locale, zone, time, mailAttachments);
+        }
+
+        /** The locale whose short date order built-in spreadsheet formats follow: {@code locale}, else the host's. */
+        public Locale formatLocale() {
+            return locale != null ? locale : Locale.getDefault(Locale.Category.FORMAT);
+        }
+
+        /** The conversion's time: {@code clock}, else the system clock, in {@code zone}, else the clock's zone. */
+        public ZonedDateTime now() {
+            Clock c = clock != null ? clock : Clock.systemDefaultZone();
+            return ZonedDateTime.now(c).withZoneSameInstant(zone != null ? zone : c.getZone());
         }
 
         public FontLibrary fontLibrary() {
@@ -306,6 +350,7 @@ public final class OfficeToPdf {
                     + ", password=" + (password == null ? "none" : "given") + ", htmlAssets="
                     + (htmlAssets == HtmlAssets.NONE ? "none" : "given") + ", allowPackages=" + allowPackages
                     + ", tableOfContents=" + tableOfContents + ", pageNumbers=" + pageNumbers + ", zoom=" + zoom
+                    + ", locale=" + locale + ", zone=" + zone + ", clock=" + clock
                     + ", mailAttachments=" + mailAttachments + "]";
         }
     }
@@ -327,7 +372,7 @@ public final class OfficeToPdf {
         }
     }
 
-    public static final class TimedOut extends IOException {
+    public static final class TimedOut extends ConversionTimedOut {
         TimedOut(Duration limit) {
             super("The conversion took longer than " + limit.toMillis() + " ms and was stopped");
         }
@@ -445,6 +490,10 @@ public final class OfficeToPdf {
             throw new UnsupportedFormatException(e.getMessage(), e);
         }
         requireContent(in, format);
+        Long xps = XpsInput.estimate(in);
+        if (xps != null) {
+            return xps;
+        }
         if (LegacyOffice.powerPoint(in)) {
             return Footprint.legacy(Files.size(in));
         }
@@ -455,9 +504,25 @@ public final class OfficeToPdf {
         if (mail != null) {
             return mail;
         }
+        Long psd = PsdInput.estimate(in);
+        if (psd != null) {
+            return psd;
+        }
+        Long svg = SvgInput.estimate(in);
+        if (svg != null) {
+            return svg;
+        }
         Long drawing = LegacyDrawingInput.estimate(in);
         if (drawing != null) {
             return drawing;
+        }
+        Long uof = UofInput.estimate(in);
+        if (uof != null) {
+            return uof;
+        }
+        Long ofd = OfdInput.estimate(in);
+        if (ofd != null) {
+            return ofd;
         }
         Long iwork = IWorkInput.estimate(in);
         if (iwork != null) {
@@ -577,6 +642,7 @@ public final class OfficeToPdf {
             case PPT -> PptRenderer.render(source, job);
             case TEXT, HTML, JSON -> DocxRenderer.render(source, job);
             case CSV, TSV -> XlsxRenderer.render(source, job);
+            case SVG -> throw new UnsupportedFormatException("The SVG drawing could not be read");
         }
     }
 
@@ -618,6 +684,18 @@ public final class OfficeToPdf {
         if (mail != null) {
             return mail;
         }
+        Result xps = XpsInput.render(source, sink, options);
+        if (xps != null) {
+            return xps;
+        }
+        Result psd = PsdInput.render(source, sink, options);
+        if (psd != null) {
+            return psd;
+        }
+        Result svg = SvgInput.render(source, requested, sink, options);
+        if (svg != null) {
+            return svg;
+        }
         Result drawing = LegacyDrawingInput.render(source, sink, options);
         if (drawing != null) {
             return drawing;
@@ -633,6 +711,14 @@ public final class OfficeToPdf {
         Result word = LegacyWord.render(source, sink, options, renderer);
         if (word != null) {
             return word;
+        }
+        Result uof = UofInput.render(source, sink, options, renderer);
+        if (uof != null) {
+            return uof;
+        }
+        Result ofd = OfdInput.render(source, sink, options);
+        if (ofd != null) {
+            return ofd;
         }
         Result iwork = IWorkInput.render(source, sink, options);
         if (iwork != null) {
@@ -843,6 +929,7 @@ public final class OfficeToPdf {
             Format format = detect(zip, requested);
             try (Admission.Ticket ticket = Admission.jvm().enter(Footprint.estimate(zip, format));
                     PdfOutput output = new PdfOutput(fonts, options.maxScratchBytes())) {
+                output.timestamp(options.now(), idSeed(source, options));
                 output.info(DocumentInfo.read(zip));
                 RenderJob job = new RenderJob(zip, format, options, fonts, output);
                 job.admitted(ticket);
@@ -930,6 +1017,7 @@ public final class OfficeToPdf {
             Renderer renderer, FontLibrary fonts) throws IOException {
         try (Admission.Ticket ticket = Admission.jvm().enter(Footprint.legacy(Files.size(source)));
                 PdfOutput output = new PdfOutput(fonts, options.maxScratchBytes())) {
+            output.timestamp(options.now(), idSeed(source, options));
             RenderJob job = new RenderJob(source, format, options, fonts, output);
             job.admitted(ticket);
             Throwable failed = null;
@@ -1223,6 +1311,27 @@ public final class OfficeToPdf {
         } catch (IOException | RuntimeException e) {
             file.toFile().deleteOnExit();
         }
+    }
+
+    static byte[] idSeed(Path source, Options options) throws IOException {
+        if (options.clock() == null) {
+            return null;
+        }
+        MessageDigest sha;
+        try {
+            sha = MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+        byte[] buffer = new byte[1 << 16];
+        try (InputStream in = Files.newInputStream(source)) {
+            int n;
+            while ((n = in.read(buffer)) >= 0) {
+                stopIfInterrupted();
+                sha.update(buffer, 0, n);
+            }
+        }
+        return sha.digest();
     }
 
     static void stopIfInterrupted() throws InterruptedIOException {

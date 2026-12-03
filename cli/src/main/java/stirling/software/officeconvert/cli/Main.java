@@ -204,7 +204,7 @@ public final class Main {
         List<Path> targets = Targets.of(files, a.output(), batch.mode().rewritesPdf() ? batch.mode().suffix() : a.format(),
                 a.inputs().stream().anyMatch(Files::isDirectory));
         Guard guard = new Guard(files, a.overwrite());
-        Conversion conversion = conversion(batch);
+        Conversion conversion = conversion(batch, guard);
         for (int k = 0; k < files.size(); k++) {
             Path in = files.get(k);
             Path target = targets.get(k);
@@ -254,7 +254,7 @@ public final class Main {
         return failures;
     }
 
-    private static Conversion conversion(Batch batch) {
+    private static Conversion conversion(Batch batch, Guard guard) {
         Args a = batch.args();
         OfficeToPdf.Options office = a.office();
         return switch (batch.mode()) {
@@ -264,7 +264,7 @@ public final class Main {
                 yield (in, target) -> archivalNotes(PdfToPdfA.convert(in, target, archival));
             }
             case LINE_ART -> {
-                LineArt.Options bilevel = a.lineArt().password(a.password());
+                LineArt.Options bilevel = a.lineArt().password(a.password()).timeout(office.timeout());
                 yield (in, target) -> lineArtNotes(LineArt.convert(in, target, bilevel));
             }
             case OPTIMIZE -> {
@@ -279,7 +279,7 @@ public final class Main {
                     return new Outcome(officeToPdf(in, target, page).warnings(), List.of());
                 }
                 OfficeConvert.run(office.timeout(), () -> {
-                    pdfToOffice(in, target, batch.settings());
+                    pdfToOffice(in, target, batch.settings().writable(guard::writable));
                     return null;
                 });
                 return notes(List.of());
@@ -541,7 +541,7 @@ public final class Main {
                         + System.lineSeparator()
                         + "       office-convert <in.pdf|dir>... --line-art sauvola|otsu|fixed|edges [-o out.pdf|dir] [--threshold 0-100]"
                         + " [--edge-level 1|2|3] [--window px] [--sauvola-k 0-1] [--codec smallest|jbig2|g4|flate] [--ink-colour]"
-                        + " [--password p] [--overwrite] [-q]"
+                        + " [--password p] [--timeout s] [--overwrite] [-q]"
                         + System.lineSeparator()
                         + "       office-convert <in.pdf|dir>... --optimize [--effort fast|default|max] [--keep-private-data]"
                         + " [--image-dpi n [--image-quality 0-1]] [--grayscale] [-o out.pdf|dir] [--password p] [--timeout s] [--overwrite] [-q]"
@@ -554,7 +554,7 @@ public final class Main {
                         + " .stw .sxc .stc .sxi .sti .sxd .std), SYLK, DIF and dBASE tables (.slk .dif .dbf), Lotus 1-2-3"
                         + " worksheets (.wk1 .wks .wk3 .wk4 .123), Apple iWork"
                         + " files, Publisher publications and Visio 2003-2010 drawings from their preview (.pages .numbers"
-                        + " .key .pub .vsd .vss .vst .vsw), plain text (.txt .text .log .asc) and comma or"
+                        + " .key .pub .vsd .vss .vst .vsw), XPS and OpenXPS documents (.xps .oxps), plain text (.txt .text .log .asc) and comma or"
                         + " tab separated tables (.csv .tsv .tab), HTML (.html .htm .xhtml), e-mail (.eml .msg), web archives (.mht .mhtml) and the JSON this tool writes (.json) convert to PDF; --password opens a protected one. A folder converts its PDFs, Office files and eBooks,"
                         + " and its .zip files with --allow-packages; --format pdf takes all but its PDFs, and its text, HTML and JSON files too. Nothing a document"
                         + " links to is fetched and no macro, field or formula is run. A .zip of an HTML page converts only"
@@ -573,7 +573,7 @@ public final class Main {
                         + " cookies kept only with --allow-cookies. Fetching stops after 60 s, 64 MB or 300 requests."
                         + System.lineSeparator()
                         + "The output's extension picks the format: .docx, .odt, .fodt, .xml (flat ODT), .rtf,"
-                        + " .txt, .html (one file, pictures inline), .json (the document model), .md, .epub, .azw3, .pptx, .odp, .ppt, .xlsx, .ods or .csv (cell values only); --format names it for a directory of outputs."
+                        + " .txt, .html (one file, pictures inline), .json (the document model), .md, .epub, .azw3, .pptx, .odp, .ppt, .xlsx, .ods, .csv (cell values only) or .svg (one file per page, name-N.svg past one page, text as text in the PDF's own fonts); --format names it for a directory of outputs."
                         + System.lineSeparator()
                         + "--pdfa makes an archival PDF/A copy of each PDF (in.pdfa.pdf unless -o names it): fonts are embedded,"
                         + " scripts and actions removed, colours given an sRGB output intent; 1a and 1b draw transparency as pictures;"
@@ -593,7 +593,8 @@ public final class Main {
                         + " smaller is normally a copy of the input; repaired PDFs may be larger. A copied input retains its private data."
                         + " Supported encrypted PDFs keep their encryption and permissions; use --password when required."
                         + " --image-dpi makes it lossy: each image is resampled to that resolution at the size it is"
-                        + " drawn and photographs are re-encoded as JPEG at --image-quality (default 0.75). --grayscale"
+                        + " drawn and photographs are re-encoded as JPEG at --image-quality (default 0.75), or as JPEG"
+                        + " 2000 when the photograph was JPEG 2000 and that is smaller at no lower quality. --grayscale"
                         + " converts text, graphics, shadings and images to gray. Signed and encrypted PDFs keep their"
                         + " colours and images."
                         + System.lineSeparator()

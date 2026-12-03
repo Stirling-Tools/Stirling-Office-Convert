@@ -12,15 +12,22 @@ import stirling.software.officeconvert.model.RunStyle;
 /** The inherited part of an element's computed style: what its text looks like and how its lines are set. */
 final class Look {
 
+    // Compiled once: String.matches compiles its pattern again on every call, once per element here
+    private static final Pattern WEBKIT_ALIGN = Pattern.compile("-webkit-(left|center|right)");
+
+    private static final Pattern PLAIN_NUMBER = Pattern.compile("[0-9]*[.]?[0-9]+");
+
+    private static final Pattern WEIGHT = Pattern.compile("[0-9]{1,4}");
+
+    private static final Pattern RELATIVE = Pattern.compile("[0-9]*[.]?[0-9]+(em|%)");
+
+    private static final Pattern QUOTES = Pattern.compile("^[\"']|[\"']$");
+
     static final float ROOT_SIZE = 12f;
 
     private static final int MAX_LINES = 20;
 
     String font = generic("serif");
-    private static final Pattern RELATIVE = Pattern.compile("[0-9]*[.]?[0-9]+(em|%)");
-
-    private static final Pattern QUOTES = Pattern.compile("^[\"']|[\"']$");
-
     float size = ROOT_SIZE;
     boolean bold;
     boolean italic;
@@ -167,7 +174,7 @@ final class Look {
             String keyword = v.strip().toLowerCase(Locale.ROOT);
             l.alignFixed = keyword.contains("left") || keyword.contains("right")
                     || !keyword.equals("start") && !keyword.equals("end") && l.align == align && alignFixed;
-            l.legacyAlign = keyword.matches("-webkit-(left|center|right)");
+            l.legacyAlign = WEBKIT_ALIGN.matcher(keyword).matches();
         }
         if ((v = d.get("line-height")) != null) {
             lineHeight(l, v.strip().toLowerCase(Locale.ROOT));
@@ -219,7 +226,7 @@ final class Look {
             l.linePoints = 0;
             return;
         }
-        if (v.matches("[0-9]*[.]?[0-9]+")) {
+        if (PLAIN_NUMBER.matcher(v).matches()) {
             l.lineMultiple = Math.max(0.5f, Math.min(10f, Float.parseFloat(v)));
             l.linePoints = 0;
             return;
@@ -236,7 +243,7 @@ final class Look {
         return switch (t) {
             case "bold", "bolder" -> true;
             case "normal", "lighter" -> false;
-            default -> t.matches("[0-9]{1,4}") ? Integer.parseInt(t) >= 600 : parent;
+            default -> WEIGHT.matcher(t).matches() ? Integer.parseInt(t) >= 600 : parent;
         };
     }
 

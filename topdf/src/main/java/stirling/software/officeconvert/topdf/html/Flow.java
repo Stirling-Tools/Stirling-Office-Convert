@@ -33,6 +33,13 @@ import stirling.software.officeconvert.topdf.docx.BlockFlow;
  * before the next paragraph, and padding and nesting add up to its indents. */
 final class Flow {
 
+    // Compiled once: String.matches compiles its pattern again on every call, once per element here
+    private static final Pattern OUT_OF_FLOW = Pattern.compile("(?i)absolute|fixed");
+
+    private static final Pattern HEADING = Pattern.compile("h[1-6]");
+
+    private static final Pattern SHARE = Pattern.compile("[0-9]{1,3}([.][0-9]{1,4})?%");
+
     @FunctionalInterface
     interface Out {
         void add(Block block) throws IOException;
@@ -323,7 +330,7 @@ final class Flow {
         }
         return d.getOrDefault("float", "none").strip().equalsIgnoreCase("none")
                 && d.getOrDefault("display", "block").strip().equalsIgnoreCase("block")
-                && !d.getOrDefault("position", "").strip().matches("(?i)absolute|fixed");
+                && !OUT_OF_FLOW.matcher(d.getOrDefault("position", "").strip()).matches();
     }
 
     private float estimatedHeight(Element e, Look parent, float width, boolean picture) {
@@ -986,7 +993,7 @@ final class Flow {
         String outerHeading = headingStyle;
         blockLook = look;
         blockFrame = inner;
-        if (tag.matches("h[1-6]")) {
+        if (HEADING.matcher(tag).matches()) {
             headingStyle = "Heading" + tag.charAt(1);
         }
         boolean list = tag.equals("ul") || tag.equals("ol") || tag.equals("menu");
@@ -1420,7 +1427,7 @@ final class Flow {
             Map<String, String> od = only == null ? Map.of() : ctx.declared(only, look);
             Integer color = Css.color(od.get("background-color"));
             String share = od.getOrDefault("width", "").strip();
-            if (color != null && color >= 0 && padLeft + padRight < 1 && share.matches("[0-9]{1,3}([.][0-9]{1,4})?%")) {
+            if (color != null && color >= 0 && padLeft + padRight < 1 && SHARE.matcher(share).matches()) {
                 float done = Math.min(1, Float.parseFloat(share.substring(0, share.length() - 1)) / 100f) * width;
                 if (width - done < 1) {
                     cell.shading = color;

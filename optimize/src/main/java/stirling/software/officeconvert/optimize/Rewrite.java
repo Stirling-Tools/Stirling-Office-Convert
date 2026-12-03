@@ -157,15 +157,22 @@ final class Rewrite {
                 info = -1;
             }
             Resolver resolver = new Resolver(source, index);
-            roles.resolve(resolver, root);
-            Resolver.Found dr = resolver.find(new Roles.Loc(root, new Object[] {COSName.ACRO_FORM, COSName.DR}));
-            r.removals = Cleanup.unusedResources(roles, resolver, source, index, dr == null ? null : dr.loc(),
-                    r.brotliBudget);
-            if (source.load(index.key(root)) instanceof COSDictionary catalogDict
-                    && !catalogDict.containsKey(COSName.THREADS)) {
-                r.removals = Cleanup.withoutBeads(r.removals, roles);
+            Resolver.Found dr;
+            // Read-only walks: unpack each object stream once instead of once per object read
+            source.keepContainers(true);
+            try {
+                roles.resolve(resolver, root);
+                dr = resolver.find(new Roles.Loc(root, new Object[] {COSName.ACRO_FORM, COSName.DR}));
+                r.removals = Cleanup.unusedResources(roles, resolver, source, index, dr == null ? null : dr.loc(),
+                        r.brotliBudget);
+                if (source.load(index.key(root)) instanceof COSDictionary catalogDict
+                        && !catalogDict.containsKey(COSName.THREADS)) {
+                    r.removals = Cleanup.withoutBeads(r.removals, roles);
+                }
+                r.removals = Cleanup.withoutDeadDestinations(r.removals, roles, index, source, root);
+            } finally {
+                source.keepContainers(false);
             }
-            r.removals = Cleanup.withoutDeadDestinations(r.removals, roles, index, source, root);
             r.prune();
             r.fonts = Fonts.of(roles, resolver, source, index, dr == null ? null : dr.loc(), r.recorder, r.removals,
                     r.brotliBudget);
@@ -302,15 +309,24 @@ final class Rewrite {
     }
 
     private void prune() throws IOException {
-        for (Map.Entry<Integer, List<Cleanup.Removal>> e : removals.entrySet()) {
-            int id = e.getKey();
+        List<COSObjectKey> stored = new ArrayList<>();
+        for (int id : removals.keySet()) {
             if (index.kind(id) == Index.STREAM) {
                 continue;
             }
-            COSBase fresh = source.load(index.key(id));
-            Cleanup.apply(fresh, e.getValue());
-            recorder.record(id, fresh, null);
+            if (source.injected(index.key(id))) {
+                prune(id, source.load(index.key(id)));
+            } else {
+                stored.add(index.key(id));
+            }
         }
+        // Each key gets its own fresh object, but every object stream is unpacked only once
+        source.load(stored, (key, fresh) -> prune(index.id(key), fresh));
+    }
+
+    private void prune(int id, COSBase fresh) throws IOException {
+        Cleanup.apply(fresh, removals.get(id));
+        recorder.record(id, fresh, null);
     }
 
     private record Pending(int node, COSStream stream, Future<Done> plan, boolean windowed, Fonts.Rebuilt font) {}
@@ -320,6 +336,7 @@ final class Rewrite {
     private Future<Done> submit(ExecutorService pool, COSStream s, Recoder.Job job, long limit, Fonts.Work work,
             Recoder.Kind kind) {
         return pool.submit(() -> {
+            PdfFiles.stopIfInterrupted();
             Fonts.Rebuilt font = work == null ? null : work.run();
             if (font != null) {
                 Recoder.Job smaller = Recoder.prepare(font.stream(), kind, null, brotliBudget);
@@ -423,7 +440,7 @@ final class Rewrite {
                         null, kind(p.node(), roles)), false, p.font()), sha, retry);
             }
         } finally {
-            pool.shutdownNow();
+            close(pool);
         }
     }
 
@@ -845,6 +862,7 @@ final class Rewrite {
                     byte[] data = raw.toByteArray();
                     int number = firstContainer + c;
                     java.util.concurrent.Callable<byte[]> job = () -> {
+                        PdfFiles.stopIfInterrupted();
                         byte[] z = Deflate.best(data, options.effort());
                         return encryption != null ? encryption.encrypt(z, number) : z;
                     };
@@ -868,7 +886,7 @@ final class Rewrite {
             throw new IOException(e);
         } finally {
             if (pool != null) {
-                pool.shutdownNow();
+                close(pool);
             }
         }
     }
@@ -894,6 +912,24 @@ final class Rewrite {
         return "/Size " + size + "/Root " + numbers[root] + " 0 R" + (info >= 0 && numbers[info] > 0
                 ? "/Info " + numbers[info] + " 0 R" : "") + (encryption != null ? "/Encrypt " + encryptNumber + " 0 R"
                 : "");
+    }
+
+    // Waits for pool tasks to stop so this worker stays alive, and counted as stuck, while they still run.
+    static void close(ExecutorService pool) {
+        boolean interrupted = false;
+        pool.shutdownNow();
+        while (!pool.isTerminated()) {
+            try {
+                if (!pool.awaitTermination(1, java.util.concurrent.TimeUnit.SECONDS)) {
+                    pool.shutdownNow();
+                }
+            } catch (InterruptedException e) {
+                interrupted = true;
+            }
+        }
+        if (interrupted) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private static byte[] get(Future<byte[]> f) throws IOException {

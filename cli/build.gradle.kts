@@ -1,4 +1,5 @@
 import stirling.software.gradle.FatJar
+import stirling.software.gradle.Shrink
 
 plugins {
     application
@@ -14,6 +15,7 @@ dependencies {
 
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
+    testImplementation(libs.poi.ooxml)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 
@@ -127,84 +129,20 @@ dependencies {
     }
 }
 
-val toolchainLauncher = javaToolchains.launcherFor {
-    languageVersion.set(JavaLanguageVersion.of(25))
-}
-
-val jdkClasses by tasks.registering(Exec::class) {
-    val home = toolchainLauncher.map { it.metadata.installationPath.asFile }
-    val out = layout.buildDirectory.dir("jdk-classes")
-    inputs.property("jdk", toolchainLauncher.map { it.metadata.javaRuntimeVersion })
-    outputs.dir(out)
-    doFirst { out.get().asFile.deleteRecursively() }
-    executable(home.get().resolve("bin/jimage"))
-    args("extract", "--include", "regex:.*\\.class", "--dir", out.get().asFile, home.get().resolve("lib/modules"))
-}
-
-val proguardJar by tasks.registering(JavaExec::class) {
-    val unshrunk = tasks.named<Jar>("jar").flatMap { it.archiveFile }
-    val rules = layout.projectDirectory.file("proguard.pro")
-    val services = layout.buildDirectory.file("proguard/services.pro")
-    val jdk = layout.buildDirectory.dir("jdk-classes")
-    val shrunk = layout.buildDirectory.file("proguard/stirling-office-convert-cli.jar")
-    dependsOn(jdkClasses, mergeServices)
-    inputs.file(unshrunk).withPathSensitivity(PathSensitivity.NONE)
-    inputs.file(rules).withPathSensitivity(PathSensitivity.NONE)
-    inputs.dir(mergeServices.map { it.outputs.files.singleFile }).withPathSensitivity(PathSensitivity.RELATIVE)
-    inputs.dir(jdk).withPathSensitivity(PathSensitivity.RELATIVE)
-    outputs.file(shrunk)
-    outputs.cacheIf { true }
-    classpath = proguard
-    mainClass.set("proguard.ProGuard")
-    javaLauncher.set(toolchainLauncher)
-    maxHeapSize = "2g"
-    doFirst {
-        val providers = mergeServices.get().outputs.files.singleFile.resolve("META-INF/services")
-            .listFiles().orEmpty().flatMap { it.readLines() }.map { it.trim() }.filter { it.isNotEmpty() }.toSortedSet()
-        services.get().asFile.apply { parentFile.mkdirs() }
-            .writeText(providers.joinToString("") { "-keep class $it { *; }\n" })
-        shrunk.get().asFile.delete()
-    }
-    argumentProviders.add(CommandLineArgumentProvider {
-        val modules = jdk.get().asFile.listFiles().orEmpty().filter { it.isDirectory }.sortedBy { it.name }
-        listOf("-injars", "${unshrunk.get().asFile}(!META-INF/versions/**)", "-outjars", shrunk.get().asFile.path) +
-            modules.flatMap { listOf("-libraryjars", "$it(**.class,!module-info.class)") } +
-            listOf("@${rules.asFile}", "@${services.get().asFile}")
-    })
-}
-
-val shrunkJar by tasks.registering(Jar::class) {
-    val shrunk = proguardJar.map { it.outputs.files.singleFile }
-    dependsOn(proguardJar)
-    archiveFileName.set("stirling-office-convert-cli.jar")
-    destinationDirectory.set(layout.buildDirectory.dir("libs"))
-    manifest {
-        attributes("Main-Class" to "stirling.software.officeconvert.cli.Main")
-    }
-    from({ zipTree(shrunk) }) {
-        exclude("META-INF/MANIFEST.MF")
-    }
-}
-
-tasks.named("jar") {
-    finalizedBy(shrunkJar)
-}
-
-tasks.named("assemble") {
-    dependsOn(shrunkJar)
-}
+val shrunkJar = Shrink.register(project, "stirling-office-convert-cli.jar", "stirling.software.officeconvert.cli.Main",
+    proguard, mergeServices)
 
 tasks.test {
-    exclude("**/PackagedPdfATest.class")
+    exclude("**/Packaged*Test.class")
 }
 
 val packagedTest by tasks.registering(Test::class) {
-    description = "Tests PDF/A conversion with the packaged CLI"
+    description = "Tests the packaged CLI"
     group = "verification"
     dependsOn(shrunkJar)
     testClassesDirs = sourceSets.test.get().output.classesDirs
     classpath = sourceSets.test.get().runtimeClasspath
-    include("**/PackagedPdfATest.class")
+    include("**/Packaged*Test.class")
     inputs.file(shrunkJar.flatMap { it.archiveFile }).withPropertyName("packagedJar")
     systemProperty("officeconvert.packagedJar", shrunkJar.flatMap { it.archiveFile }.get().asFile.absolutePath)
 }
