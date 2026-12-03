@@ -14,6 +14,7 @@ dependencies {
 
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
+    testImplementation(libs.poi.ooxml)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 
@@ -195,16 +196,16 @@ tasks.named("assemble") {
 }
 
 tasks.test {
-    exclude("**/PackagedPdfATest.class")
+    exclude("**/Packaged*Test.class")
 }
 
 val packagedTest by tasks.registering(Test::class) {
-    description = "Tests PDF/A conversion with the packaged CLI"
+    description = "Tests the packaged CLI"
     group = "verification"
     dependsOn(shrunkJar)
     testClassesDirs = sourceSets.test.get().output.classesDirs
     classpath = sourceSets.test.get().runtimeClasspath
-    include("**/PackagedPdfATest.class")
+    include("**/Packaged*Test.class")
     inputs.file(shrunkJar.flatMap { it.archiveFile }).withPropertyName("packagedJar")
     systemProperty("officeconvert.packagedJar", shrunkJar.flatMap { it.archiveFile }.get().asFile.absolutePath)
 }
