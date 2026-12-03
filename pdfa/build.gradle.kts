@@ -7,14 +7,19 @@ dependencies {
     api(libs.pdfbox)
     implementation(project(":core"))
     api(project(":topdf"))
-    implementation(libs.verapdf.validation.model)
-    // direct so Maven consumers also get the patched versions veraPDF pulls in
-    implementation(libs.jackson.core)
-    implementation(libs.jackson.databind)
+    implementation(libs.verapdf.validation.model) {
+        exclude(group = "net.sf.saxon")
+        exclude(group = "org.xmlresolver")
+        exclude(group = "com.fasterxml.jackson.core")
+        exclude(group = "net.java.dev.stax-utils")
+        exclude(group = "org.verapdf", module = "feature-reporting")
+        exclude(group = "org.verapdf", module = "metadata-fixer")
+    }
 
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.jai.imageio.jpeg2000)
+    testImplementation(libs.poi.ooxml)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 

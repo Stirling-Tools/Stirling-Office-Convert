@@ -26,7 +26,7 @@ For Word, PowerPoint and Excel input (`.docx .docm .dotx .dotm .pptx .pptm .ppsx
 .xltx .xltm .xlsb`, Word 6.0 to 2003 `.doc .dot`, Excel 2.0 to 2003 `.xls .xlt`, PowerPoint 97-2003 `.ppt .pps .pot`,
 `.rtf`, Word 2003 XML, XML Spreadsheet 2003 and Flat OPC `.xml`, Visio 2013 and later `.vsdx .vsdm .vssx .vstx`,
 OpenDocument `.odt .ott .fodt .odm .ods .ots .fods .odp .otp .fodp .odg .otg .fodg`, OpenOffice.org 1.x `.sxw .stw .sxc
-.stc .sxi .sti .sxd .std`, SYLK, DIF and dBASE `.slk .dif .dbf`, Lotus 1-2-3 `.wk1 .wks .wk3 .wk4 .123`, Apple iWork `.pages .numbers .key`, Publisher `.pub` and Visio 2003-2010 `.vsd .vss .vst .vsw` (from the preview they hold), PSD `.psd .psb`, plain text `.txt .text .log .asc`, tables
+.stc .sxi .sti .sxd .std`, SYLK, DIF and dBASE `.slk .dif .dbf`, Lotus 1-2-3 `.wk1 .wks .wk3 .wk4 .123`, Apple iWork `.pages .numbers .key`, Publisher `.pub` and Visio 2003-2010 `.vsd .vss .vst .vsw` (from the preview they hold), XPS and OpenXPS `.xps .oxps`, PSD `.psd .psb`, plain text `.txt .text .log .asc`, tables
 `.csv .tsv .tab`, HTML `.html .htm .xhtml` or a `.zip` of a page (with `--allow-packages`), eBooks `.epub .mobi .azw3 .azw .prc .pdb .fb2 .fbz` and this library's JSON `.json`), which converts to PDF: `--password p` (a password protected document), `--max-pages n` (default 10000, 0 = all), `--timeout s` (default 300, 0 =
 none), `--fonts dir` (repeatable; an extra folder of fonts), `--font-map Family=Installed` (repeatable; draw a
 family with an installed one, such as `Aptos=Inter`), `--font-width Family=scale` (repeatable; scale a substituted
@@ -221,12 +221,14 @@ OfficeConvert.convert(Path.of("in.pdf"), Path.of("out.pptx"), Settings.defaults(
         .pictureFallback(true)        // keep a page that cannot be converted as a picture instead of failing
         .figureDpi(200)               // resolution of drawings turned into pictures
         .sheets(PdfToXlsx.Sheets.TABLE)   // spreadsheets: a sheet per table instead of per page
-        .pictures(Pictures.LOSSLESS)  // every pixel, no JPEG compression (see Pictures)
+        .pictures(Pictures.LOSSLESS)  // no lossy compression of pictures (see Pictures)
         .timeout(Duration.ofMinutes(2)));  // fail with OfficeConvert.TimedOut past this (default 5 minutes, ZERO = none)
 
 String text = OfficeConvert.text(Path.of("in.pdf"));                      // text in reading order
 
-// A document you already opened, into your own stream; you keep both, and the stream stays open.
+// A document you already opened, into your own stream; you keep both, and the stream stays open. The stream gets
+// the output only once the conversion succeeded; after a TimedOut, do not reuse or close the document while a
+// stopped worker may still read it (load a private copy per conversion when in doubt).
 try (PDDocument doc = Loader.loadPDF(bytes)) {
     OfficeConvert.convert(doc, response.getOutputStream(), OfficeConvert.Format.DOCX, Settings.defaults());
 }
@@ -251,22 +253,33 @@ once. The per-format classes (`PdfToDocx`, `PdfToOdt`, `PdfToRtf`, `PdfToText`, 
 stay available for options the facade leaves out, such as untyped spreadsheet cells; see Other formats. PowerPoint
 97-2003 (`.ppt`) comes from `com.stirling:stirling-office-convert-legacy` (`PdfToPpt`), which adds Apache POI.
 
+Zip entries in DOCX, PPTX, XLSX, ODT, ODP, ODS, EPUB and Markdown packages are all dated 1980-02-01, a date zip
+holds without a zone-dependent extra field. The created and modified dates in document properties are the current
+time, or a fixed time in epoch seconds from the system property `stirling.officeconvert.sourceDateEpoch`, for
+byte-reproducible output. The `SOURCE_DATE_EPOCH` environment variable is deliberately not read, so a server that
+inherits it from its build image does not date every document with the build time.
+
 ### Pictures
 
 `Pictures.COMPACT`, the default, keeps pictures at 220 ppi or more at their printed size (Word's own default)
 and stores a large picture without transparency as a JPEG of quality 90. Files come out several times smaller,
 and the eye cannot tell those JPEGs from the originals, but flat artwork with lettering can show faint fuzz on
-sharp edges when zoomed right in. `Pictures.LOSSLESS` keeps every pixel the PDF holds and compresses nothing
-lossily: pictures, page backgrounds and slide art are PNG, and where a format needs a cropped or turned JPEG
+sharp edges when zoomed right in. With `Pictures.LOSSLESS` the pictures that are copied or decoded are stored
+without lossy compression: pictures, page backgrounds and slide art are PNG, and where a format needs a cropped or turned JPEG
 redrawn (ODT, ODP, RTF) it is redrawn as PNG. Either way, JPEGs in the PDF are copied as they are. Only a picture past the decoding budget of about 32 million pixels
-is thinned.
+is thinned, a stencil mask past it is left out, and drawings turned into pictures are rendered at `figureDpi`.
 
 The `Path` overload writes beside the target and moves the file into place, so a failed conversion leaves nothing
-behind. Every failure is an `IOException`; a page that cannot be converted fails the conversion naming the page.
+behind. Every failure is an `IOException` (an unexpected `RuntimeException` arrives wrapped in one, and only an
+`Error` other than running out of memory or stack is rethrown as it is); a page that cannot be converted fails the conversion naming the page.
 An interrupted thread stops within moments, mid-page, with an `InterruptedIOException`, which is how the timeout
 works. Each conversion runs on its own worker thread with an 8 MB stack; a document nested too deeply for it fails
 with "The document nests too deeply to convert" instead of a `StackOverflowError`. `OfficeConvert.run(timeout, work)`
 gives other converters, such as `PdfToPpt`, the same worker, timeout and failure handling. Warnings go through Commons Logging, like PDFBox's own, which reaches SLF4J or Log4j when either is present.
+`OfficeConvert.convertWithResult` takes the same arguments as `convert` and also returns a `Result`: the pages
+converted, the warnings in plain words, and `partial()`, true when content of the PDF was left out of the output (a
+picture that could not be decoded or was past a limit, a figure that could not be rendered, a page cut short by its
+operator or form limit, a stream emptied as a compression bomb). A page kept as a picture is a warning only.
 
 Damaged input is read the way viewers read it: a broken operator is skipped, and a content stream that breaks off
 keeps what it drew before the break. Limits that keep one document from exhausting a shared server, each far above
@@ -451,6 +464,24 @@ gradients and Visio theme styles and colours resolved from the drawing's theme),
 and paragraph formatting in its text block, and embedded pictures; masters, master shapes and style sheets are
 inherited cell by cell, background pages are drawn beneath their pages, and shapes on layers that do not print are
 left out. Only cached cell values are used: no ShapeSheet formula is evaluated and no macro is run. Each Visio page keeps its own PDF page size; oversized pages are scaled to the PDF limits. Visio 2003 to 2010 drawings (`.vsd .vss .vst .vsw`) are drawn from the preview picture of the first page they keep in their summary information, as described below; `.vdx` is refused with a plain reason.
+
+XPS and OpenXPS documents (`.xps .oxps`, found by the fixed document sequence their package names under any accepted
+extension, or by its content type when the package relationships are damaged or missing) are drawn page for page straight into the PDF: every page of every fixed document at its own size, with
+its bleed and content boxes; canvases with their transforms, clips, opacity and opacity masks; paths in the
+abbreviated syntax or as path figures (lines, Beziers, quadratic curves and arcs) with dash arrays and offsets,
+joins and miter limits and separate start and end caps, triangle caps included (a dashed line uses its dash cap
+throughout, triangle dash caps drawn round); solid, linear and radial gradient brushes (pad, reflect and repeat, sRGB
+or scRGB interpolation), image brushes (JPEG, PNG, TIFF) and visual brushes, tiled or flipped; sRGB, scRGB and ICC
+(`ContextColor`) colours, solid ICC colours kept in their gray, RGB or CMYK profile from the package (gradients and
+pictures are converted to sRGB);
+and text from the package's own fonts (obfuscated fonts are restored, glyph indices, advances and offsets are kept,
+sideways and right-to-left runs and bold and italic simulations are drawn), with the `UnicodeString` as the text
+that is searched and copied. Hyperlinks become PDF links (web and mail links only outside the document), links to
+named elements and pages inside it jump there, and the document outline becomes the PDF bookmarks. Resource
+dictionaries, markup compatibility choices and interleaved parts are read; page XML that is not well-formed is
+repaired where duplicate attributes are the only fault, else drawn up to the damage. HD Photo (JPEG XR) pictures
+cannot be read and are left out with a warning; a font that cannot be read is replaced by a standard one with a
+warning. Digital signatures and print tickets are ignored.
 
 Word 97-2003 documents (`.doc`, `.dot`, found by their content whatever the extension) are read with Apache POI
 HWPF and rewritten as a WordprocessingML package that the DOCX renderer draws: text with its character and paragraph
@@ -650,6 +681,7 @@ PdfToMarkdown.convertPackage(pdDocument, zipStream, options); // document.md plu
 String text = PdfToText.text(pdDocument, options);
 PdfToHtml.convert(pdf, Path.of("out.html"), options);      // one HTML5 file, pictures as data: URIs
 PdfToHtml.convertFixed(pdf, Path.of("page.html"), FixedHtml.Options.defaults()); // each page as it looks
+PdfToHtml.convertFixed(pdf, Path.of("page.html"), FixedHtml.Options.defaults(), "secret", Duration.ofMinutes(2)); // password, timeout (default 5 min)
 PdfToJson.convert(pdf, Path.of("out.json"), options);      // the document model as JSON
 PdfToEpub.convert(pdf, Path.of("out.epub"), options);      // a reflowing EPUB 3 book
 PdfToAzw3.convert(pdf, Path.of("out.azw3"), options);      // the same book for Kindle (KF8)
@@ -959,11 +991,32 @@ further; the JDK default is 240 MB.
 
 ### Unreleased
 
+- Line-art conversion leaves a signed PDF unchanged with a warning, as the optimizer does, instead of invalidating its
+  signatures. `LineArt.Options` gains `timeout` (default 5 minutes, `LineArt.TimedOut`) and `maxImages` (default
+  10,000; later images are left as they were), and `DEFAULT_MAX_PIXELS` drops from 1 G to 300 M pixels per image.
+- PDF-to-Office packages date their zip entries 1980-02-01, and document-property dates honour the
+  `stirling.officeconvert.sourceDateEpoch` system property (see Library use).
 - Word 97-2003 `.doc` output is removed: `OfficeConvert.Format.of("x.doc")` throws `IllegalArgumentException`,
   `OfficeConvert.convert` to a `.doc` name throws `UnsupportedFormatException`, and the CLI's `--format doc` exits
   with status 2. Write `.docx` or `.rtf` instead.
+- `OfficeToPdf.Options` has three more components, `locale`, `zone` and `clock` (null keeps the host's value), so its
+  canonical constructor takes fifteen arguments. The twelve-argument constructor is kept; a record pattern over
+  `Options` needs the new components. A fixed clock gives byte-identical output for the same input, with a
+  PDF /ID derived from the input's content, so different inputs keep different IDs.
+- Encrypted OOXML refuses a spin count above 1,000,000, and Office's built-in password is tried only up to 100,000.
+- With network access on, a redirect from `https` to `http` is refused.
+- OpenDocument, flat OPC, FB2 and OpenOffice.org 1.x XML parts are held to the element budget and the 100:1
+  inflation ratio that OOXML parts already had.
 - Input of a kind the library does not read, by extension or content, throws `UnsupportedFormatException`, an
   `IOException` subclass; a damaged or empty file of a kind it reads still throws a plain `IOException`.
+- `OfficeConvert.TimedOut`, `OfficeToPdf.TimedOut` and `PdfToPdfA.TimedOut` now share the base class
+  `stirling.software.officeconvert.memory.ConversionTimedOut` (an `IOException`), so one catch covers all three.
+- `Admission.Busy`, `TooLarge`, `NeedsMemory` and `Stopped` implement the marker interface `Admission.Refusal`:
+  check `e instanceof Admission.Refusal` to tell a refused or stopped conversion from a cancelled one. They still
+  extend `InterruptedIOException`.
+- `OfficeConvert.convertWithResult` returns the pages converted, the warnings and a `partial` flag.
+- A conversion started on a thread that already converts (inside `OfficeConvert.run`) runs under that thread's
+  admission ticket and no longer queues for a second slot.
 
 ### 0.2.0
 
@@ -991,10 +1044,15 @@ Published to https://maven.stirlingpdf.com and Maven Central as `com.stirling:st
 PDF), `com.stirling:stirling-office-convert-pdfa` (PDF to PDF/A), `-lineart` and `-optimize`, signed, the same way as
 JPDFium:
 
-- A `v1.2.3` tag runs `.github/workflows/release.yml`: build and test, then `publishAllToR2Staging` signs every module into
-  `build/r2-repo` and the [maven-r2-publish](https://github.com/Stirling-Tools/maven-r2-publish) release action stages it
-  under `staging/`. `.github/scripts/verify-staged.sh` checks every file and runs a conversion from the staged artifacts;
-  only then is the set promoted to the root. A failed verify or promote keeps the staging copy for "Re-run failed jobs".
+- A `v1.2.3` tag runs `.github/workflows/release.yml`: build and test, then `publishAllToR2Staging` writes every module
+  unsigned into `build/r2-repo`, kept as the `r2-repo-unsigned` artifact. The "Sign and stage" job signs that copy with
+  `.github/scripts/sign-staged-repo.sh` and the [maven-r2-publish](https://github.com/Stirling-Tools/maven-r2-publish)
+  release action stages it under `staging/`. `.github/scripts/verify-staged.sh` checks every file and runs a conversion
+  from the staged artifacts; only then is the set promoted to the root. A failed verify or promote keeps the staging
+  copy for "Re-run failed jobs".
+- Only "Sign and stage" reads `r2-repo-unsigned`, which is kept for seven days. If Sign and stage has to be re-run
+  after that, choose **Re-run all jobs**; after a promote or Central failure, re-run only the failed jobs, since
+  re-running all would stage a released version again.
 - After the promote, `publishAllToCentralPortal` sends the same version to Maven Central with automatic release. That job
   may fail without failing the release, so a version can be on maven.stirlingpdf.com before, or without, reaching Central.
 - Dispatch with `dryRun` to build, stage and verify without releasing.
@@ -1003,7 +1061,8 @@ JPDFium:
 - Secrets: `GPG_SIGNING_KEY` (ASCII-armoured private key), `GPG_SIGNING_PASSWORD`, `CENTRAL_PORTAL_USERNAME` and
   `CENTRAL_PORTAL_PASSWORD` (a Central Portal user token), plus `R2_ENDPOINT`, `R2_ACCESS_KEY_ID` and
   `R2_SECRET_ACCESS_KEY` in a `maven` environment. A release version without a signing key is refused before anything
-  is uploaded.
+  is uploaded. For a signing key without a passphrase, leave `GPG_SIGNING_PASSWORD` unset: an unset secret expands to
+  an empty string, which the signing script and Gradle accept.
 - Locally: `./gradlew publishToMavenLocal` builds the jar, sources, javadoc and POM.
 
 ## Tests

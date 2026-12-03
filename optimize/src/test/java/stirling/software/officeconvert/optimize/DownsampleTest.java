@@ -54,6 +54,23 @@ class DownsampleTest {
     }
 
     @Test
+    void photoIsResampledWithoutImageIoDiskCache() throws Exception {
+        Path in = pdf(doc -> draw(doc, LosslessFactory.createFromImage(doc, photo(1200, 1200)), 144));
+        boolean use = javax.imageio.ImageIO.getUseCache();
+        java.io.File dir = javax.imageio.ImageIO.getCacheDirectory();
+        Path gone = java.nio.file.Files.createTempDirectory("imageio-cache-");
+        javax.imageio.ImageIO.setUseCache(true);
+        javax.imageio.ImageIO.setCacheDirectory(gone.toFile());
+        java.nio.file.Files.delete(gone);
+        try {
+            assertTrue(filters(onlyImage(optimize(in, AT_150_DPI))).contains(COSName.DCT_DECODE));
+        } finally {
+            javax.imageio.ImageIO.setCacheDirectory(dir);
+            javax.imageio.ImageIO.setUseCache(use);
+        }
+    }
+
+    @Test
     void aGrayPhotoIsReencodedAsJpeg() throws Exception {
         Path in = pdf(doc -> draw(doc, LosslessFactory.createFromImage(doc, grayPhoto(600, 600)), 288));
 
@@ -334,9 +351,14 @@ class DownsampleTest {
         Path in = pdf(doc -> draw(doc, LosslessFactory.createFromImage(doc, printedPage(1200, 1200)), 288));
         PdfOptimizer.Options at72Dpi = PdfOptimizer.Options.defaults().images(new PdfOptimizer.Images(72, 0.3f));
 
-        long at150 = java.nio.file.Files.size(optimize(in, AT_150_DPI));
-        long at72 = java.nio.file.Files.size(optimize(in, at72Dpi));
+        Path at150Pdf = optimize(in, AT_150_DPI);
+        long at150 = java.nio.file.Files.size(at150Pdf);
+        int width150 = onlyImage(at150Pdf).getInt(COSName.WIDTH);
+        Path at72Pdf = optimize(in, at72Dpi);
+        long at72 = java.nio.file.Files.size(at72Pdf);
+        int width72 = onlyImage(at72Pdf).getInt(COSName.WIDTH);
 
+        assertTrue(width72 < width150, "width " + width72 + " >= " + width150);
         assertTrue(at72 <= at150, at72 + " > " + at150);
     }
 
