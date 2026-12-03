@@ -2,7 +2,7 @@
 pdfbox = "3.0.8"
 poi = "5.5.1"
 junit = "5.13.4"
-log4j = "2.25.5"
+log4j = "2.26.1"
 
 [libraries]
 pdfbox = { module = "org.apache.pdfbox:pdfbox", version.ref = "pdfbox" }
@@ -12,9 +12,9 @@ commons-logging = { module = "commons-logging:commons-logging", version = "1.4.0
 brotli-dec = { module = "org.brotli:dec", version = "0.1.2" }
 poi-ooxml = { module = "org.apache.poi:poi-ooxml", version.ref = "poi" }
 poi-scratchpad = { module = "org.apache.poi:poi-scratchpad", version.ref = "poi" }
-jsoup = { module = "org.jsoup:jsoup", version = "1.23.2" }
-imageio-webp = { module = "com.twelvemonkeys.imageio:imageio-webp", version = "3.15.2" }
-proguard-base = { module = "com.guardsquare:proguard-base", version = "7.9.1" }
+jsoup = { module = "org.jsoup:jsoup", version = "1.24.1" }
+imageio-webp = { module = "com.twelvemonkeys.imageio:imageio-webp", version = "3.15.3" }
+proguard-base = { module = "com.guardsquare:proguard-base", version = "7.10.0" }
 log4j-api = { module = "org.apache.logging.log4j:log4j-api", version.ref = "log4j" }
 log4j-core = { module = "org.apache.logging.log4j:log4j-core", version.ref = "log4j" }
 org-json = { module = "org.json:json", version = "20260814" }
@@ -25,6 +25,6 @@ junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
 junit-jupiter-api = { module = "org.junit.jupiter:junit-jupiter-api" }
 junit-jupiter-params = { module = "org.junit.jupiter:junit-jupiter-params" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
-verapdf-validation-model = { module = "org.verapdf:validation-model", version = "1.30.2" }
+verapdf-validation-model = { module = "org.verapdf:validation-model", version = "1.30.4" }
 jai-imageio-jpeg2000 = { module = "com.github.jai-imageio:jai-imageio-jpeg2000", version = "1.4.0" }
 jai-imageio-core = { module = "com.github.jai-imageio:jai-imageio-core", version = "1.4.0" }
