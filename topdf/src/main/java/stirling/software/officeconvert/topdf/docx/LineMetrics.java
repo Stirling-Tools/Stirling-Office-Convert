@@ -141,11 +141,12 @@ final class LineMetrics {
         float h;
         ParaProps.Rule rule = pp.lineRule == null ? ParaProps.Rule.AUTO : pp.lineRule;
         float value = pp.line == null ? 1 : pp.line;
+        boolean css = rule == ParaProps.Rule.AT_LEAST && pp.halfLeading && !objects && content;
         switch (rule) {
             case EXACT -> h = value;
             case AT_LEAST -> {
                 float pitch = bodyGrid ? gridPitch : 0;
-                h = pp.halfLeading && !objects && labelAsc == 0 && runLine <= value
+                h = css ? value : pp.halfLeading && !objects && labelAsc == 0 && runLine <= value
                         && withinStrut(pi.markLook, textAsc, textDesc)
                         ? snap(value, pitch, pp, 1e-4f)
                         : Math.max(snap(natural, pitch, pp, 0.05f), snap(Math.max(value, objectExtent), pitch, pp, 1e-4f));

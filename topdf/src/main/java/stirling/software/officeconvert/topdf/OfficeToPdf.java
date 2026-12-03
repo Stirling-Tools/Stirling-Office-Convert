@@ -71,7 +71,8 @@ public final class OfficeToPdf {
         HTML,
         EPUB,
         JSON,
-        SVG;
+        SVG,
+        MARKDOWN;
 
         public static Format of(Path file) {
             Objects.requireNonNull(file, "file");
@@ -89,6 +90,7 @@ public final class OfficeToPdf {
                 case "tsv", "tab" -> TSV;
                 case "html", "htm", "xhtml", "zip", "htmlz", "mobi", "azw3", "azw", "prc", "pdb", "fb2", "fbz", "eml",
                         "msg", "mht", "mhtml" -> HTML;
+                case "md", "markdown" -> MARKDOWN;
                 case "epub" -> EPUB;
                 case "json" -> JSON;
                 case "svg", "svgz" -> SVG;
@@ -103,7 +105,7 @@ public final class OfficeToPdf {
                             + " .dif, .dbf, .wk1, .wks, .wk3, .wk4, .123, .pages, .numbers, .key, .pub, .vsd, .vss, .vst, .vsw,"
                             + " .xps, .oxps, .psd, .psb,"
                             + " .txt,"
-                            + " .text, .log, .asc, .csv, .tsv, .tab, .html, .htm, .xhtml, .zip of HTML, .htmlz, .epub, .mobi, .azw3, .azw, .prc, .pdb, .fb2, .fbz, .eml, .msg, .mht, .mhtml, .svg, .svgz or .json");
+                            + " .text, .log, .asc, .csv, .tsv, .tab, .html, .htm, .xhtml, .md, .markdown, .zip of HTML, .htmlz, .epub, .mobi, .azw3, .azw, .prc, .pdb, .fb2, .fbz, .eml, .msg, .mht, .mhtml, .svg, .svgz or .json");
                 }
             };
         }
@@ -115,7 +117,7 @@ public final class OfficeToPdf {
                         "xltx", "xltm", "doc", "dot", "ppt", "pps", "pot", "xls", "xlt", "xlsb", "rtf", "odt", "ott", "fodt",
                         "odm", "ods", "ots", "fods", "odp", "otp", "fodp", "odg", "otg", "fodg", "xml", "sxw", "stw", "sxc",
                         "stc", "sxi", "sti", "sxd", "std", "vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm" -> true;
-                case "txt", "text", "log", "asc", "csv", "tsv", "tab", "html", "htm", "xhtml", "json" -> true;
+                case "txt", "text", "log", "asc", "csv", "tsv", "tab", "html", "htm", "xhtml", "json", "md", "markdown" -> true;
                 case "svg", "svgz" -> true;
                 case "mobi", "azw3", "azw", "prc", "fb2", "fbz", "htmlz" -> true;
                 case "eml", "msg", "mht", "mhtml" -> true;
