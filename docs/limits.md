@@ -164,7 +164,12 @@ misses a drawn form. Images are charged wherever they are listed.
 | PSD compositing (no merged picture) | 2^30 canvas pixels, 16 G pixel-layer steps, layers up to 1.2 M pixels a side | refused with a reason; larger layers are left out |
 | PSD shape, adjustment and effect data kept / one effect or feather buffer / all of them | 64 MB / 4 M pixels / 16 M pixels | left out with a warning naming it |
 | PSD patterns: one pattern / all patterns held | 4 M pixels / 64 MB | left out with a warning naming the fill or overlay |
-| SVG elements / depth / pixels | 20,000 / 48 / 4 M | further elements and deeper ones are skipped; larger pictures are scaled down |
+| SVG elements / depth / pixels (inline in HTML) | 20,000 / 48 / 4 M | further elements and deeper ones are skipped; larger pictures are scaled down |
+| SVG file: drawn elements / drawn nesting / `use` depth / transparency groups | 200,000 / 64 / 24 / 24 | further elements are skipped; deeper groups are drawn without their effect |
+| SVG file: size / elements parsed / nesting | 64 MB (unpacked, SVGZ too) / 1,000,000 / 1,000 | larger or deeper files are refused |
+| SVG file: work / filter picture / filter steps | 400 M units (path data, text, pixels) / 2 M pixels / 16 | the rest of the drawing is left out; filtered elements are drawn at a lower resolution or unfiltered |
+| PDF to SVG: operators / forms / elements per page | 5 M / 50,000 / 400,000 | the rest of the page is left out |
+| PDF to SVG: web fonts | 4 MB each, 64 MB per document | larger fonts are drawn as outlines |
 | ODS repeated rows and columns | 8–192 MB of work | truncated with a warning |
 | Spreadsheet cells / merged ranges | 4 M / 100,000 | truncated |
 | Spreadsheet data read before admission | 256 MB | the rest is charged conservatively |
