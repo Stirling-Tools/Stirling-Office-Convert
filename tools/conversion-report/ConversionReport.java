@@ -97,12 +97,10 @@ public final class ConversionReport {
                     System.out.printf(Locale.ROOT, "%s %s: %d files%n", corpus.id(), conversion, inputs.size());
                     for (Path in : inputs) {
                         Map<String, Object> row = run(pool, corpus, conversion, in, work, timeout);
-                        Path made = work.resolve("out." + conversion);
-                        if (keep.contains(conversion) && Files.isRegularFile(made)) {
-                            Path copy = out.resolve("keep").resolve(corpus.id())
-                                    .resolve(corpus.dir().relativize(in) + "." + conversion);
-                            Files.createDirectories(copy.getParent());
-                            Files.copy(made, copy, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                        Path made = target(work, conversion);
+                        if (keep.contains(conversion) && Files.exists(made)) {
+                            copyTree(made, out.resolve("keep").resolve(corpus.id())
+                                    .resolve(corpus.dir().relativize(in) + "." + conversion));
                         }
                         files.println(json(row));
                         files.flush();
@@ -125,7 +123,7 @@ public final class ConversionReport {
 
     private static Map<String, Object> run(ExecutorService pool, Corpus corpus, String conversion, Path in, Path work,
             int timeout) throws Exception {
-        Path target = work.resolve(conversion.equals("svg") ? "svg" : "out." + extension(conversion.startsWith("pdfa-") ? "pdf" : conversion));
+        Path target = target(work, conversion);
         deleteTree(target);
         System.gc();
         List<MemoryPoolMXBean> heap = ManagementFactory.getMemoryPoolMXBeans().stream()
@@ -188,7 +186,6 @@ public final class ConversionReport {
                         text.append(markupText(Files.readString(p, StandardCharsets.UTF_8))).append(' ');
                     }
                 }
-                deleteTree(dir);
                 return new Outcome("ok", r.pages(), 0, textRecall(pdfText(in), text.toString()), null, bytes);
             }
             default -> {
@@ -436,6 +433,25 @@ public final class ConversionReport {
             return HexFormat.of().formatHex(d, 0, 8);
         } catch (Exception e) {
             throw new IllegalStateException(e);
+        }
+    }
+
+    private static Path target(Path work, String conversion) {
+        return work.resolve(conversion.equals("svg") ? "svg" : "out." + extension(conversion.startsWith("pdfa-") ? "pdf" : conversion));
+    }
+
+    // Copies a kept output (file, or SVG page folder) outside the timed section.
+    private static void copyTree(Path from, Path to) throws IOException {
+        try (Stream<Path> s = Files.walk(from)) {
+            for (Path p : s.toList()) {
+                Path dest = to.resolve(from.relativize(p).toString());
+                if (Files.isDirectory(p)) {
+                    Files.createDirectories(dest);
+                } else {
+                    Files.createDirectories(dest.getParent());
+                    Files.copy(p, dest, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                }
+            }
         }
     }
 

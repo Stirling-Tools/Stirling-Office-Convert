@@ -1,57 +1,84 @@
-# Lists files that failed or scored more than a margin below their corpus+conversion average.
+# Lists files that failed, or scored more than a margin below their corpus+conversion average on any metric.
 # Usage: python3 -I weak_files.py <label> [--margin=0.20] [--baseline=old.tsv]  -> results/<label>-weak.tsv and .md
 import json, pathlib, statistics, sys, collections
 R = pathlib.Path(__file__).resolve().parent / "results"
 FAILED = {"crash", "timeout", "stuck", "invalid"}
 OK = {"ok", "partial"}
+# Fidelity metrics checked against their group average; SVG visual is renderer-dependent, so not flagged.
+FIDELITY = ["visual", "layout", "order", "precision", "pages", "images", "links"]
+SKIP = {("svg", "visual")}
 args = dict(a[2:].split("=", 1) for a in sys.argv[2:] if a.startswith("--"))
 label, margin = sys.argv[1], float(args.get("margin", 0.20))
-rows = {}
-for f in sorted((R / label).glob("*/files.jsonl")):
-    for l in f.read_text().splitlines():
-        if l.strip():
-            r = json.loads(l); rows[(r["corpus"], r["conversion"], r["file"])] = r
-groups = collections.defaultdict(list)
+rows, fid = {}, {}
+for shard in sorted(p for p in (R / label).iterdir() if p.is_dir()):
+    for name, store in (("files.jsonl", rows), ("fidelity.jsonl", fid)):
+        f = shard / name
+        if f.exists():
+            for l in f.read_text().splitlines():
+                if l.strip():
+                    r = json.loads(l); store[(r["corpus"], r["conversion"], r["file"])] = r
+# metric -> {(corpus, conversion): [values]}
+values = collections.defaultdict(lambda: collections.defaultdict(list))
 for k, r in rows.items():
-    groups[k[:2]].append(r)
-weak = []
-for (corpus, conv), rs in groups.items():
-    q = [r["quality"] for r in rs if r["status"] in OK and r.get("quality") is not None]
-    mean = statistics.mean(q) if q else None
-    for r in rs:
-        if r["status"] in FAILED:
-            weak.append((0, -(r["peakHeapMB"] or 0), corpus, conv, r, mean, "failed"))
-        elif mean is not None and r["status"] in OK and r.get("quality") is not None and r["quality"] < mean - margin:
-            weak.append((1, r["quality"] - mean, corpus, conv, r, mean, "below average"))
-weak.sort(key=lambda w: w[:2])
+    if r["status"] in OK and r.get("quality") is not None:
+        values["textKept"][k[:2]].append(r["quality"])
+for k, r in fid.items():
+    for m in FIDELITY:
+        if r.get(m) is not None and (k[1], m) not in SKIP:
+            values[m][k[:2]].append(r[m])
+means = {m: {g: statistics.mean(v) for g, v in groups.items()} for m, groups in values.items()}
+weak = []  # (sort, key, reason, metric, value, mean, row)
+for k, r in rows.items():
+    if r["status"] in FAILED:
+        weak.append(((0, -(r["peakHeapMB"] or 0)), k, "failed", "status", None, None, r))
+    elif r["status"] in OK and r.get("quality") is not None and r["quality"] < means["textKept"][k[:2]] - margin:
+        weak.append(((1, r["quality"] - means["textKept"][k[:2]]), k, "below average", "textKept", r["quality"], means["textKept"][k[:2]], r))
+errors = []
+for k, r in fid.items():
+    if r.get("error"):
+        errors.append((k, r["error"]))
+    if r.get("valid") is False:
+        weak.append(((0, 0), k, "invalid output", "valid", 0, None, rows.get(k, {})))
+    for m in FIDELITY:
+        v, mean = r.get(m), means.get(m, {}).get(k[:2])
+        if v is not None and mean is not None and (k[1], m) not in SKIP and v < mean - margin:
+            weak.append(((1, v - mean), k, "below average", m, v, mean, rows.get(k, {})))
+weak.sort(key=lambda w: w[0])
 base = {}
 if "baseline" in args:
     for l in pathlib.Path(args["baseline"]).read_text().splitlines()[1:]:
         f = l.split("\t")
         if len(f) > 3 and f[3] != "fixed":
             base[(f[0], f[1], f[2])] = f
-cols = ["corpus", "conversion", "file", "reason", "status", "quality", "groupMean", "gap", "peakHeapMB", "ms", "inputBytes", "note", "trend"]
+cols = ["corpus", "conversion", "file", "reason", "metric", "status", "score", "groupMean", "gap", "peakHeapMB", "ms", "inputBytes", "note", "trend"]
 tsv, keys = ["\t".join(cols)], set()
-for _, _, corpus, conv, r, mean, why in weak:
-    k = (corpus, conv, r["file"]); keys.add(k)
-    q = r.get("quality")
-    gap = "" if q is None or mean is None else f"{q - mean:.3f}"
+for _, k, why, metric, v, mean, r in weak:
+    keys.add(k)
     trend = "" if not base else ("still weak" if k in base else "new")
-    tsv.append("\t".join(str(x) for x in [corpus, conv, r["file"], why, r["status"], "" if q is None else q,
-        "" if mean is None else f"{mean:.3f}", gap, r["peakHeapMB"], r["ms"], r.get("inputBytes", ""),
-        (r.get("note") or "").replace("\t", " ").replace("\n", " ")[:200], trend]))
+    tsv.append("\t".join(str(x) for x in [*k, why, metric, r.get("status", ""), "" if v is None else v,
+        "" if mean is None else f"{mean:.3f}", "" if v is None or mean is None else f"{v - mean:.3f}", r.get("peakHeapMB", ""),
+        r.get("ms", ""), r.get("inputBytes", ""), (r.get("note") or "").replace("\t", " ").replace("\n", " ")[:200], trend]))
 fixed = [k for k in base if k not in keys and k in rows]
 for k in fixed:
-    tsv.append("\t".join([*k, "fixed", rows[k]["status"], str(rows[k].get("quality", "")), "", "", str(rows[k]["peakHeapMB"]), str(rows[k]["ms"]), "", "", "fixed"]))
+    tsv.append("\t".join([*k, "fixed", "", rows[k]["status"], "", "", "", "", "", "", "", "fixed"]))
 (R / f"{label}-weak.tsv").write_text("\n".join(tsv) + "\n")
-md = [f"# Weak files: {label}\n", f"Failed (crash, timeout, stuck, invalid PDF/A), or text kept more than {margin:.0%} below the corpus+conversion average.\n"]
-md.append("| Corpus | Conversion | Files | Avg text kept | Failed | Below average | Weak % |\n|---|---|---:|---:|---:|---:|---:|")
-cnt = collections.Counter((w[2], w[3], w[6]) for w in weak)
-for (corpus, conv), rs in sorted(groups.items()):
-    q = [r["quality"] for r in rs if r["status"] in OK and r.get("quality") is not None]
-    a, b = cnt[(corpus, conv, "failed")], cnt[(corpus, conv, "below average")]
-    md.append(f"| {corpus} | {conv} | {len(rs)} | {'-' if not q else f'{statistics.mean(q):.1%}'} | {a} | {b} | {(a + b) / len(rs):.1%} |")
-md.append(f"\nTotal weak: {len(weak)} of {len(rows)} ({len(weak) / max(1, len(rows)):.1%})" + (f"; fixed since baseline: {len(fixed)}" if base else ""))
-md.append(f"\nFull list: `{label}-weak.tsv` (sorted: failures by heap, then largest gap below average).")
+md = [f"# Weak files: {label}\n",
+      f"A file is weak if it failed (crash, timeout, stuck, invalid PDF/A or invalid output), or any metric is more than "
+      f"{margin:.0%} below its corpus+conversion average. Metrics: text kept (runner), plus fidelity: {', '.join(FIDELITY)}. "
+      "SVG visual is not flagged (renderer-dependent).\n",
+      "| Corpus | Conversion | Files | Weak files | Weak % | Failed | " + " | ".join(["textKept", *FIDELITY]) + " |",
+      "|---|---|---:|---:|---:|---:|" + "---:|" * (1 + len(FIDELITY))]
+by_group = collections.defaultdict(lambda: collections.defaultdict(set))
+for _, k, why, metric, *_ in weak:
+    by_group[k[:2]][metric].add(k[2]); by_group[k[:2]]["any"].add(k[2])
+groups = collections.Counter(k[:2] for k in rows)
+for g in sorted(groups):
+    c = by_group[g]
+    md.append(f"| {g[0]} | {g[1]} | {groups[g]} | {len(c['any'])} | {len(c['any']) / groups[g]:.1%} | {len(c['status'])} | "
+              + " | ".join(str(len(c[m])) if g in means.get(m, {}) else "-" for m in ["textKept", *FIDELITY]) + " |")
+n_weak = len({w[1] for w in weak})
+md.append(f"\nWeak files: {n_weak} of {len(rows)} ({n_weak / max(1, len(rows)):.1%})" + (f"; fixed since baseline: {len(fixed)}" if base else ""))
+md.append(f"Fidelity rows: {len(fid)}; scorer errors (not counted as weak): {len(errors)}")
+md.append(f"\nFull list: `{label}-weak.tsv`, one line per file and reason (failures by heap, then largest gap below average).")
 (R / f"{label}-weak.md").write_text("\n".join(md) + "\n")
-print(f"{label}: {len(weak)} weak of {len(rows)}")
+print(f"{label}: {n_weak} weak files of {len(rows)}, {len(fid)} fidelity rows, {len(errors)} scorer errors")
