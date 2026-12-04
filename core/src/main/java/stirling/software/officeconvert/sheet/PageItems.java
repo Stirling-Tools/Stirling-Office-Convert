@@ -60,19 +60,10 @@ final class PageItems {
         }
         List<Object> items = new ArrayList<>();
         Set<Word> claimed = Collections.newSetFromMap(new IdentityHashMap<>());
-        List<Block> blocks = new ArrayList<>();
         for (Block b : PageBlocks.of(layout, taken)) {
-            blocks.add(b instanceof PageBlocks.Grid g
-                    ? new PageBlocks.Grid(restored.getOrDefault(g.item(), g.item())) : b);
-        }
-        if (tablesOnly) {
-            blocks = SideColumns.merge(blocks, layout.page().graphics().rules(),
-                    box -> captions(FigureText.lines(box, segments, strict, identityWordSet())));
-        }
-        for (Block b : blocks) {
             switch (b) {
                 case PageBlocks.Grid g -> {
-                    for (Object part : TableSplit.parts(g.item(), dropHyphens)) {
+                    for (Object part : TableSplit.parts(restored.getOrDefault(g.item(), g.item()), dropHyphens)) {
                         if (part instanceof ParaDraft heading) {
                             items.add(para(heading, dropHyphens, false));
                             continue;
@@ -102,6 +93,10 @@ final class PageItems {
                     }
                 }
             }
+        }
+        if (tablesOnly) {
+            items = ValueLines.keep(items, item -> TableGrid.of(item, layout.page().graphics().rules(), document,
+                    prior, typed, dropHyphens));
         }
         return new Prepared(items, takenRunning);
     }
@@ -188,10 +183,6 @@ final class PageItems {
             }
         }
         return !p.lines.isEmpty();
-    }
-
-    private static Set<Word> identityWordSet() {
-        return Collections.newSetFromMap(new IdentityHashMap<>());
     }
 
     private static Set<Line> identitySet(List<Line> lines) {
