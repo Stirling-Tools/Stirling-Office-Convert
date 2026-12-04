@@ -110,9 +110,14 @@ def word_boxes(pdf, d):
     sh(["pdftotext", "-bbox", "-f", "1", "-l", str(MAX_PAGES), str(pdf), str(out)], timeout=180)
     if not out.exists():
         return []
+    # pdftotext gives word boxes in the rotated (displayed) frame but page sizes unrotated, so swap for 90/270.
+    rc, info, _ = sh(["pdfinfo", "-f", "1", "-l", str(MAX_PAGES), str(pdf)], timeout=60)
+    rot = {int(n): int(r) for n, r in re.findall(rb"Page\s+(\d+) rot:\s+(\d+)", info)}
     result = []
-    for page in re.finditer(r'<page width="([\d.]+)" height="([\d.]+)">(.*?)</page>', out.read_text(errors="replace"), re.S):
+    for i, page in enumerate(re.finditer(r'<page width="([\d.]+)" height="([\d.]+)">(.*?)</page>', out.read_text(errors="replace"), re.S)):
         w, h = float(page.group(1)) or 1, float(page.group(2)) or 1
+        if rot.get(i + 1, 0) % 180 == 90:
+            w, h = h, w
         words = []
         for m in re.finditer(r'<word xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yMax="([\d.]+)">(.*?)</word>', page.group(3)):
             x0, y0, x1, y1 = map(float, m.group(1, 2, 3, 4))
@@ -167,7 +172,9 @@ def output_text(path, conv, pdf=None):
         return pdf_text(pdf)
     if conv in ZIP_PARTS:
         with zipfile.ZipFile(path) as z:
-            return " ".join(markup_text(z.read(n).decode("utf-8", "replace")) for n in z.namelist() if ZIP_PARTS[conv].fullmatch(n))
+            # Office files repeat text boxes in mc:Fallback copies; count each word once.
+            return " ".join(markup_text(re.sub(r"(?s)<mc:Fallback>.*?</mc:Fallback>", " ", z.read(n).decode("utf-8", "replace")))
+                            for n in z.namelist() if ZIP_PARTS[conv].fullmatch(n))
     raw = path.read_text("utf-8", errors="replace")
     if conv == "md":
         raw = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", raw)
@@ -514,7 +521,15 @@ def score(job):
             row["visual"], row["inkRecall"], row["inkPrecision"] = visual(render(ref, d / "a"), render(out_pdf, d / "b"), row["pagesIn"], row["pagesOut"])
             row["layout"] = layout(word_boxes(ref, d), word_boxes(out_pdf, d), row["pagesIn"], row["pagesOut"])
         if conv != "svg":
-            row["recall"], row["precision"], row["order"] = text_scores(pdf_text(ref), output_text(out, conv, out_pdf if conv == "pdf" or conv.startswith("pdfa-") else None))
+            # Source text straight from the source where it can be read without another converter.
+            if ext in ("txt", "csv"):
+                src_text, row["textRef"] = src.read_text("utf-8", errors="replace"), "source"
+            elif ext in ("html", "htm"):
+                src_text, row["textRef"] = markup_text(src.read_text("utf-8", errors="replace")), "source"
+            else:
+                src_text = pdf_text(ref)
+                row["textRef"] = {"pdf": "source", "ps": "ghostscript"}.get(ext, "libreoffice")
+            row["recall"], row["precision"], row["order"] = text_scores(src_text, output_text(out, conv, out_pdf if conv == "pdf" or conv.startswith("pdfa-") else None))
         imgs_in, links_in = pdf_objects(ref, d)
         imgs_out, links_out = output_objects(out, conv, d)
         if conv in ("txt", "csv", "xlsx"):  # formats that do not carry pictures or links
