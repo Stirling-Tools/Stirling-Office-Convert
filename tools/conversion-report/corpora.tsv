@@ -1,0 +1,36 @@
+id	path	extensions	conversions	visibility	source
+pdfjs	pdf/pdfjs	pdf	docx,pptx,html,md,txt,epub,pdfa-2b,svg	public	Mozilla pdf.js test suite (github.com/mozilla/pdf.js test/pdfs)
+olmocr	pdf/olmocr	pdf	docx,pptx,html,md,txt,epub,pdfa-2b,svg,xlsx,csv	public	olmOCR-Bench sample PDFs (allenai)
+own-pdf	pdf/bench-own	pdf	docx,pptx,html,md,txt,epub,pdfa-2b,svg	public	Office Convert's own generated bench PDFs (Word, LibreOffice, LaTeX, Chrome)
+i18n	pdf/i18n	pdf	docx,pptx,html,md,txt,epub,pdfa-2b,svg	public	Generated multilingual documents
+decks	pdf/presentation-decks	pdf	docx,pptx,html,md,txt,epub,pdfa-2b,svg	public	Generated presentation decks
+tables	pdf/xlsx-rendered	pdf	docx,pptx,html,md,txt,epub,pdfa-2b,svg,xlsx,csv	public	Generated spreadsheets rendered to PDF
+unembedded	pdf/unembedded-font-samples	pdf	docx,pptx,html,md,txt,epub,pdfa-2b,svg	public	Generated PDFs with unembedded fonts
+tex	text/tex-samples	pdf	docx,pptx,html,md,txt,epub,pdfa-2b,svg	internal	TeX-compiled samples
+pdfa-mix	pdf/pdfa-bench	pdf	pdfa-1b,pdfa-2b,pdfa-2u,pdfa-3b,pdfa-4	internal	Mixed sample from the above plus downloaded real-world PDFs
+office	office/topdf	docx,xlsx,pptx,xls,odt	pdf	internal	Mixed Office documents
+office-lo	office/derive	odt,doc,rtf,odp,ods	pdf	internal	Derived by LibreOffice from the Office set
+xps-wds	xps/wds	xps,oxps	pdf	public	Microsoft Windows-driver-samples print XPS (MIT)
+xps-tika	xps/tika	xps	pdf	public	Apache Tika test XPS (Apache-2.0)
+xps-gs	xps/gs-xpswrite	xps	pdf	internal	Ghostscript xpswrite output of corpus PDFs
+psd-tools	psd/psd-tools	psd,psb	pdf	public	psd-tools test files (MIT)
+psd-12m	psd/twelvemonkeys	psd,psb	pdf	public	TwelveMonkeys imageio-psd test files (BSD-3-Clause)
+svg-resvg	svg/resvg-tests	svg	pdf	public	resvg test suite (MIT/Apache-2.0)
+svg-w3c	svg/w3c-svg11	svg	pdf	public	W3C SVG 1.1 test suite
+ofd	ofd/ofdrw	ofd	pdf	public	ofdrw test documents (MIT)
+uof-real	chinese/uof-real	uot,uos,uop	pdf	public	Public UOF samples (MIT/CC0)
+wps	chinese/wps	wps,et,dps	pdf	internal	WPS Office files derived from the Office set
+eml	email/eml	eml	pdf	public	SpamAssassin, Enron and mime4j e-mail
+msg	email/msg-poi	msg	pdf	public	Apache POI Outlook test messages (Apache-2.0)
+msg-omp	email/msg-omp	msg	pdf	public	outlook-message-parser test messages (Apache-2.0)
+mhtml	email/mhtml	mhtml	pdf	public	Wikipedia pages saved as MHTML (CC BY-SA)
+markdown	markdown/real	md	pdf	public	Public project READMEs and docs (MIT/Apache/CC)
+epub	epub/epubsuite	epub	pdf	internal	EPUB test suite
+text	text/handoff-text	txt,csv,tsv,text,log,tab	pdf	internal	Text and table files
+olmocr-bench	benchmarks/olmocr-bench/bench_data/pdfs	pdf	md,docx,html,txt	public	olmOCR-Bench (allenai, ODC-BY-1.0): 1,403 single pages with 7,000 pass/fail tests
+icdar2013	benchmarks/icdar2013/ICDAR-2013-Table-Competition-Corrected	pdf	xlsx,csv,docx,md,html	public	ICDAR 2013 Table Competition, corrected 2023 (CDLA-Permissive-2.0), cell-level ground truth
+govdocs1-pdf	benchmarks/govdocs1/files	pdf	docx,pptx,html,md,txt,epub,pdfa-2b,svg	public	GovDocs1 (Digital Corpora), threads 000-002: real US government files found on the web
+govdocs1	benchmarks/govdocs1/files	doc,xls,ppt,html,txt,ps	pdf	public	GovDocs1 (Digital Corpora), threads 000-002: real US government files found on the web
+govdocs1-more-pdf	benchmarks/govdocs1-more/files	pdf	docx,pptx,html,md,txt,epub,pdfa-2b,svg	public	GovDocs1 (Digital Corpora), threads 003-012
+govdocs1-more	benchmarks/govdocs1-more/files	doc,xls,ppt,html,txt,ps	pdf	public	GovDocs1 (Digital Corpora), threads 003-012
+safedocs-cc	benchmarks/safedocs-cc/files	pdf	docx,html,md,txt,pdfa-2b,xlsx	public	SafeDocs CC-MAIN-2021-31 untruncated web PDFs (Digital Corpora), 5 zips
