@@ -192,37 +192,232 @@ def text_scores(src, out):
 
 IMG_PDF = re.compile(rb"/Subtype\s*/Image\b")
 URI_PDF = re.compile(rb"/URI\s*\(([^)]*)\)")
-URL = re.compile(r"https?://[^\s\"'<>)\]]+")
+HREF = re.compile(r"""\b(?:xlink:)?href\s*=\s*["']([^"']+)["']""", re.I)
+MD_LINK = re.compile(r"\]\(\s*<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\s*\)|<((?:https?://|mailto:)[^>\s]+)>", re.I)
+
+
+def norm_links(urls):
+    """Keeps http(s) and mailto targets; mailto compared case-insensitively, trailing slash and punctuation ignored."""
+    out = set()
+    for u in urls:
+        u = html.unescape(u).strip().rstrip("/.,;")
+        if u.lower().startswith(("http://", "https://", "mailto:")):
+            out.add(u.lower() if u.lower().startswith("mailto:") else u)
+    return out
 
 
 def pdf_objects(pdf, d):
     flat = d / (pdf.stem + "-flat.pdf")
     rc, _, _ = sh(["qpdf", "--object-streams=disable", "--stream-data=preserve", str(pdf), str(flat)], timeout=180)
     data = flat.read_bytes() if flat.exists() else pdf.read_bytes()
-    links = {u.decode("latin-1").rstrip("/") for u in URI_PDF.findall(data) if u.lower().startswith((b"http", b"mailto"))}
+    links = norm_links(u.decode("latin-1").replace("\\(", "(").replace("\\)", ")") for u in URI_PDF.findall(data))
     return len(IMG_PDF.findall(data)), links
 
 
 def output_objects(path, conv, d):
+    """Image count and hyperlink targets (not namespace or schema URLs) of an output."""
     if conv == "pdf" or conv.startswith("pdfa-"):
         return pdf_objects(path, d)
     if conv in ("docx", "pptx", "xlsx", "epub"):
         with zipfile.ZipFile(path) as z:
             names = z.namelist()
             imgs = sum(1 for n in names if re.search(r"(^|/)media/|\.(png|jpe?g|gif|bmp|tiff?|emf|wmf|svg)$", n, re.I) and not n.endswith("/"))
-            rels = " ".join(z.read(n).decode("utf-8", "replace") for n in names if n.endswith(".rels") or n.endswith((".xhtml", ".html")))
-            links = {u.rstrip("/") for u in URL.findall(html.unescape(rels))}
-            return imgs, links
+            targets = []
+            for n in names:
+                if n.endswith(".rels"):
+                    for rel in re.findall(r"<Relationship\b[^>]*>", z.read(n).decode("utf-8", "replace")):
+                        t = re.search(r'\bTarget="([^"]*)"', rel)
+                        if t and 'TargetMode="External"' in rel:
+                            targets.append(t.group(1))
+                elif n.endswith((".xhtml", ".html", ".htm")):
+                    targets += HREF.findall(z.read(n).decode("utf-8", "replace"))
+            return imgs, norm_links(targets)
     if conv == "svg":
         text = " ".join(p.read_text("utf-8", "replace") for p in path.glob("*.svg"))
-        return len(re.findall(r"<image\b", text)), {u.rstrip("/") for u in URL.findall(html.unescape(text))}
+        return len(re.findall(r"<image\b", text)), norm_links(HREF.findall(text))
     text = path.read_text("utf-8", errors="replace")
-    imgs = len(re.findall(r"<img\b|!\[[^\]]*\]\(", text))
-    return imgs, {u.rstrip("/") for u in URL.findall(html.unescape(text))}
+    if conv == "md":
+        return len(re.findall(r"!\[[^\]]*\]\(", text)), norm_links(a or b for a, b in MD_LINK.findall(text))
+    return len(re.findall(r"<img\b", text, re.I)), norm_links(HREF.findall(text))
+
+
+def recompute_links(out_file, shard, corpora):
+    """Re-derives images/links for existing rows (no rendering); rows compared against LibreOffice/Ghostscript renders keep theirs."""
+    rows = [json.loads(l) for l in Path(out_file).read_text().splitlines() if l.strip()]
+    changed = 0
+    for r in rows:
+        if r.get("error") or not str(r.get("kind", "")) in ("direct", "roundtrip", "text"):
+            continue
+        d = Path(tempfile.mkdtemp())
+        try:
+            src = corpora[r["corpus"]] / r["file"]
+            out = shard / "keep" / r["corpus"] / (r["file"] + "." + r["conversion"])
+            imgs_in, links_in = pdf_objects(src, d)
+            imgs_out, links_out = output_objects(out, r["conversion"], d)
+            if r["conversion"] in ("txt", "csv", "xlsx"):
+                imgs_in, links_in = 0, set()
+            r.update(imagesIn=imgs_in, imagesOut=imgs_out, images=ratio(imgs_out, imgs_in),
+                     linksIn=len(links_in), linksOut=len(links_out), links=ratio(len(links_in & links_out), len(links_in)))
+            changed += 1
+        except Exception as e:
+            print(f"recompute failed {r['file']}: {e}", flush=True)
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+    Path(out_file).write_text("".join(json.dumps(r) + "\n" for r in rows))  # only this file is writable in the sandbox
+    print(f"recomputed images/links for {changed} rows", flush=True)
 
 
 def ratio(got, want):
     return None if not want else round(min(got, want) / want, 4)
+
+
+UNITS = {"px": 1, "pt": 4 / 3, "pc": 16, "mm": 96 / 25.4, "cm": 96 / 2.54, "in": 96, "": 1}
+
+
+def svg_size(f):
+    """CSS pixel size of an SVG from its root width/height, falling back to the viewBox."""
+    head = f.read_bytes()[:4096].decode("utf-8", "replace")
+    root = re.search(r"<svg\b[^>]*>", head, re.S)
+    attrs = dict(re.findall(r'([\w:-]+)="([^"]*)"', root.group(0))) if root else {}
+    def length(v):
+        m = re.fullmatch(r"\s*([\d.]+)\s*(px|pt|pc|mm|cm|in)?\s*", v or "")
+        return float(m.group(1)) * UNITS[m.group(2) or ""] if m else None
+    w, h = length(attrs.get("width")), length(attrs.get("height"))
+    if not (w and h) and attrs.get("viewBox"):
+        w, h = map(float, attrs["viewBox"].split()[2:4])
+    return w or 816, h or 1056
+
+
+def svg_pages(svg_dir):
+    return sorted(svg_dir.glob("*.svg"), key=lambda p: int(p.stem.rsplit("-", 1)[1]) if "-" in p.stem else 1)
+
+
+def svg_jobs(keep, out):
+    """Lists SVG pages for svg_chromium.sh: relative path, CSS width, height, and scale to a 300 px long side."""
+    lines = []
+    for d in sorted(keep.glob("**/*.svg")):
+        if d.is_dir():
+            for f in svg_pages(d)[:MAX_PAGES]:
+                w, h = svg_size(f)
+                lines.append(f"{f.relative_to(keep)}\t{round(w)}\t{round(h)}\t{300 / max(w, h):.5f}")
+    Path(out).write_text("\n".join(lines) + "\n")
+    print(f"{len(lines)} SVG pages listed")
+
+
+class Cdp:
+    """Minimal DevTools-protocol client over a stdlib WebSocket (client frames masked, no extensions)."""
+
+    def __init__(self, ws_url, timeout=60):
+        import base64, socket, urllib.parse
+        u = urllib.parse.urlparse(ws_url)
+        self.sock = socket.create_connection((u.hostname, u.port), timeout=timeout)
+        key = base64.b64encode(os.urandom(16)).decode()
+        self.sock.sendall((f"GET {u.path} HTTP/1.1\r\nHost: {u.hostname}:{u.port}\r\nUpgrade: websocket\r\n"
+                           f"Connection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n").encode())
+        head = b""
+        while b"\r\n\r\n" not in head:
+            head += self.sock.recv(1)
+        if b" 101 " not in head.split(b"\r\n", 1)[0]:
+            raise RuntimeError("websocket upgrade refused")
+        self.next_id = 0
+
+    def _read(self, n):
+        buf = b""
+        while len(buf) < n:
+            chunk = self.sock.recv(n - len(buf))
+            if not chunk:
+                raise RuntimeError("devtools connection closed")
+            buf += chunk
+        return buf
+
+    def _recv(self):
+        data = b""
+        while True:
+            b0, b1 = self._read(2)
+            n = b1 & 0x7F
+            if n == 126:
+                n = int.from_bytes(self._read(2), "big")
+            elif n == 127:
+                n = int.from_bytes(self._read(8), "big")
+            payload = self._read(n)
+            if b0 & 0x0F == 8:
+                raise RuntimeError("devtools closed the socket")
+            if b0 & 0x0F in (0, 1, 2):
+                data += payload
+                if b0 & 0x80:
+                    return json.loads(data)
+
+    def call(self, method, wait_event=None, **params):
+        self.next_id += 1
+        msg = json.dumps({"id": self.next_id, "method": method, "params": params}).encode()
+        n = len(msg)
+        head = bytes([0x81]) + (bytes([0x80 | n]) if n < 126 else bytes([0x80 | 126]) + n.to_bytes(2, "big") if n < 65536
+                                 else bytes([0x80 | 127]) + n.to_bytes(8, "big"))
+        mask = os.urandom(4)
+        self.sock.sendall(head + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(msg)))
+        result, seen = None, wait_event is None
+        while result is None or not seen:
+            m = self._recv()
+            if m.get("id") == self.next_id:
+                if "error" in m:
+                    raise RuntimeError(f"{method}: {m['error']}")
+                result = m.get("result", {})
+            elif m.get("method") == wait_event:
+                seen = True
+        return result
+
+
+def cdp_render(jobs, keep_url_root, out_dir, port=9222):
+    """Screenshots each SVG page listed in jobs.tsv through Chromium's DevTools port."""
+    import base64, urllib.request
+    for _ in range(30):
+        try:
+            urllib.request.urlopen(f"http://127.0.0.1:{port}/json/version", timeout=5).read()
+            break
+        except OSError:
+            time.sleep(1)
+    req = urllib.request.Request(f"http://127.0.0.1:{port}/json/new?about:blank", method="PUT")
+    target = json.loads(urllib.request.urlopen(req, timeout=30).read())
+    cdp = Cdp(target["webSocketDebuggerUrl"])
+    cdp.call("Page.enable")
+    done = failed = 0
+    for line in Path(jobs).read_text().splitlines():
+        if not line.strip():
+            continue
+        rel, w, h, dsf = line.split("\t")
+        png = Path(out_dir) / (rel + ".png")
+        if png.exists() and png.stat().st_size:
+            continue
+        png.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            cdp.call("Emulation.setDeviceMetricsOverride", width=int(w), height=int(h), deviceScaleFactor=float(dsf), mobile=False)
+            cdp.call("Page.navigate", wait_event="Page.loadEventFired", url=f"{keep_url_root}/{rel}")
+            shot = cdp.call("Page.captureScreenshot", format="png", captureBeyondViewport=False)
+            png.write_bytes(base64.b64decode(shot["data"]))
+            done += 1
+        except Exception as e:
+            failed += 1
+            print(f"failed {rel}: {e}", flush=True)
+            if isinstance(e, (OSError, RuntimeError)) and "closed" in str(e):
+                raise
+    print(f"rendered {done} SVG pages, {failed} failed", flush=True)
+
+
+def chromium_maps(svg_dir, png_root, keep_root):
+    """Ink maps from Chromium screenshots made by svg_chromium.sh, or None if any page is missing."""
+    pages = svg_pages(svg_dir)
+    maps = []
+    for f in pages[:MAX_PAGES]:
+        png = png_root / (str(f.relative_to(keep_root)) + ".png")
+        if not png.exists():
+            return None
+        pgm = Path(tempfile.mkdtemp()) / "p.pgm"
+        rc, _, err = sh(["magick", str(png), "-background", "white", "-flatten", "-colorspace", "Gray", "-resize", "300x300", "-depth", "8", str(pgm)], timeout=60)
+        if rc != 0:
+            raise RuntimeError(f"magick failed: {err[-120:]!r}")
+        maps.append(ink_map(pgm.read_bytes()))
+        shutil.rmtree(pgm.parent, ignore_errors=True)
+    return maps, len(pages)
 
 
 def svg_maps(svg_dir):
@@ -304,10 +499,15 @@ def score(job):
             row["valid"] = rc in (0, 3)
         row["pagesIn"] = pages(ref)
         if conv == "svg":
-            maps, row["pagesOut"] = svg_maps(out)
+            keep_root = out.parents[len(Path(key[2]).parts)]  # <shard>/keep
+            chromium = chromium_maps(out, keep_root.parent / "svgpng", keep_root)
+            if chromium:
+                (maps, row["pagesOut"]), row["renderer"] = chromium, "chromium (svg_chromium.sh)"
+            else:
+                maps, row["pagesOut"] = svg_maps(out)
             row["pages"] = ratio(min(row["pagesIn"] or 0, row["pagesOut"]), max(row["pagesIn"] or 0, row["pagesOut"]))
             row["visual"], row["inkRecall"], row["inkPrecision"] = visual(render(ref, d / "a"), maps, row["pagesIn"], row["pagesOut"])
-            row["renderer"] = "librsvg-2.50 (fonts not embedded in SVG; container fallback fonts)"
+            row.setdefault("renderer", "librsvg-2.50 (fallback; run svg_chromium.sh first)")
         if out_pdf is not None:
             row["pagesOut"] = out_pages or pages(out_pdf)
             row["pages"] = ratio(min(row["pagesIn"] or 0, row["pagesOut"] or 0), max(row["pagesIn"] or 0, row["pagesOut"] or 0))
@@ -317,7 +517,7 @@ def score(job):
             row["recall"], row["precision"], row["order"] = text_scores(pdf_text(ref), output_text(out, conv, out_pdf if conv == "pdf" or conv.startswith("pdfa-") else None))
         imgs_in, links_in = pdf_objects(ref, d)
         imgs_out, links_out = output_objects(out, conv, d)
-        if conv in ("txt", "csv"):
+        if conv in ("txt", "csv", "xlsx"):  # formats that do not carry pictures or links
             imgs_in, links_in = 0, set()
         row.update(imagesIn=imgs_in, imagesOut=imgs_out, images=ratio(imgs_out, imgs_in),
                    linksIn=len(links_in), linksOut=len(links_out), links=ratio(len(links_in & links_out), len(links_in)))
@@ -370,6 +570,11 @@ def selftest(workdir):
 def main():
     opts = dict(a[2:].split("=", 1) if "=" in a else (a[2:], "1") for a in sys.argv[1:] if a.startswith("--"))
     workdir = Path(opts.get("tmp", "/tmp"))
+    if "svg-jobs" in opts:
+        svg_jobs(Path(opts["svg-jobs"]), opts["out"])
+        if "cdp-render" in opts:
+            cdp_render(opts["out"], opts["cdp-render"], Path(opts["out"]).parent)
+        return
     if "selftest" in opts:
         sys.exit(0 if selftest(workdir) else 1)
     corpora = {}
@@ -378,6 +583,8 @@ def main():
         if len(f) >= 2:
             corpora[f[0]] = Path(opts["corpus-root"]) / f[1]
     shard, out = Path(opts["shard"]), Path(opts["out"])
+    if "recompute-links" in opts:
+        return recompute_links(out, shard, corpora)
     limit = int(opts.get("limit", "0"))
     done = set()
     if out.exists():

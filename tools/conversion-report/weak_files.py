@@ -4,9 +4,15 @@ import json, pathlib, statistics, sys, collections
 R = pathlib.Path(__file__).resolve().parent / "results"
 FAILED = {"crash", "timeout", "stuck", "invalid"}
 OK = {"ok", "partial"}
-# Fidelity metrics checked against their group average; SVG visual is renderer-dependent, so not flagged.
+# Fidelity metrics checked against their group average; images/links do not apply to txt, csv or xlsx.
 FIDELITY = ["visual", "layout", "order", "precision", "pages", "images", "links"]
-SKIP = {("svg", "visual")}
+SKIP = {(c, m) for c in ("txt", "csv", "xlsx") for m in ("images", "links")}
+
+
+def skipped(r, m):
+    # SVG visual only counts when rendered by Chromium (svg_chromium.sh); librsvg mis-renders our SVG text.
+    return (r["conversion"], m) in SKIP or (r["conversion"] == "svg" and m == "visual"
+                                             and not str(r.get("renderer", "")).startswith("chromium"))
 args = dict(a[2:].split("=", 1) for a in sys.argv[2:] if a.startswith("--"))
 label, margin = sys.argv[1], float(args.get("margin", 0.20))
 rows, fid = {}, {}
@@ -24,7 +30,7 @@ for k, r in rows.items():
         values["textKept"][k[:2]].append(r["quality"])
 for k, r in fid.items():
     for m in FIDELITY:
-        if r.get(m) is not None and (k[1], m) not in SKIP:
+        if r.get(m) is not None and not skipped(r, m):
             values[m][k[:2]].append(r[m])
 means = {m: {g: statistics.mean(v) for g, v in groups.items()} for m, groups in values.items()}
 weak = []  # (sort, key, reason, metric, value, mean, row)
@@ -41,7 +47,7 @@ for k, r in fid.items():
         weak.append(((0, 0), k, "invalid output", "valid", 0, None, rows.get(k, {})))
     for m in FIDELITY:
         v, mean = r.get(m), means.get(m, {}).get(k[:2])
-        if v is not None and mean is not None and (k[1], m) not in SKIP and v < mean - margin:
+        if v is not None and mean is not None and not skipped(r, m) and v < mean - margin:
             weak.append(((1, v - mean), k, "below average", m, v, mean, rows.get(k, {})))
 weak.sort(key=lambda w: w[0])
 base = {}
@@ -65,7 +71,7 @@ for k in fixed:
 md = [f"# Weak files: {label}\n",
       f"A file is weak if it failed (crash, timeout, stuck, invalid PDF/A or invalid output), or any metric is more than "
       f"{margin:.0%} below its corpus+conversion average. Metrics: text kept (runner), plus fidelity: {', '.join(FIDELITY)}. "
-      "SVG visual is not flagged (renderer-dependent).\n",
+      "SVG visual counts only where rendered by Chromium; images and links are not scored for txt, csv or xlsx.\n",
       "| Corpus | Conversion | Files | Weak files | Weak % | Failed | " + " | ".join(["textKept", *FIDELITY]) + " |",
       "|---|---|---:|---:|---:|---:|" + "---:|" * (1 + len(FIDELITY))]
 by_group = collections.defaultdict(lambda: collections.defaultdict(set))

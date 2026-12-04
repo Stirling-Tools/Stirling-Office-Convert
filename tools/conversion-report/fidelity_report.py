@@ -5,7 +5,7 @@ METRICS = ["visual", "inkRecall", "inkPrecision", "layout", "recall", "precision
 label = sys.argv[1]
 rows = [json.loads(l) for f in sorted((R / label).glob("*/fidelity.jsonl")) for l in f.read_text().splitlines() if l.strip()]
 def avg(rs, m):
-    v = [r[m] for r in rs if r.get(m) is not None]
+    v = [r[m] for r in rs if r.get(m) is not None and not (m in ("images", "links") and r["conversion"] in ("txt", "csv", "xlsx"))]
     return "-" if not v else f"{statistics.mean(v):.3f} ({len(v)})"
 out = [f"# Fidelity: {label}\n", NOTES := """Scores are 0-1, higher is better; each cell is the mean (files measured).
 - **visual**: page renders compared as ink maps (weighted Jaccard of darkness on a 40x52 grid, lightly blurred); missing pages score 0.
@@ -16,8 +16,9 @@ out = [f"# Fidelity: {label}\n", NOTES := """Scores are 0-1, higher is better; e
 - **pages**: page-count agreement; **images**: images in output / source (capped at 1); **links**: source URLs kept.
 - **kind**: `direct` compares the output with the source PDF (PDF/A); `roundtrip` renders our docx/pptx with LibreOffice;
   `reference-lo` / `reference-gs` compare our PDF with LibreOffice's or Ghostscript's render of the source (agreement, not
-  ground truth); `text` has no page renders. SVG is rendered with librsvg 2.50 and its fonts are not embedded, so SVG
-  visual is indicative only.
+  ground truth); `text` has no page renders. SVG pages are rendered by headless Chromium (svg_chromium.sh), falling back
+  to librsvg 2.50 (indicative only) where no Chromium render exists; see each row's `renderer`.
+- images and links are not scored for txt, csv and xlsx, which do not carry them.
 """]
 out.append("## By conversion\n")
 out.append("| Conversion | Kind | Files | Errors | Valid | " + " | ".join(METRICS) + " |")
