@@ -28,7 +28,7 @@ def load(label):
 
 def neutral(f, m):
     """Drops metrics whose reference was LibreOffice's own rendering, which would let it mark its own work."""
-    if f.get("kind") == "reference-lo" and m in ("visual", "layout", "pages"):
+    if f.get("kind") == "reference-lo" and m in ("visual", "layout", "pages", "images", "links"):
         return None
     if f.get("textRef") == "libreoffice" and m in ("recall", "precision", "order"):
         return None
@@ -110,7 +110,7 @@ notes = [f"\n## How to read this, and where it could be unfair\n",
          "  For doc, xls and ppt there is no independent reader in the sandbox, so those text scores are left out for both tools.",
          "- **Looks the same / Words in place** compare page renders and word positions with the source PDF. docx and pptx have to be",
          f"  rendered by LibreOffice for both tools, which if anything favours {NAME_T}'s own files. Office to PDF has no neutral render of",
-         "  the source except PostScript (Ghostscript), so those visual scores are left out.",
+         "  the source except PostScript (Ghostscript), so its visual, page, image and link scores are left out.",
          f"- **SVG**: rendered by headless Chromium. {NAME_T} exports only the first page, so later pages count as missing.",
          f"- **Time** is wall time per file. {NAME_T} starts a fresh soffice per file (about {mt.get('startupMs', '?')} ms of start-up, measured);",
          f"  {NAME_O} runs warm in one JVM, but its times also include the runner's own checks (PDFBox text scoring on every",

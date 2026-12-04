@@ -170,11 +170,16 @@ ZIP_PARTS = {
 def output_text(path, conv, pdf=None):
     if pdf is not None:
         return pdf_text(pdf)
+    if conv in ("docx", "pptx"):
+        # Only real text runs (w:t / a:t), joined within a paragraph; skips mc:Fallback copies and XML values such as offsets.
+        run, para = (r"<w:t(?:\s[^>]*)?>([^<]*)</w:t>", "</w:p>") if conv == "docx" else (r"<a:t(?:\s[^>]*)?>([^<]*)</a:t>", "</a:p>")
+        with zipfile.ZipFile(path) as z:
+            xml = " ".join(re.sub(r"(?s)<mc:Fallback>.*?</mc:Fallback>", " ", z.read(n).decode("utf-8", "replace"))
+                           for n in z.namelist() if ZIP_PARTS[conv].fullmatch(n))
+        return html.unescape(" ".join("".join(re.findall(run, p)) for p in xml.split(para)))
     if conv in ZIP_PARTS:
         with zipfile.ZipFile(path) as z:
-            # Office files repeat text boxes in mc:Fallback copies; count each word once.
-            return " ".join(markup_text(re.sub(r"(?s)<mc:Fallback>.*?</mc:Fallback>", " ", z.read(n).decode("utf-8", "replace")))
-                            for n in z.namelist() if ZIP_PARTS[conv].fullmatch(n))
+            return " ".join(markup_text(z.read(n).decode("utf-8", "replace")) for n in z.namelist() if ZIP_PARTS[conv].fullmatch(n))
     raw = path.read_text("utf-8", errors="replace")
     if conv == "md":
         raw = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", raw)
@@ -246,6 +251,24 @@ def output_objects(path, conv, d):
     if conv == "md":
         return len(re.findall(r"!\[[^\]]*\]\(", text)), norm_links(a or b for a, b in MD_LINK.findall(text))
     return len(re.findall(r"<img\b", text, re.I)), norm_links(HREF.findall(text))
+
+
+def recompute_text(out_file, shard, corpora):
+    """Re-derives docx/pptx text scores from the files (no rendering) after the run-text extraction fix."""
+    rows = [json.loads(l) for l in Path(out_file).read_text().splitlines() if l.strip()]
+    changed = 0
+    for r in rows:
+        if r.get("error") or r["conversion"] not in ("docx", "pptx"):
+            continue
+        try:
+            src = corpora[r["corpus"]] / r["file"]
+            out = shard / "keep" / r["corpus"] / (r["file"] + "." + r["conversion"])
+            r["recall"], r["precision"], r["order"] = text_scores(pdf_text(src), output_text(out, r["conversion"]))
+            changed += 1
+        except Exception as e:
+            print(f"recompute failed {r['file']}: {e}", flush=True)
+    Path(out_file).write_text("".join(json.dumps(r) + "\n" for r in rows))
+    print(f"recomputed text for {changed} docx/pptx rows", flush=True)
 
 
 def recompute_links(out_file, shard, corpora):
@@ -598,6 +621,8 @@ def main():
         if len(f) >= 2:
             corpora[f[0]] = Path(opts["corpus-root"]) / f[1]
     shard, out = Path(opts["shard"]), Path(opts["out"])
+    if "recompute-text" in opts:
+        return recompute_text(out, shard, corpora)
     if "recompute-links" in opts:
         return recompute_links(out, shard, corpora)
     limit = int(opts.get("limit", "0"))

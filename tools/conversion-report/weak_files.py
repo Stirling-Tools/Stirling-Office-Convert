@@ -36,7 +36,7 @@ means = {m: {g: statistics.mean(v) for g, v in groups.items()} for m, groups in 
 weak = []  # (sort, key, reason, metric, value, mean, row)
 for k, r in rows.items():
     if r["status"] in FAILED:
-        weak.append(((0, -(r["peakHeapMB"] or 0)), k, "failed", "status", None, None, r))
+        weak.append(((0, -(r.get("peakHeapMB") or 0)), k, "failed", "status", None, None, r))
     elif r["status"] in OK and r.get("quality") is not None and r["quality"] < means["textKept"][k[:2]] - margin:
         weak.append(((1, r["quality"] - means["textKept"][k[:2]]), k, "below average", "textKept", r["quality"], means["textKept"][k[:2]], r))
 errors = []
