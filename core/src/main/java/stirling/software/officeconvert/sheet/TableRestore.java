@@ -27,6 +27,8 @@ final class TableRestore {
 
     private static final float REACH_ROWS = 1.6f;
 
+    private static final int MAX_LABEL_WORDS = 2;
+
     private TableRestore() {}
 
     static Result restore(PageLayout.TableItem item, List<Line> offered, Set<Line> strict, Set<Line> flow) {
@@ -41,7 +43,7 @@ final class TableRestore {
         float right = e[e.length - 1] + 4f;
         List<Line> near = new ArrayList<>();
         for (Line l : offered) {
-            if (l.x >= left && l.right <= right) {
+            if (l.right <= right && (l.x >= left || labelledLeft(l, e[0]))) {
                 near.add(l);
             }
         }
@@ -178,6 +180,17 @@ final class TableRestore {
             }
         }
         return out;
+    }
+
+    private static boolean labelledLeft(Line l, float left) {
+        int outside = 0;
+        int inside = 0;
+        for (Word w : l.words) {
+            if (centre(w) < left) {
+                outside++;
+            }
+        }
+        return outside > 0 && outside <= MAX_LABEL_WORDS && l.words.size() - outside >= 2;
     }
 
     private static boolean tabular(Band b) {
