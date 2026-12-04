@@ -28,7 +28,7 @@ final class PageItems {
     private PageItems() {}
 
     static Prepared of(PageLayout layout, DocStats stats, Conventions document, Conventions[] prior, boolean typed,
-            boolean dropHyphens) {
+            boolean dropHyphens, boolean headingsInTables) {
         HeaderFooter running = stats.headerFooterInfo();
         List<Line> segments = LineBuilder.build(OcrText.pageGlyphs(layout.page()));
         List<Line> runningLines = new ArrayList<>();
@@ -63,7 +63,7 @@ final class PageItems {
         for (Block b : PageBlocks.of(layout, taken)) {
             switch (b) {
                 case PageBlocks.Grid g -> {
-                    for (Object part : TableSplit.parts(restored.getOrDefault(g.item(), g.item()), dropHyphens)) {
+                    for (Object part : TableSplit.parts(restored.getOrDefault(g.item(), g.item()), dropHyphens, headingsInTables)) {
                         if (part instanceof ParaDraft heading) {
                             items.add(para(heading, dropHyphens, false));
                             continue;

@@ -14,7 +14,7 @@ final class TableSplit {
 
     private TableSplit() {}
 
-    static List<Object> parts(PageLayout.TableItem item, boolean dropHyphens) {
+    static List<Object> parts(PageLayout.TableItem item, boolean dropHyphens, boolean headingsInTables) {
         TableDetection.Found t = item.table();
         if (item.rowEdges().length != t.rows() + 1) {
             return List.of(item);
@@ -44,6 +44,10 @@ final class TableSplit {
             int only = soleCell(t, r, size);
             if (only >= 0 && size[only] >= HEADING_SIZE * usual && !crosses(t, r)) {
                 out.add(slice(item, from, r));
+                if (headingsInTables) {
+                    from = r;
+                    continue;
+                }
                 out.addAll(item.cellParas().get(only));
                 from = r + 1;
             }
