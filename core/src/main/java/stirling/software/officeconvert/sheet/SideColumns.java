@@ -25,11 +25,13 @@ import stirling.software.officeconvert.table.TableDetection;
  * and the side values into one table, a side value enclosed by a ruled box spanning the rows the
  * box covers.
  *
- * <p>It acts only on clear evidence: at least two lines beside the stack, each holding two or
- * more separate values, whose values line up in at least two columns. A heading, a sidebar of
- * single words or prose beside a table leaves the page as it was. Layout analysis sometimes reads
- * the boxed columns as a figure instead of text; a figure beside the stack counts only when at
- * least two of its values sit in closed ruled boxes, so a chart's labels never become columns.
+ * <p>It acts only on clear evidence of either shape: at least two lines beside the stack, each
+ * holding two or more separate values that line up in columns; or at least two side values each
+ * in a closed ruled box two or more rows tall whose top and bottom meet the stack's row lines,
+ * which is how a merged price box is drawn. A heading, a sidebar of single words or prose beside
+ * a table leaves the page as it was. Layout analysis sometimes reads the boxed columns as a
+ * figure instead of text; a figure beside the stack counts only when at least two of its values
+ * sit in closed ruled boxes, so a chart's labels never become columns.
  */
 final class SideColumns {
 
@@ -37,7 +39,9 @@ final class SideColumns {
     private static final float STACK_GAP_ROWS = 4f;
     private static final float REACH_ROWS = 2f;
     private static final float SIDE_GAP = 40f;
+    private static final float SIDE_GAP_WIDTHS = 1.5f;
     private static final int SHORT_WORDS = 8;
+    private static final float WORD_SPACE_EM = 0.6f;
     private static final int SHORT_LINES = 3;
 
     private record Segment(List<Word> words, float x, float right, float top, float bottom) {
@@ -51,7 +55,7 @@ final class SideColumns {
 
     private record RowBand(float top, float bottom, PageLayout.TableItem grid, int gridRow) {}
 
-    private record Cell(int row, int col, int rowSpan, List<ParaDraft> paras) {}
+    private record Cell(int row, int col, int rowSpan, int colSpan, List<ParaDraft> paras) {}
 
     /** Rows {@code first} to {@code first + rows - 1} of the merged table. */
     private record Span(int first, int rows) {}
@@ -165,21 +169,23 @@ final class SideColumns {
             }
         }
         List<float[]> columns = sideColumns(side, stack.right());
-        if (columns == null || !evidence(absorbed, lineSegments, stack.right(), columns, rules)) {
+        if (columns == null || !evidence(absorbed, lineSegments, stack, columns, rules)) {
             absorbed.clear();
             return null;
         }
-        labels(candidates, absorbed, stack, lineSegments);
+        labels(candidates, absorbed, stack, reach, lineSegments);
         return build(stack, absorbed, lineSegments, columns, rules);
     }
 
     /**
      * One-line text over the stack's columns that shares a row with a side value outside the
-     * tables: a section title whose option names were read apart from it.
+     * tables, such as a section title whose option names were read apart from it; or, when the
+     * stack already holds titles between its tables, the title just above its first table.
      */
-    private static void labels(List<Candidate> candidates, List<Candidate> absorbed, Stack stack,
+    private static void labels(List<Candidate> candidates, List<Candidate> absorbed, Stack stack, float reach,
             Map<Line, List<Segment>> lineSegments) {
         List<Line> sideRows = new ArrayList<>();
+        boolean titlesBetween = false;
         for (Candidate c : absorbed) {
             for (Line l : c.para().lines) {
                 float cy = (l.top + l.bottom) / 2f;
@@ -188,6 +194,9 @@ final class SideColumns {
                 if (!inGrid(stack, cy) && reachesSide) {
                     sideRows.add(l);
                 }
+                boolean overColumns = lineSegments.get(l).stream()
+                        .anyMatch(x -> x.x() < stack.right() - EDGE_TOLERANCE);
+                titlesBetween |= overColumns && !inGrid(stack, cy) && cy > stack.top() && cy < stack.bottom();
             }
         }
         for (Candidate c : candidates) {
@@ -199,7 +208,9 @@ final class SideColumns {
                     || l.words.size() > SHORT_WORDS || inGrid(stack, (l.top + l.bottom) / 2f)) {
                 continue;
             }
-            if (sideRows.stream().anyMatch(r -> l.top < r.bottom && l.bottom > r.top)) {
+            boolean firstTitle = titlesBetween && l.bottom <= stack.top() + EDGE_TOLERANCE
+                    && stack.top() - l.bottom <= reach;
+            if (firstTitle || sideRows.stream().anyMatch(r -> l.top < r.bottom && l.bottom > r.top)) {
                 lineSegments.put(l, segments(l));
                 absorbed.add(c);
             }
@@ -273,7 +284,8 @@ final class SideColumns {
 
     /**
      * Side columns as [left, right] spans: overlapping side segments share a column. Null when
-     * the side holds fewer than two columns or a column sits too far from the one before it.
+     * the side holds no column, or a column sits further from the one before it than 40pt or one
+     * and a half times the widest column so far.
      */
     private static List<float[]> sideColumns(List<Segment> side, float stackRight) {
         List<float[]> spans = new ArrayList<>();
@@ -289,25 +301,28 @@ final class SideColumns {
                 columns.add(new float[] {s[0], s[1]});
             }
         }
-        if (columns.size() < 2) {
+        if (columns.isEmpty()) {
             return null;
         }
         float previous = stackRight;
+        float widest = 0f;
         for (float[] c : columns) {
-            if (c[0] - previous > SIDE_GAP) {
+            if (c[0] - previous > Math.max(SIDE_GAP, SIDE_GAP_WIDTHS * widest)) {
                 return null;
             }
+            widest = Math.max(widest, c[1] - c[0]);
             previous = c[1];
         }
         return columns;
     }
 
     /**
-     * At least two lines, each with values in two or more side columns; and when any of them came
-     * from a figure, at least two side values inside closed ruled boxes.
+     * At least two lines with values in two or more side columns, or at least two merged price
+     * boxes; and when any value came from a figure, at least two side values in closed ruled boxes.
      */
     private static boolean evidence(List<Candidate> absorbed, Map<Line, List<Segment>> lineSegments,
-            float stackRight, List<float[]> columns, List<Rule> rules) {
+            Stack stack, List<float[]> columns, List<Rule> rules) {
+        float stackRight = stack.right();
         int lines = 0;
         int boxed = 0;
         boolean figure = false;
@@ -323,6 +338,9 @@ final class SideColumns {
         }
         if (figure && boxed < 2) {
             return false;
+        }
+        if (mergedBoxes(absorbed, lineSegments, stack, rules) >= 2) {
+            return true;
         }
         for (Candidate t : absorbed) {
             for (Line l : t.para().lines) {
@@ -340,6 +358,44 @@ final class SideColumns {
             }
         }
         return lines >= 2;
+    }
+
+    /**
+     * Side values each in its own closed ruled box at least two stack rows tall whose top and
+     * bottom lie on the stack's row lines.
+     */
+    private static int mergedBoxes(List<Candidate> absorbed, Map<Line, List<Segment>> lineSegments, Stack stack,
+            List<Rule> rules) {
+        float tall = 2f * rowHeight(stack.grids().getFirst()) - EDGE_TOLERANCE;
+        List<float[]> seen = new ArrayList<>();
+        for (Candidate c : absorbed) {
+            for (Line l : c.para().lines) {
+                for (Segment s : lineSegments.get(l)) {
+                    float[] box = s.x() >= stack.right() - EDGE_TOLERANCE ? box(rules, s) : null;
+                    if (box == null || box[1] - box[0] < tall || !onRowLine(stack, box[0])
+                            || !onRowLine(stack, box[1])) {
+                        continue;
+                    }
+                    float[] key = {box[0], box[1], s.x()};
+                    if (seen.stream().noneMatch(k -> Math.abs(k[0] - key[0]) < EDGE_TOLERANCE
+                            && Math.abs(k[1] - key[1]) < EDGE_TOLERANCE && Math.abs(k[2] - key[2]) < EDGE_TOLERANCE)) {
+                        seen.add(key);
+                    }
+                }
+            }
+        }
+        return seen.size();
+    }
+
+    private static boolean onRowLine(Stack stack, float y) {
+        for (PageLayout.TableItem g : stack.grids()) {
+            for (float e : g.rowEdges()) {
+                if (Math.abs(e - y) <= EDGE_TOLERANCE + 1f) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static int sideColumn(List<float[]> columns, Segment s) {
@@ -375,7 +431,7 @@ final class SideColumns {
             for (int i = 0; i < t.cells().size(); i++) {
                 TableDetection.FoundCell c = t.cells().get(i);
                 if (c.row() == band.gridRow()) {
-                    cells.add(new Cell(r, c.col(), Math.min(c.rowSpan(), rows.size() - r),
+                    cells.add(new Cell(r, c.col(), Math.min(c.rowSpan(), rows.size() - r), c.colSpan(),
                             new ArrayList<>(band.grid().cellParas().get(i))));
                 }
             }
@@ -391,7 +447,108 @@ final class SideColumns {
                 }
             }
         }
-        return item(stack, rows, edges, cols, cells);
+        return item(stack, rows, edges, cols, joinBands(cells, rows, gridEdges, rules));
+    }
+
+    /**
+     * Joins neighbouring single-row cells holding one phrase that a column line cut in two: a
+     * column line the stack draws in some rows but not in this one, with no more than a word
+     * space between the two pieces, as a section title crossing the columns. A column line drawn
+     * in no row is never crossed this way, so borderless tables are left as they are.
+     */
+    private static List<Cell> joinBands(List<Cell> cells, List<RowBand> rows, float[] gridEdges, List<Rule> rules) {
+        List<Cell> out = new ArrayList<>(cells);
+        for (int c = 1; c + 1 < gridEdges.length; c++) {
+            float x = gridEdges[c];
+            if (!columnRuled(rules, x, rows)) {
+                continue;
+            }
+            for (int r = 0; r < rows.size(); r++) {
+                RowBand band = rows.get(r);
+                if (crossed(rules, x, band)) {
+                    continue;
+                }
+                Cell left = anchored(out, r, c - 1);
+                Cell right = anchoredAt(out, r, c);
+                if (left == null || right == null || left.rowSpan() != 1 || right.rowSpan() != 1
+                        || !onePhrase(left.paras(), right.paras())) {
+                    continue;
+                }
+                out.remove(right);
+                List<ParaDraft> paras = joined(left.paras(), right.paras());
+                int across = left.colSpan() + right.colSpan();
+                out.set(out.indexOf(left), new Cell(left.row(), left.col(), 1, across, paras));
+            }
+        }
+        return out;
+    }
+
+    /** The two cells' text with the cut phrase rejoined on one line. */
+    private static List<ParaDraft> joined(List<ParaDraft> left, List<ParaDraft> right) {
+        ParaDraft end = left.getLast();
+        ParaDraft start = right.getFirst();
+        List<Word> words = new ArrayList<>(end.lines.getLast().words);
+        words.addAll(start.lines.getFirst().words);
+        ParaDraft phrase = new ParaDraft(end.colLeft, start.colRight);
+        phrase.lines.addAll(end.lines.subList(0, end.lines.size() - 1));
+        phrase.lines.add(new Line(words, new byte[words.size()]));
+        phrase.lines.addAll(start.lines.subList(1, start.lines.size()));
+        List<ParaDraft> out = new ArrayList<>(left.subList(0, left.size() - 1));
+        out.add(phrase);
+        out.addAll(right.subList(1, right.size()));
+        return out;
+    }
+
+    private static boolean onePhrase(List<ParaDraft> left, List<ParaDraft> right) {
+        if (left.isEmpty() || right.isEmpty() || left.getLast().lines.isEmpty() || right.getFirst().lines.isEmpty()) {
+            return false;
+        }
+        Line end = left.getLast().lines.getLast();
+        Line start = right.getFirst().lines.getFirst();
+        if (end.words.isEmpty() || start.words.isEmpty() || Math.abs(end.baseline - start.baseline) > 1f) {
+            return false;
+        }
+        float gap = start.words.getFirst().x - end.words.getLast().right;
+        return gap >= -EDGE_TOLERANCE && gap <= WORD_SPACE_EM * Math.max(end.size, start.size);
+    }
+
+    private static boolean columnRuled(List<Rule> rules, float x, List<RowBand> rows) {
+        for (RowBand b : rows) {
+            if (b.grid() != null && crossed(rules, x, b)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean crossed(List<Rule> rules, float x, RowBand b) {
+        float mid = (b.top() + b.bottom()) / 2f;
+        for (Rule rule : rules) {
+            if (!rule.horizontal() && Math.abs(rule.pos() - x) <= EDGE_TOLERANCE && rule.start() <= mid
+                    && rule.end() >= mid) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The cell in row {@code r} whose columns end at {@code col}. */
+    private static Cell anchored(List<Cell> cells, int r, int col) {
+        for (Cell c : cells) {
+            if (c.row() == r && c.col() <= col && c.col() + c.colSpan() - 1 == col) {
+                return c;
+            }
+        }
+        return null;
+    }
+
+    private static Cell anchoredAt(List<Cell> cells, int r, int col) {
+        for (Cell c : cells) {
+            if (c.row() == r && c.col() == col) {
+                return c;
+            }
+        }
+        return null;
     }
 
     /** Grid rows and the absorbed lines outside every grid, top to bottom. */
@@ -554,7 +711,7 @@ final class SideColumns {
         }
         List<ParaDraft> paras = new ArrayList<>();
         paras.add(para);
-        cells.add(new Cell(at.first(), col, at.rows(), paras));
+        cells.add(new Cell(at.first(), col, at.rows(), 1, paras));
     }
 
     private static ParaDraft para(Segment s, float[] edges, int col) {
@@ -581,16 +738,19 @@ final class SideColumns {
                 continue;
             }
             int span = Math.max(1, Math.min(c.rowSpan(), rows.size() - c.row()));
+            int across = Math.max(1, Math.min(c.colSpan(), cols - c.col()));
             for (int r = c.row(); r < c.row() + span; r++) {
-                covered[r][c.col()] = true;
+                for (int k = c.col(); k < c.col() + across; k++) {
+                    covered[r][k] = true;
+                }
             }
-            found.add(cell(c.row(), c.col(), span, rowEdges, edges));
+            found.add(cell(c.row(), c.col(), span, across, rowEdges, edges));
             paras.add(c.paras());
         }
         for (int r = 0; r < rows.size(); r++) {
             for (int c = 0; c < cols; c++) {
                 if (!covered[r][c]) {
-                    found.add(cell(r, c, 1, rowEdges, edges));
+                    found.add(cell(r, c, 1, 1, rowEdges, edges));
                     paras.add(new ArrayList<>());
                 }
             }
@@ -602,8 +762,9 @@ final class SideColumns {
         return new PageLayout.TableItem(grown, paras, rowEdges, first.pad());
     }
 
-    private static TableDetection.FoundCell cell(int row, int col, int span, float[] rowEdges, float[] edges) {
-        return new TableDetection.FoundCell(row, col, span, 1, edges[col], rowEdges[row], edges[col + 1],
+    private static TableDetection.FoundCell cell(int row, int col, int span, int across, float[] rowEdges,
+            float[] edges) {
+        return new TableDetection.FoundCell(row, col, span, across, edges[col], rowEdges[row], edges[col + across],
                 rowEdges[row + span], false, false, false, false, null, TableDetection.HAlign.GENERAL,
                 TableDetection.VAlign.TOP, "");
     }

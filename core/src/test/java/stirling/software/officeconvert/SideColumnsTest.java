@@ -35,6 +35,7 @@ class SideColumnsTest {
     private static final float LEFT = 70;
     private static final float[] TABLE_EDGES = {LEFT, 100, 467, 512};
     private static final float[][] OPTIONS = {{517, 571}, {575, 629}, {634, 688}};
+    private static final float[][] TOUCHING = {{513, 567}, {571, 625}, {630, 684}};
     private static final float ROW = 12.6f;
 
     @TempDir Path dir;
@@ -69,6 +70,43 @@ class SideColumnsTest {
         }
         assertTrue(sheet.contains("<mergeCell ref=\"D2:D8\"/>"), sheet);
         assertTrue(sheet.contains("<mergeCell ref=\"D10:D12\"/>"), sheet);
+    }
+
+    @Test
+    void anOptionColumnTouchingTheTablesComesOutTheSame() throws IOException {
+        assertEquals(csv(quote(true)), csv(quote(true, TOUCHING)));
+    }
+
+    @Test
+    void oneColumnOfMergedPriceBoxesIsKept() throws IOException {
+        String csv = csv(quote(false, new float[][] {OPTIONS[0]}));
+        assertEquals(List.of(
+                "Phase 1: Discovery,,,",
+                "Ref,,Hours,\"4,800.00\"",
+                "1.1,Discovery workshop,8,",
+                "1.2,Document audit,16,",
+                "Phase 2: Design,,,",
+                "Ref,,Hours,",
+                "2.1,Solution architecture,12,",
+                "2.2,Workflow design,10,",
+                "Phase 3: Build,,,Basic",
+                "Ref,,Hours,\"6,300.00\"",
+                "3.1,Server install,14,",
+                "3.2,Template build,20,"), csv.lines().toList());
+    }
+
+    @Test
+    void tallBoxesOffTheRowLinesAreNotTaken() throws IOException {
+        Path pdf = page(cs -> {
+            table(cs, 100, new String[][] {{"Ref", "Task", "Hours"}, {"1", "Audit", "8"}, {"2", "Design", "12"},
+                {"3", "Build", "20"}, {"4", "Test", "6"}, {"5", "Launch", "4"}});
+            box(cs, 520, 106, 580, 140);
+            text(cs, REGULAR, "Approved", 526, 123);
+            box(cs, 520, 150, 580, 170);
+            text(cs, REGULAR, "Signed", 526, 160);
+        });
+        assertEquals(List.of("Ref,Task,Hours", "1,Audit,8", "2,Design,12", "3,Build,20", "4,Test,6", "5,Launch,4"),
+                csv(pdf).lines().toList());
     }
 
     @Test
@@ -125,12 +163,16 @@ class SideColumnsTest {
         return pdf;
     }
 
+    private Path quote(boolean headedFirst) throws IOException {
+        return quote(headedFirst, OPTIONS);
+    }
+
     /**
      * Three sections; the first two share one tall price box per option, the third has its own.
-     * Each option column is boxed on its own, a few points right of the section tables. With
-     * {@code headedFirst} false the first band carries no option names.
+     * Each option column is boxed on its own at {@code options}, right of the section tables.
+     * With {@code headedFirst} false the first band carries no option names.
      */
-    private Path quote(boolean headedFirst) throws IOException {
+    private Path quote(boolean headedFirst, float[][] options) throws IOException {
         return page(cs -> {
             float y = 60;
             float boxTop = 0;
@@ -144,12 +186,12 @@ class SideColumnsTest {
                 fill(cs, new Color(0x9F, 0xCF, 0x63), LEFT, y, TABLE_EDGES[3], y + 2 * ROW);
                 text(cs, BOLD, sec[0], LEFT + 4, y + ROW);
                 if (s != 1 && (headedFirst || s != 0)) {
-                    for (float[] o : OPTIONS) {
+                    for (float[] o : options) {
                         fill(cs, new Color(0x9F, 0xCF, 0x63), o[0], y, o[1], y + 2 * ROW);
                     }
                     String[] names = {"Basic", "Standard", "Premium"};
-                    for (int c = 0; c < 3; c++) {
-                        text(cs, BOLD, names[c], OPTIONS[c][0] + 6, y + ROW);
+                    for (int c = 0; c < options.length; c++) {
+                        text(cs, BOLD, names[c], options[c][0] + 6, y + ROW);
                     }
                 }
                 y += 2 * ROW + 1;
@@ -160,9 +202,9 @@ class SideColumnsTest {
                 y += 3 * ROW;
                 if (s >= 1) {
                     String[] p = prices[s - 1];
-                    for (int c = 0; c < 3; c++) {
-                        box(cs, OPTIONS[c][0], boxTop, OPTIONS[c][1], y);
-                        text(cs, REGULAR, p[c], OPTIONS[c][0] + 8, (boxTop + y) / 2);
+                    for (int c = 0; c < options.length; c++) {
+                        box(cs, options[c][0], boxTop, options[c][1], y);
+                        text(cs, REGULAR, p[c], options[c][0] + 8, (boxTop + y) / 2);
                     }
                 }
                 y += 4;
