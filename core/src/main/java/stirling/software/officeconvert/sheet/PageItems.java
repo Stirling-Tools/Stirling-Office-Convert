@@ -28,7 +28,7 @@ final class PageItems {
     private PageItems() {}
 
     static Prepared of(PageLayout layout, DocStats stats, Conventions document, Conventions[] prior, boolean typed,
-            boolean dropHyphens) {
+            boolean dropHyphens, boolean tablesOnly) {
         HeaderFooter running = stats.headerFooterInfo();
         List<Line> segments = LineBuilder.build(OcrText.pageGlyphs(layout.page()));
         List<Line> runningLines = new ArrayList<>();
@@ -93,6 +93,10 @@ final class PageItems {
                     }
                 }
             }
+        }
+        if (tablesOnly) {
+            items = ValueLines.keep(items, item -> TableGrid.of(item, layout.page().graphics().rules(), document,
+                    prior, typed, dropHyphens));
         }
         return new Prepared(items, takenRunning);
     }
