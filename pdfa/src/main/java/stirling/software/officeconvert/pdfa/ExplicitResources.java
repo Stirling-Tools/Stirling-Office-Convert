@@ -27,6 +27,10 @@ final class ExplicitResources {
             }
             if (n.resources() == null || n.kind() == ContentGraph.Kind.GLYPH
                     || n.owner().getDictionaryObject(COSName.RESOURCES) != null) {
+                COSDictionary parent = graph.parentResources(n.owner());
+                if (parent != null && n.resources() != null && n.kind() != ContentGraph.Kind.GLYPH) {
+                    inherit(n.resources(), parent, used(n.streams()), n.owner());
+                }
                 continue;
             }
             n.owner().setItem(COSName.RESOURCES, n.kind() == ContentGraph.Kind.PAGE ? n.resources()
@@ -67,6 +71,29 @@ final class ExplicitResources {
             return null;
         }
         return names;
+    }
+
+    private static void inherit(COSDictionary own, COSDictionary parent, Set<COSName> used, COSDictionary self) {
+        if (used == null) {
+            return;
+        }
+        for (COSName kind : parent.keySet()) {
+            if (!(parent.getDictionaryObject(kind) instanceof COSDictionary from) || from instanceof COSStream) {
+                continue;
+            }
+            COSDictionary to = ContentGraph.dict(own.getDictionaryObject(kind));
+            for (COSName k : from.keySet()) {
+                if (!used.contains(k) || from.getDictionaryObject(k) == self
+                        || to != null && to.getDictionaryObject(k) != null) {
+                    continue;
+                }
+                if (to == null) {
+                    to = new COSDictionary();
+                    own.setItem(kind, to);
+                }
+                to.setItem(k, from.getItem(k));
+            }
+        }
     }
 
     private static COSDictionary subset(COSDictionary res, Set<COSName> used, COSDictionary self) {

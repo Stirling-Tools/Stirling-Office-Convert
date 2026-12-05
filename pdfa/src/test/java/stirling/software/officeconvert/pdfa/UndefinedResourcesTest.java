@@ -26,6 +26,26 @@ class UndefinedResourcesTest {
     @TempDir
     Path dir;
 
+    @Test
+    void aFormWithItsOwnResourcesGetsTheColourSpaceItUsesFromThePage() throws Exception {
+        RawPdf r = RawPdf.page("/ColorSpace<</CS0[/CalGray<</WhitePoint[0.9505 1 1.089]>>]>>/XObject<</X0 5 0 R>>",
+                "q /X0 Do Q");
+        r.add(RawPdf.stream("/Type/XObject/Subtype/Form/BBox[0 0 595 842]/Resources<<>>",
+                "/CS0 cs 0.5 sc 10 10 50 50 re f"));
+        Path in = Hostile.write(dir, "form-inherits", r);
+        Path out = dir.resolve("form-inherits-out.pdf");
+        PdfToPdfA.convert(in, out, PdfToPdfA.Options.defaults());
+        VeraPdf.assertCompliant(out, PdfALevel.A2B);
+        try (PDDocument d = Loader.loadPDF(out.toFile())) {
+            COSDictionary xobjects = (COSDictionary) d.getPage(0).getResources().getCOSObject()
+                    .getDictionaryObject(COSName.XOBJECT);
+            COSStream form = (COSStream) xobjects.getDictionaryObject(COSName.getPDFName("X0"));
+            COSDictionary res = (COSDictionary) form.getDictionaryObject(COSName.RESOURCES);
+            COSDictionary spaces = (COSDictionary) res.getDictionaryObject(COSName.COLORSPACE);
+            assertTrue(spaces != null && spaces.containsKey(COSName.getPDFName("CS0")), String.valueOf(res));
+        }
+    }
+
     private static RawPdf selfReferencingType3() {
         RawPdf r = RawPdf.page("/ExtGState<<>>/Font<</F0 5 0 R/F1<</Type/Font/Subtype/Type1/BaseFont/Helvetica"
                 + "/Encoding/WinAnsiEncoding>>>>",
