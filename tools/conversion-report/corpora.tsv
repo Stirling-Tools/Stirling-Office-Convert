@@ -33,3 +33,6 @@ govdocs1-pdf	benchmarks/govdocs1/files	pdf	docx,pptx,html,md,txt,epub,pdfa-2b,sv
 govdocs1	benchmarks/govdocs1/files	doc,xls,ppt,html,txt,ps	pdf	public	GovDocs1 (Digital Corpora), threads 000-002: real US government files found on the web
 poi-office	office/poi	docx,docm,dotx,doc,dot,rtf,odt,xlsx,xlsm,xlsb,xls,ods,pptx,pptm,ppsx,ppt,pps,odp	pdf	public	Apache POI test-data spreadsheet, document and slideshow files, real and malformed (Apache-2.0)
 lo-qa	office/libreoffice-qa	docx,docm,dotx,doc,dot,rtf,odt,xlsx,xlsm,xlsb,xls,ods,pptx,pptm,ppsx,ppt,pps,odp	pdf	public	LibreOffice core sw, sc and sd qa regression documents (MPL-2.0)
+govdocs1-003-pdf	benchmarks/govdocs1-more/files/003	pdf	docx,pptx,html,md,txt,epub,pdfa-2b,svg	public	GovDocs1 (Digital Corpora), thread 003
+govdocs1-003	benchmarks/govdocs1-more/files/003	doc,xls,ppt,html,txt,ps	pdf	public	GovDocs1 (Digital Corpora), thread 003
+safedocs-0000	benchmarks/safedocs-cc/files/0000	pdf	docx,html,md,txt,pdfa-2b,xlsx	public	SafeDocs CC-MAIN-2021-31 untruncated web PDFs (Digital Corpora), zip 0000

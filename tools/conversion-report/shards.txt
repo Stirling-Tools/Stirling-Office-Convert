@@ -8,3 +8,5 @@ benchmarks-1|olmocr-bench,icdar2013,govdocs1-pdf,govdocs1|--keep=md,xlsx --part=
 office-public|poi-office|
 lo-qa-0|lo-qa|--part=0/2
 lo-qa-1|lo-qa|--part=1/2
+govdocs1-003|govdocs1-003-pdf,govdocs1-003|
+safedocs-0000|safedocs-0000|
