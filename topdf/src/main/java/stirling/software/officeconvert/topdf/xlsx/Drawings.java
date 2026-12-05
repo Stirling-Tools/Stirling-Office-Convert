@@ -286,8 +286,12 @@ final class Drawings {
             }
             Element xfrm = Dml.path(pic, "spPr", "xfrm");
             double rot = Dml.number(xfrm, "rot", 0) / 60000.0;
+            Element ln = Dml.path(pic, "spPr", "ln");
+            Element lineFill = ln == null ? null : Dom.kid(ln, "solidFill");
+            Color line = lineFill == null ? null : Dml.color(lineFill, book.colors(), null);
+            double width = ln == null ? 0.75 : Dml.number(ln, "w", 9525) / Emu.PER_POINT;
             out.add(new Item(from, to, ax, ay, aw, ah, child, r.part(), Dml.path(owner, "blipFill", "srcRect"), null,
-                    null, null, 0, null, null, null, rot, Dml.flag(xfrm, "flipH"), Dml.flag(xfrm, "flipV"), false, null,
+                    null, line, width, null, null, null, rot, Dml.flag(xfrm, "flipH"), Dml.flag(xfrm, "flipV"), false, null,
                     null, null, null, null, null, false));
         }
 

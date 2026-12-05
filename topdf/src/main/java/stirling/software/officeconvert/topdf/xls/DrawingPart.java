@@ -349,7 +349,8 @@ final class DrawingPart {
         String rel = "rId" + rels.size();
         return "<xdr:pic><xdr:nvPicPr><xdr:cNvPr id=\"" + id++ + "\" name=\"Picture\"/><xdr:cNvPicPr/></xdr:nvPicPr>"
                 + "<xdr:blipFill><a:blip r:embed=\"" + rel + "\"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>"
-                + "<xdr:spPr>" + xfrm + "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic>";
+                + "<xdr:spPr>" + xfrm + "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom>" + outline(pic)
+                + "</xdr:spPr></xdr:pic>";
     }
 
     private String simple(HSSFSimpleShape s, String xfrm) {
@@ -391,6 +392,15 @@ final class DrawingPart {
         }
         return "<xdr:sp><xdr:nvSpPr><xdr:cNvPr id=\"" + id++ + "\" name=\"Shape\"/><xdr:cNvSpPr/></xdr:nvSpPr>" + sp
                 + (hasText ? body(s, text) : "") + "</xdr:sp>";
+    }
+
+    private String outline(HSSFPicture pic) {
+        EscherOptRecord opt = pic.getOptRecord();
+        if (!flag(opt, 0x1FF, 0x8, 0x80000, false)) {
+            return "";
+        }
+        return "<a:ln w=\"" + Math.max(0, pic.getLineWidth()) + "\"><a:solidFill>"
+                + colour(rgb(pic.getLineStyleColor(), "000000"), opt, 0x1C1) + "</a:solidFill></a:ln>";
     }
 
     private String fill(HSSFSimpleShape s, EscherOptRecord opt) {
