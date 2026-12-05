@@ -241,7 +241,7 @@ def per_file_measures(engine, rows, fid, scores):
         if r["engine"] == engine:
             m = measures[(r["corpus"], r["conversion"], r["file"])]
             m["status"] = r["status"]
-            m["ms"] = r.get("ms")
+            m["ms"] = None if r.get("cold") else r.get("ms")  # cold rows are not timed
             if r.get("quality") is not None:
                 m["text"] = r["quality"]
     for f in fid:

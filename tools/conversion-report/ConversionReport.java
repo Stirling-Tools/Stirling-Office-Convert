@@ -89,6 +89,10 @@ public final class ConversionReport {
         if (opts.containsKey("selftest")) {
             System.exit(selftest() ? 0 : 1);
         }
+        if (opts.containsKey("worker")) {
+            worker();
+            return;
+        }
         if (opts.containsKey("single")) {
             single(opts);
             return;
@@ -149,7 +153,9 @@ public final class ConversionReport {
                         Files.writeString(inflightFile, key);
                         Map<String, Object> row = engine.equals("office-convert-inprocess")
                                 ? runInProcess(pool, corpus, conversion, in, work, timeout)
-                                : runProcess(engine, corpus, conversion, in, work, timeout, opts);
+                                : WARM_ENGINES.contains(engine)
+                                        ? runWarm(engine, corpus, conversion, in, work, timeout, opts)
+                                        : runProcess(engine, corpus, conversion, in, work, timeout, opts);
                         if (keep.contains(conversion)) {
                             List<Path> made = outputs(work.resolve("out"), outputExtension(conversion));
                             if (!made.isEmpty()) {
@@ -176,6 +182,7 @@ public final class ConversionReport {
                 }
             }
         }
+        stopWorker(engine);
         Files.deleteIfExists(inflightFile);
         machine.put("finished", Instant.now().toString());
         Files.writeString(out.resolve("machine.json"), json(machine));
@@ -309,6 +316,205 @@ public final class ConversionReport {
         }
         Outcome outcome = safeAssess(conversion, local, outDir, produced);
         return row(engine, corpus, conversion, in, outcome, measured);
+    }
+
+    // Engines run in one long-lived worker, so times are warm; cold rows are flagged and left out of timing.
+    private static final Set<String> WARM_ENGINES = Set.of("office-convert", "libreoffice");
+
+    private record Worker(Process process, java.io.Writer jobs, Set<String> warmed) {}
+
+    private static Worker worker;
+
+    private static Worker startWorker(String engine, Map<String, String> opts) throws IOException {
+        Path tmp = Path.of("/tmp/worker-tmp");
+        Files.createDirectories(tmp);
+        List<String> cmd = engine.equals("libreoffice")
+                ? List.of("python3", "-I", script(opts, "lo_worker.py"))
+                // Heap is a share of the container limit and shrinks after each file's GC, so peak RSS stays per file.
+                : List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                        "-XX:MaxRAMPercentage=" + System.getenv().getOrDefault("CHILD_RAM", "55"),
+                        "-XX:MinHeapFreeRatio=5", "-XX:MaxHeapFreeRatio=10", "-Djava.awt.headless=true",
+                        "-Djava.io.tmpdir=" + tmp, "-cp", System.getProperty("java.class.path"), "ConversionReport", "--worker=1");
+        Process p = new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+        return new Worker(p, new java.io.OutputStreamWriter(p.getOutputStream(), StandardCharsets.UTF_8), new HashSet<>());
+    }
+
+    private static void stopWorker(String engine) {
+        if (worker == null) {
+            return;
+        }
+        worker.process().descendants().forEach(ProcessHandle::destroyForcibly);
+        worker.process().destroyForcibly();
+        try {
+            worker.process().waitFor(30, TimeUnit.SECONDS);
+            if (engine.equals("libreoffice")) {
+                deleteTree(Path.of("/tmp/lo-profile"));
+            }
+        } catch (InterruptedException | IOException e) {
+            Thread.currentThread().interrupt();
+        }
+        worker = null;
+    }
+
+    private static Map<String, Object> runWarm(String engine, Corpus corpus, String conversion, Path in, Path work,
+            int timeout, Map<String, String> opts) throws Exception {
+        deleteTree(work);
+        Path inDir = work.resolve("in");
+        Path outDir = work.resolve("out");
+        Files.createDirectories(inDir);
+        Files.createDirectories(outDir);
+        Path local = inDir.resolve("input." + extension(in.getFileName().toString()));
+        Files.copy(in, local);
+        if (engine.equals("libreoffice") && command(engine, conversion, local, outDir, work, timeout, opts) == null) {
+            return row(engine, corpus, conversion, in,
+                    new Outcome("unsupported", 0, 0, null, "not supported by " + engine), new Measured(0, 0, null, null));
+        }
+        boolean fresh = worker == null || !worker.process().isAlive();
+        String[] f = call(engine, opts, String.join("\t", "convert", conversion, local.toString(), outDir.toString(),
+                String.valueOf(timeout)), work.resolve("result.tsv"), timeout + 30);
+        // First file after a worker start, or first of its conversion in this worker: not warm, so not timed.
+        boolean cold = (worker != null && worker.warmed().add(conversion)) || fresh;
+        Measured measured = new Measured(0, 0, null, null);
+        Outcome outcome;
+        if (f == null || f.length < 7) {
+            boolean died = f != null && f.length == 1;
+            Produced produced = died ? new Produced("crash", null, f[0])
+                    : new Produced("stuck", null, "no answer after " + (timeout + 30) + " s");
+            outcome = safeAssess(conversion, local, outDir, produced);
+        } else {
+            measured = new Measured(Long.parseLong(f[3]), Long.parseLong(f[4]),
+                    f[5].isEmpty() ? null : Double.valueOf(f[5]), f[6].isEmpty() ? null : Double.valueOf(f[6]));
+            if (f[0].equals("crash")) {
+                stopWorker(engine); // a crashed or out-of-memory worker is replaced so it cannot taint later files
+            }
+            // The Office Convert worker scores its own output after timing; LibreOffice's is scored by a Java helper.
+            String[] a = f.length >= 10 ? f : assessIn(opts, conversion, local, outDir, work, f);
+            outcome = a == null ? new Outcome(f[0], 0, 0, null, "assessment did not finish", treeSize(outDir))
+                    : new Outcome(a[0], Integer.parseInt(a[7]), 0, a[8].isEmpty() ? null : Double.valueOf(a[8]),
+                            a[2].isEmpty() ? null : a[2], Long.parseLong(a[9]));
+        }
+        Map<String, Object> row = row(engine, corpus, conversion, in, outcome, measured);
+        row.put("cold", cold);
+        return row;
+    }
+
+    private static Worker assessor;
+
+    private static String[] assessIn(Map<String, String> opts, String conversion, Path local, Path outDir, Path work,
+            String[] produced) throws Exception {
+        if (assessor == null || !assessor.process().isAlive()) {
+            assessor = startWorker("office-convert", opts);
+        }
+        Worker engineWorker = worker;
+        worker = assessor;
+        try {
+            String[] a = call("office-convert", opts, String.join("\t", "assess", conversion, local.toString(),
+                    outDir.toString(), produced[0], produced[1], produced[2]), work.resolve("assess.tsv"), 600);
+            assessor = worker;
+            return a != null && a.length >= 10 ? a : null;
+        } finally {
+            worker = engineWorker;
+        }
+    }
+
+    // Sends one job to the current worker and waits for its result file; null if no answer in time, a one-element
+    // array with the reason if the worker died.
+    private static String[] call(String engine, Map<String, String> opts, String job, Path result, int waitSeconds)
+            throws Exception {
+        Files.deleteIfExists(result);
+        for (int attempt = 0; ; attempt++) {
+            if (worker == null || !worker.process().isAlive()) {
+                stopWorker(engine);
+                worker = startWorker(engine, opts);
+            }
+            try {
+                worker.jobs().write(job + "\t" + result + "\n");
+                worker.jobs().flush();
+                break;
+            } catch (IOException e) {
+                stopWorker(engine);
+                if (attempt > 0) {
+                    throw e;
+                }
+            }
+        }
+        long deadline = System.nanoTime() + waitSeconds * 1_000_000_000L;
+        while (!Files.exists(result) && worker.process().isAlive() && System.nanoTime() < deadline) {
+            Thread.sleep(5);
+        }
+        if (Files.exists(result)) {
+            return Files.readString(result).split("\t", -1);
+        }
+        String[] reason = worker.process().isAlive() ? null
+                : new String[] {"worker died with exit " + worker.process().exitValue()};
+        stopWorker(engine);
+        return reason;
+    }
+
+    // Child side of runWarm, one tab-separated job per stdin line, result written atomically to the job's last field:
+    // convert <conversion> <in> <out> <timeout> <result>  or  assess <conversion> <in> <out> <status> <level> <note> <result>.
+    // Columns: status, level, note, ms, cpuMs, heapMB, rssMB, pages, quality, outputBytes.
+    private static void worker() throws IOException {
+        List<MemoryPoolMXBean> heap = ManagementFactory.getMemoryPoolMXBeans().stream()
+                .filter(p -> p.getType() == MemoryType.HEAP).toList();
+        var os = (com.sun.management.OperatingSystemMXBean) ManagementFactory.getOperatingSystemMXBean();
+        var in = new java.io.BufferedReader(new java.io.InputStreamReader(System.in, StandardCharsets.UTF_8));
+        VeraGreenfieldFoundryProvider.initialise();
+        for (String line; (line = in.readLine()) != null; ) {
+            String[] job = line.split("\t", -1);
+            Path inPath = Path.of(job[2]), outDir = Path.of(job[3]);
+            Path result = Path.of(job[job.length - 1]);
+            long ms = 0, cpuMs = 0;
+            String heapMB = "", rssMB = "";
+            Produced p;
+            if (job[0].equals("assess")) {
+                p = new Produced(job[4], job[5].isEmpty() ? null : job[5], job[6].isEmpty() ? null : job[6]);
+            } else {
+                System.gc();
+                heap.forEach(MemoryPoolMXBean::resetPeakUsage);
+                resetPeakRss();
+                long cpuStart = os.getProcessCpuTime();
+                long start = System.nanoTime();
+                try {
+                    p = produce(job[1], inPath, outDir, Integer.parseInt(job[4]));
+                } catch (Throwable e) {
+                    Outcome o = classify(e);
+                    p = new Produced(o.status(), null, o.note());
+                }
+                ms = (System.nanoTime() - start) / 1_000_000;
+                cpuMs = (os.getProcessCpuTime() - cpuStart) / 1_000_000;
+                heapMB = String.valueOf(Math.round(heap.stream().mapToLong(m -> m.getPeakUsage().getUsed()).sum()
+                        / 104857.6) / 10.0);
+                Double rss = peakRssMB();
+                rssMB = rss == null ? "" : String.valueOf(rss);
+            }
+            Outcome o = safeAssess(job[1], inPath, outDir, p);
+            String note = o.note() == null ? "" : o.note().replace('\t', ' ').replace('\n', ' ');
+            Path tmp = result.resolveSibling(result.getFileName() + ".tmp");
+            Files.writeString(tmp, String.join("\t", o.status(), p.level() == null ? "" : p.level(), note,
+                    String.valueOf(ms), String.valueOf(cpuMs), heapMB, rssMB, String.valueOf(o.pages()),
+                    o.quality() == null ? "" : String.valueOf(o.quality()), String.valueOf(Math.max(0, o.outputBytes()))));
+            Files.move(tmp, result, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+        }
+    }
+
+    // Linux: writing 5 to clear_refs resets the process's peak resident set size (VmHWM).
+    private static void resetPeakRss() {
+        try {
+            Files.writeString(Path.of("/proc/self/clear_refs"), "5");
+        } catch (IOException | RuntimeException e) {
+            // not Linux or not allowed: peak RSS then covers the worker's lifetime
+        }
+    }
+
+    private static Double peakRssMB() {
+        try {
+            java.util.regex.Matcher m = Pattern.compile("VmHWM:\\s+(\\d+) kB")
+                    .matcher(Files.readString(Path.of("/proc/self/status")));
+            return m.find() ? Math.round(Long.parseLong(m.group(1)) / 102.4) / 10.0 : null;
+        } catch (IOException | RuntimeException e) {
+            return null;
+        }
     }
 
     private static List<String> command(String engine, String conversion, Path local, Path outDir, Path work,

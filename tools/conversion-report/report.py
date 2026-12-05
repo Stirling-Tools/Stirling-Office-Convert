@@ -194,10 +194,11 @@ def stats_row(first, engine, rows):
     failed = sum(r["status"] in FAILED for r in rows)
     good = [r for r in rows if r["status"] in OK]
     q, _ = mean_quality(good)
-    t = [r["ms"] for r in good]
-    cpu = [r.get("cpuMs") for r in good]
+    warm = [r for r in good if not r.get("cold")]  # first file per worker and conversion is not timed
+    t = [r["ms"] for r in warm]
+    cpu = [r.get("cpuMs") for r in warm]
     mem = [memory(r) for r in good]
-    counted = [r for r in good if (r.get("pages") or 0) <= MAX_PAGES]
+    counted = [r for r in warm if (r.get("pages") or 0) <= MAX_PAGES]
     pages = sum(r.get("pages") or 0 for r in counted)
     secs = sum(r["ms"] for r in counted) / 1000
     rate = f"{pages / secs:.0f}" if secs > 0 else "–"
