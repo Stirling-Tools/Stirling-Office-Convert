@@ -73,6 +73,7 @@ import org.apache.poi.ss.usermodel.FillPatternType;
 import org.apache.poi.ss.usermodel.PrintSetup;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.util.CellRangeAddress;
+import org.apache.poi.util.LittleEndian;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -481,6 +482,51 @@ class XlsTest {
         OfficeToPdf.Result result = OfficeToPdf.convert(in, out, OfficeToPdf.Options.defaults());
         assertFalse(String.join(" ", result.warnings()).contains("could not be drawn"), result.warnings().toString());
         assertTrue(hasColour(out, Color.RED));
+    }
+
+    @Test
+    void aFreeformWithCurvesIsDrawnFromItsPath() throws Exception {
+        byte[] data = xls(wb -> {
+            HSSFSheet s = wb.createSheet("Free");
+            s.createRow(0).createCell(0).setCellValue("Scribble");
+            HSSFSimpleShape shape = s.createDrawingPatriarch()
+                    .createSimpleShape(new HSSFClientAnchor(0, 0, 0, 0, (short) 1, 2, (short) 6, 12));
+            shape.setShapeType(0);
+            shape.setFillColor(255, 0, 0);
+            shape.setNoFill(false);
+            org.apache.poi.ddf.EscherOptRecord opt = shape.getOptRecord();
+            org.apache.poi.ddf.EscherArrayProperty vertices = new org.apache.poi.ddf.EscherArrayProperty(
+                    org.apache.poi.ddf.EscherPropertyTypes.GEOMETRY__VERTICES, false, 0);
+            int[][] pts = {{0, 0}, {100, 0}, {100, 100}, {0, 100}};
+            vertices.setNumberOfElementsInArray(pts.length);
+            vertices.setNumberOfElementsInMemory(pts.length);
+            vertices.setSizeOfElements(4);
+            for (int i = 0; i < pts.length; i++) {
+                byte[] e = new byte[4];
+                LittleEndian.putShort(e, 0, (short) pts[i][0]);
+                LittleEndian.putShort(e, 2, (short) pts[i][1]);
+                vertices.setElement(i, e);
+            }
+            org.apache.poi.ddf.EscherArrayProperty segments = new org.apache.poi.ddf.EscherArrayProperty(
+                    org.apache.poi.ddf.EscherPropertyTypes.GEOMETRY__SEGMENTINFO, false, 0);
+            int[] codes = {0x4000, 0x2001, 0x6001, 0x8000};
+            segments.setNumberOfElementsInArray(codes.length);
+            segments.setNumberOfElementsInMemory(codes.length);
+            segments.setSizeOfElements(2);
+            for (int i = 0; i < codes.length; i++) {
+                byte[] e = new byte[2];
+                LittleEndian.putUShort(e, 0, codes[i]);
+                segments.setElement(i, e);
+            }
+            opt.addEscherProperty(vertices);
+            opt.addEscherProperty(segments);
+            opt.addEscherProperty(new org.apache.poi.ddf.EscherSimpleProperty(
+                    org.apache.poi.ddf.EscherPropertyTypes.GEOMETRY__RIGHT, 100));
+            opt.addEscherProperty(new org.apache.poi.ddf.EscherSimpleProperty(
+                    org.apache.poi.ddf.EscherPropertyTypes.GEOMETRY__BOTTOM, 100));
+        });
+        String drawing = parts(data).get("xl/drawings/drawing1.xml");
+        assertTrue(drawing != null && drawing.contains("<a:cubicBezTo>"), String.valueOf(drawing));
     }
 
     @Test

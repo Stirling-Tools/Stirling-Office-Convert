@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.apache.poi.ddf.EscherArrayProperty;
 import org.apache.poi.ddf.EscherClientDataRecord;
 import org.apache.poi.ddf.EscherContainerRecord;
 import org.apache.poi.ddf.EscherOptRecord;
@@ -39,6 +40,7 @@ import org.apache.poi.hssf.usermodel.HSSFSheet;
 import org.apache.poi.hssf.usermodel.HSSFSimpleShape;
 import org.apache.poi.hssf.usermodel.HSSFTextbox;
 import org.apache.poi.hssf.usermodel.HSSFWorkbook;
+import org.apache.poi.util.LittleEndian;
 import org.apache.poi.ss.usermodel.Font;
 import org.apache.poi.util.LittleEndianByteArrayOutputStream;
 
@@ -361,7 +363,10 @@ final class DrawingPart {
         String prst = preset(type);
         HSSFRichTextString text = text(s);
         boolean hasText = text != null && !text.getString().isEmpty();
-        String path = s instanceof HSSFPolygon polygon ? polygon(polygon) : null;
+        String path = prst == null || s instanceof HSSFPolygon ? freeform(s.getOptRecord()) : null;
+        if (path == null && s instanceof HSSFPolygon polygon) {
+            path = polygon(polygon);
+        }
         if (prst == null && path == null) {
             if (!hasText) {
                 skipped++;
@@ -415,6 +420,76 @@ final class DrawingPart {
             b.append("<a:close/>");
         }
         return b.append("</a:path></a:pathLst></a:custGeom>").toString();
+    }
+
+    private static String freeform(EscherOptRecord opt) {
+        if (opt == null || !(opt.lookup(0x145) instanceof EscherArrayProperty vertices)
+                || !(opt.lookup(0x146) instanceof EscherArrayProperty)) {
+            return null;
+        }
+        int n = Math.min(MAX_POINTS, vertices.getNumberOfElementsInArray());
+        int[][] pts = new int[n][];
+        for (int i = 0; i < n; i++) {
+            byte[] e = vertices.getElement(i);
+            if (e == null || e.length != 4 && e.length != 8) {
+                return null;
+            }
+            pts[i] = e.length == 4 ? new int[] {LittleEndian.getShort(e, 0), LittleEndian.getShort(e, 2)}
+                    : new int[] {LittleEndian.getInt(e, 0), LittleEndian.getInt(e, 4)};
+        }
+        if (n < 2) {
+            return null;
+        }
+        long left = property(opt, 0x140, 0);
+        long top = property(opt, 0x141, 0);
+        long w = Math.max(1, property(opt, 0x142, 21600) - left);
+        long h = Math.max(1, property(opt, 0x143, 21600) - top);
+        StringBuilder path = new StringBuilder();
+        int at = 0;
+        EscherArrayProperty segments = (EscherArrayProperty) opt.lookup(0x146);
+        int count = segments.getNumberOfElementsInArray();
+        for (int i = 0; i < count && at <= n; i++) {
+            byte[] e = segments.getElement(i);
+            int v = e == null || e.length < 2 ? 0x8000 : LittleEndian.getUShort(e, 0);
+            int type = v >>> 13;
+            int times = Math.max(1, type == 5 ? v & 0xFF : v & 0x1FFF);
+            if (type == 0) {
+                for (int k = 0; k < times && at < n; k++) {
+                    point(path, "lnTo", pts[at++], left, top);
+                }
+            } else if (type == 1) {
+                for (int k = 0; k < times && at + 2 < n; k++) {
+                    path.append("<a:cubicBezTo>");
+                    for (int j = 0; j < 3; j++) {
+                        pt(path, pts[at++], left, top);
+                    }
+                    path.append("</a:cubicBezTo>");
+                }
+            } else if (type == 2 && at < n) {
+                point(path, "moveTo", pts[at++], left, top);
+            } else if (type == 3) {
+                path.append("<a:close/>");
+            } else if (type == 4) {
+                break;
+            } else if (type == 5) {
+                at += v & 0xFF;
+            }
+        }
+        if (path.isEmpty()) {
+            return null;
+        }
+        return "<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l=\"0\" t=\"0\" r=\"r\" b=\"b\"/>"
+                + "<a:pathLst><a:path w=\"" + w + "\" h=\"" + h + "\">" + path + "</a:path></a:pathLst></a:custGeom>";
+    }
+
+    private static void point(StringBuilder b, String tag, int[] p, long left, long top) {
+        b.append("<a:").append(tag).append('>');
+        pt(b, p, left, top);
+        b.append("</a:").append(tag).append('>');
+    }
+
+    private static void pt(StringBuilder b, int[] p, long left, long top) {
+        b.append("<a:pt x=\"").append(p[0] - left).append("\" y=\"").append(p[1] - top).append("\"/>");
     }
 
     private String fill(HSSFSimpleShape s, EscherOptRecord opt) {
