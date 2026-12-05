@@ -1,0 +1,9 @@
+corpus	conversion	file	problems	status	signature	textKept	visual	layout	recall	valid	benchmark	note
+decks	pptx	decks/d08_organic_policy.pdf	layout				0.902	0.151	0.991	True		
+decks	pptx	decks/d10_dark_security.pdf	layout				0.994	0.349	1.000	True		
+decks	pptx	decks/d05_integral_ops.pdf	layout,visual-below-peers				0.669	0.390	0.974	True		
+decks	pptx	decks/d01_office_basics.pdf	visual-below-peers				0.625	0.667	0.990	True		
+decks	docx	decks/d06_wisp_photos.pdf	text,order-below-peers,recall	ok		0.731	0.962	0.731	0.731	True		
+decks	docx	decks/d03_ion_launch.pdf	text,recall	ok		0.765	0.982	0.765	0.765	True		
+decks	epub	decks/d06_wisp_photos.pdf	precision-below-peers						0.923	True		
+decks	epub	decks/d03_ion_launch.pdf	precision-below-peers						1.000	True		

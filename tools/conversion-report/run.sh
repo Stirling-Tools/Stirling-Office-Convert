@@ -6,7 +6,7 @@ corpus=${CORPUS:-$HOME/corpus}
 label=${LABEL:-$(hostname -s)}
 out=${OUT:-$here/results/$label-$(date +%Y%m%d-%H%M%S)}
 cpus=${CPUS:-4}
-mem=${MEM:-3g}
+mem=${MEM:-4g}
 image=${IMAGE:-stirlingtools/stirling-pdf:3.5.0}
 mkdir -p "$out"
 classes=$(mktemp -d)
@@ -16,11 +16,11 @@ case "$(uname)" in
   *) cpu=$(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ //'); cores=$(nproc); ram=$(awk '/MemTotal/{print int($2/1048576)}' /proc/meminfo);;
 esac
 commit=$(git -C "$here" rev-parse --short HEAD 2>/dev/null || echo "")
-docker run --rm --network=none --read-only --cap-drop=ALL --security-opt no-new-privileges --hostname localhost \
-  --user "$(id -u):$(id -g)" --cpus="$cpus" --memory="$mem" --tmpfs /tmp:rw,size=2g \
+docker run --rm ${NAME:+--name "$NAME"} --network=none --read-only --cap-drop=ALL --security-opt no-new-privileges --hostname localhost \
+  --user "$(id -u):$(id -g)" --cpus="$cpus" --memory="$mem" --tmpfs /tmp:rw,size=3g \
   -e HOST_CPU="$cpu" -e HOST_CORES="$cores" -e HOST_RAM_GB="$ram" -e REPORT_COMMIT="$commit" -e REPORT_LABEL="$label" \
   -e REPORT_CONTAINER="docker --cpus=$cpus --memory=$mem" \
-  -v "$jar:/report/oc.jar:ro" -v "$here:/report/src:ro" -v "$classes:/report/classes:ro" -v "$corpus:/corpus:ro" -v "$out:/out" \
-  --entrypoint java "$image" -XX:MaxRAMPercentage=75 -Djava.awt.headless=true -Djava.io.tmpdir=/tmp \
-  -cp /report/oc.jar:/report/classes ConversionReport --corpora=/report/src/corpora.tsv --corpus-root=/corpus --out=/out "$@"
+  ${FILES:+-v "$(cd "$(dirname "$FILES")" && pwd)/$(basename "$FILES"):/report/files.tsv:ro"} -v "$jar:/report/oc.jar:ro" -v "$here:/report/src:ro" -v "$classes:/report/classes:ro" -v "$corpus:/corpus:ro" -v "$out:/out" \
+  --entrypoint java "$image" -Xmx${PARENT_HEAP:-1200m} -Djava.awt.headless=true -Djava.io.tmpdir=/tmp \
+  -cp /report/oc.jar:/report/classes ConversionReport --corpora=/report/src/corpora.tsv --corpus-root=/corpus --out=/out ${FILES:+--files=/report/files.tsv} "$@"
 echo "$out"

@@ -1,0 +1,5 @@
+engine	corpus	conversion	match	problem	reason
+*	*	*	*	status:password	The source needs a password to open, so refusing it is correct.
+*	*	*	tag:no-text-layer	text	No OCR: the source has no text layer, so there is no text to keep.
+*	*	*	tag:no-text-layer	recall	No OCR: the source has no text layer, so there is no text to keep.
+*	*	*	tag:no-text-layer	olmocr:*	No OCR: the source has no text layer, so every text test fails.

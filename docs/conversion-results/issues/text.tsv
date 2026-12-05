@@ -1,0 +1,11 @@
+corpus	conversion	file	problems	status	signature	textKept	visual	layout	recall	valid	benchmark	note
+text	pdf	679d1228329527d7	visual				0.000			True		
+text	pdf	d062773072ab3424	visual,layout				0.343	0.044	0.860	True		
+text	pdf	2118332fe9fbba0c	text,layout,order-below-peers,precision-below-peers,recall	ok		0.364	0.638	0.364	0.364	True		
+text	pdf	94c628479d74e40a	visual				0.453			True		
+text	pdf	4270a62a9a8f8b0c	visual-below-peers				0.509			True		
+text	pdf	616c2e226ac9350c	visual-below-peers				0.517			True		
+text	pdf	b30fafbcb573512d	visual-below-peers				0.538			True		
+text	pdf	9f0818074f14a14f	layout-below-peers				0.829	0.630	0.996	True		
+text	pdf	a0492d9261b24368	text	ok		0.793						
+text	pdf	fd82474d3c3da10c	text	ok		0.793						

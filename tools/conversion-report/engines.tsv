@@ -1,0 +1,6 @@
+engine	conversion	extensions	command
+poppler	txt	pdf	pdftotext -enc UTF-8 {in} {outdir}/out.txt
+poppler	html	pdf	pdftohtml -s -i -noframes -q {in} {outdir}/out.html
+ghostscript	pdfa-2b	pdf	gs -q -dPDFA=2 -dBATCH -dNOPAUSE -dSAFER -dPDFACompatibilityPolicy=1 -sColorConversionStrategy=RGB -sDEVICE=pdfwrite -sOutputFile={outdir}/out.pdf {in}
+poppler	version	*	pdftotext -v
+ghostscript	version	*	gs --version

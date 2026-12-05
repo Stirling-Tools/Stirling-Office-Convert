@@ -1,0 +1,323 @@
+corpus	conversion	file	problems	status	signature	textKept	visual	layout	recall	valid	benchmark	note
+govdocs1-pdf	pdfa-2b	000/000152.pdf	status:invalid	invalid	no detail recorded	1.000						
+govdocs1-pdf	pdfa-2b	002/002186.pdf	status:invalid	invalid	no detail recorded	1.000						
+govdocs1-pdf	pdfa-2b	002/002699.pdf	status:invalid	invalid	no detail recorded	1.000						
+govdocs1-pdf	svg	000/000016.pdf	text	ok		0.000						
+govdocs1-pdf	svg	000/000025.pdf	text	ok		0.000						
+govdocs1-pdf	svg	000/000028.pdf	text	ok		0.000						
+govdocs1-pdf	svg	002/002184.pdf	text	ok		0.000						
+govdocs1-pdf	txt	000/000746.pdf	text	ok		0.000						
+govdocs1-pdf	svg	000/000236.pdf	text	ok		0.013						
+govdocs1-pdf	svg	002/002980.pdf	text	ok		0.023						
+govdocs1-pdf	docx	001/001995.pdf	visual,layout				0.430	0.025	0.993	True		
+govdocs1-pdf	svg	001/001157.pdf	text	ok		0.026						
+govdocs1-pdf	docx	001/001770.pdf	text	ok		0.027						
+govdocs1-pdf	epub	001/001770.pdf	text	ok		0.027						
+govdocs1-pdf	html	001/001770.pdf	text	ok		0.027						
+govdocs1-pdf	pptx	001/001770.pdf	text	ok		0.027						
+govdocs1-pdf	txt	001/001770.pdf	text	ok		0.027						
+govdocs1-pdf	docx	002/002910.pdf	text	ok		0.028						
+govdocs1-pdf	epub	002/002910.pdf	text	ok		0.028						
+govdocs1-pdf	html	002/002910.pdf	text	ok		0.028						
+govdocs1-pdf	pptx	002/002910.pdf	text	ok		0.028						
+govdocs1-pdf	txt	002/002910.pdf	text	ok		0.028						
+govdocs1-pdf	svg	000/000628.pdf	text,visual	ok		0.032	0.030					
+govdocs1-pdf	docx	001/001815.pdf	visual,layout,pages-below-peers				0.236	0.032	0.963	True		
+govdocs1-pdf	docx	002/002168.pdf	visual,layout				0.462	0.032	0.994	True		
+govdocs1-pdf	txt	001/001157.pdf	text	ok		0.033						
+govdocs1-pdf	docx	001/001157.pdf	text	ok		0.035						
+govdocs1-pdf	epub	001/001157.pdf	text	ok		0.035						
+govdocs1-pdf	html	001/001157.pdf	text	ok		0.035						
+govdocs1-pdf	pptx	001/001157.pdf	text	ok		0.035						
+govdocs1-pdf	docx	002/002190.pdf	visual,layout,pages-below-peers				0.104	0.039	0.974	True		
+govdocs1-pdf	docx	002/002732.pdf	text,visual,layout	ok		0.685	0.420	0.043	0.826	True		
+govdocs1-pdf	docx	002/002196.pdf	visual,layout				0.298	0.047	0.968	True		
+govdocs1-pdf	svg	002/002183.pdf	text	ok		0.048						
+govdocs1-pdf	md	001/001770.pdf	text	ok		0.050						
+govdocs1-pdf	md	001/001157.pdf	text	ok		0.052						
+govdocs1-pdf	svg	001/001494.pdf	text	ok		0.053						
+govdocs1-pdf	svg	002/002617.pdf	text	ok		0.053						
+govdocs1-pdf	svg	001/001304.pdf	text	ok		0.055						
+govdocs1-pdf	docx	002/002333.pdf	visual,layout				0.361	0.055	0.974	True		
+govdocs1-pdf	pptx	002/002333.pdf	visual,layout				0.359	0.056	0.968	True		
+govdocs1-pdf	md	002/002910.pdf	text	ok		0.057						
+govdocs1-pdf	svg	002/002194.pdf	text	ok		0.060						
+govdocs1-pdf	svg	001/001288.pdf	text	ok		0.062						
+govdocs1-pdf	svg	001/001389.pdf	text	ok		0.062						
+govdocs1-pdf	txt	001/001494.pdf	text	ok		0.063						
+govdocs1-pdf	svg	002/002231.pdf	text	ok		0.065						
+govdocs1-pdf	docx	001/001494.pdf	text	ok		0.066						
+govdocs1-pdf	svg	001/001150.pdf	text	ok		0.066						
+govdocs1-pdf	epub	001/001494.pdf	text	ok		0.067						
+govdocs1-pdf	html	001/001494.pdf	text	ok		0.067						
+govdocs1-pdf	pptx	001/001494.pdf	text	ok		0.067						
+govdocs1-pdf	pptx	002/002190.pdf	visual,layout				0.364	0.068	0.971	True		
+govdocs1-pdf	svg	001/001127.pdf	text	ok		0.075						
+govdocs1-pdf	svg	000/000887.pdf	text	ok		0.076						
+govdocs1-pdf	svg	001/001061.pdf	text	ok		0.076						
+govdocs1-pdf	svg	001/001376.pdf	text	ok		0.077						
+govdocs1-pdf	txt	002/002186.pdf	text	ok		0.077						
+govdocs1-pdf	svg	001/001290.pdf	text	ok		0.081						
+govdocs1-pdf	svg	001/001787.pdf	text	ok		0.081						
+govdocs1-pdf	svg	001/001274.pdf	text	ok		0.082						
+govdocs1-pdf	svg	002/002384.pdf	text	ok		0.086						
+govdocs1-pdf	svg	002/002697.pdf	text	ok		0.086						
+govdocs1-pdf	svg	001/001680.pdf	text	ok		0.087						
+govdocs1-pdf	svg	002/002708.pdf	text	ok		0.088						
+govdocs1-pdf	svg	000/000347.pdf	text	ok		0.095						
+govdocs1-pdf	svg	002/002730.pdf	text	ok		0.095						
+govdocs1-pdf	svg	001/001309.pdf	text	ok		0.098						
+govdocs1-pdf	svg	001/001358.pdf	text,visual	ok		0.537	0.098					
+govdocs1-pdf	svg	002/002738.pdf	text	ok		0.100						
+govdocs1-pdf	svg	002/002831.pdf	text	ok		0.100						
+govdocs1-pdf	docx	002/002200.pdf	visual,layout				0.301	0.101	0.822	True		
+govdocs1-pdf	svg	002/002217.pdf	text	ok		0.101						
+govdocs1-pdf	md	001/001494.pdf	text	ok		0.102						
+govdocs1-pdf	svg	002/002694.pdf	text	ok		0.103						
+govdocs1-pdf	svg	000/000839.pdf	text	ok		0.109						
+govdocs1-pdf	svg	002/002699.pdf	text	ok		0.110						
+govdocs1-pdf	svg	000/000365.pdf	text	ok		0.112						
+govdocs1-pdf	pptx	002/002732.pdf	text,layout	ok		0.718	0.830	0.112	0.863	True		
+govdocs1-pdf	svg	001/001071.pdf	text	ok		0.116						
+govdocs1-pdf	svg	001/001669.pdf	text	ok		0.118						
+govdocs1-pdf	svg	000/000009.pdf	text	ok		0.119						
+govdocs1-pdf	svg	002/002385.pdf	text	ok		0.119						
+govdocs1-pdf	svg	002/002695.pdf	text	ok		0.120						
+govdocs1-pdf	svg	002/002844.pdf	text	ok		0.121						
+govdocs1-pdf	svg	002/002700.pdf	text	ok		0.122						
+govdocs1-pdf	svg	000/000571.pdf	text	ok		0.123						
+govdocs1-pdf	svg	002/002737.pdf	text	ok		0.125						
+govdocs1-pdf	svg	001/001294.pdf	text,visual	ok		0.130	0.402					
+govdocs1-pdf	docx	002/002697.pdf	visual,layout,pages-below-peers				0.227	0.134	0.989	True		
+govdocs1-pdf	svg	001/001313.pdf	text	ok		0.135						
+govdocs1-pdf	svg	001/001099.pdf	text	ok		0.136						
+govdocs1-pdf	svg	001/001296.pdf	text	ok		0.140						
+govdocs1-pdf	svg	001/001769.pdf	text	ok		0.142						
+govdocs1-pdf	svg	001/001695.pdf	text	ok		0.144						
+govdocs1-pdf	svg	002/002715.pdf	text	ok		0.144						
+govdocs1-pdf	svg	001/001390.pdf	text	ok		0.149						
+govdocs1-pdf	svg	001/001383.pdf	text	ok		0.155						
+govdocs1-pdf	svg	002/002707.pdf	text	ok		0.157						
+govdocs1-pdf	md	000/000208.pdf	text	ok		0.158						
+govdocs1-pdf	svg	002/002178.pdf	text	ok		0.162						
+govdocs1-pdf	pptx	002/002196.pdf	layout,visual-below-peers				0.520	0.170	0.981	True		
+govdocs1-pdf	svg	001/001737.pdf	text	ok		0.174						
+govdocs1-pdf	svg	001/001135.pdf	visual				0.176					
+govdocs1-pdf	txt	002/002200.pdf	text	ok		0.178						
+govdocs1-pdf	svg	001/001767.pdf	text	ok		0.182						
+govdocs1-pdf	svg	002/002202.pdf	text	ok		0.182						
+govdocs1-pdf	svg	000/000838.pdf	visual				0.189					
+govdocs1-pdf	docx	002/002678.pdf	text	ok		0.190						
+govdocs1-pdf	svg	001/001688.pdf	text	ok		0.201						
+govdocs1-pdf	svg	002/002200.pdf	text	ok		0.210						
+govdocs1-pdf	svg	000/000349.pdf	text	ok		0.216						
+govdocs1-pdf	docx	001/001294.pdf	layout				0.501	0.226	0.990	True		
+govdocs1-pdf	svg	001/001302.pdf	text	ok		0.226						
+govdocs1-pdf	svg	002/002948.pdf	text	ok		0.228						
+govdocs1-pdf	svg	002/002188.pdf	text	ok		0.237						
+govdocs1-pdf	svg	002/002856.pdf	visual				0.241					
+govdocs1-pdf	svg	001/001949.pdf	visual				0.249					
+govdocs1-pdf	svg	001/001961.pdf	text	ok		0.252						
+govdocs1-pdf	svg	002/002186.pdf	text	ok		0.260						
+govdocs1-pdf	svg	000/000444.pdf	text	ok		0.265						
+govdocs1-pdf	svg	000/000580.pdf	text	ok		0.274						
+govdocs1-pdf	docx	002/002724.pdf	visual,layout				0.276	0.320	0.904	True		
+govdocs1-pdf	md	000/000159.pdf	text	ok		0.279						
+govdocs1-pdf	docx	002/002208.pdf	layout				0.594	0.282	0.997	True		
+govdocs1-pdf	svg	000/000024.pdf	text	ok		0.292						
+govdocs1-pdf	docx	001/001649.pdf	visual,layout,pages-below-peers				0.307	0.372	1.000	True		
+govdocs1-pdf	svg	002/002180.pdf	text	ok		0.308						
+govdocs1-pdf	txt	002/002844.pdf	text	ok		0.309						
+govdocs1-pdf	docx	002/002934.pdf	text	ok		0.316						
+govdocs1-pdf	txt	002/002202.pdf	text	ok		0.333						
+govdocs1-pdf	svg	000/000161.pdf	visual				0.350					
+govdocs1-pdf	svg	002/002333.pdf	visual				0.353					
+govdocs1-pdf	svg	002/002190.pdf	visual				0.356					
+govdocs1-pdf	pptx	001/001995.pdf	layout				0.778	0.356	0.992	True		
+govdocs1-pdf	docx	002/002857.pdf	visual,pages-below-peers				0.356	0.515	0.981	True		
+govdocs1-pdf	docx	002/002180.pdf	text	ok		0.373						
+govdocs1-pdf	md	002/002731.pdf	text	ok		0.375						
+govdocs1-pdf	md	002/002839.pdf	text	ok		0.375						
+govdocs1-pdf	pptx	002/002168.pdf	layout				0.860	0.375	0.987	True		
+govdocs1-pdf	svg	002/002168.pdf	text,visual	ok		0.759	0.382					
+govdocs1-pdf	pptx	001/001680.pdf	layout				0.776	0.383	0.989	True		
+govdocs1-pdf	svg	002/002679.pdf	visual				0.384					
+govdocs1-pdf	pptx	002/002180.pdf	text	ok		0.388						
+govdocs1-pdf	svg	001/001024.pdf	text	ok		0.399						
+govdocs1-pdf	html	002/002180.pdf	text	ok		0.403						
+govdocs1-pdf	epub	002/002180.pdf	text	ok		0.404						
+govdocs1-pdf	svg	000/000745.pdf	text	ok		0.404						
+govdocs1-pdf	txt	002/002180.pdf	text	ok		0.407						
+govdocs1-pdf	txt	002/002996.pdf	text	ok		0.415						
+govdocs1-pdf	md	002/002180.pdf	text	ok		0.417						
+govdocs1-pdf	txt	001/001775.pdf	text	ok		0.418						
+govdocs1-pdf	pptx	002/002697.pdf	layout				0.900	0.419	0.968	True		
+govdocs1-pdf	txt	001/001869.pdf	text	ok		0.421						
+govdocs1-pdf	docx	000/000024.pdf	text	ok		0.431						
+govdocs1-pdf	html	000/000024.pdf	text	ok		0.431						
+govdocs1-pdf	epub	000/000024.pdf	text	ok		0.438						
+govdocs1-pdf	md	000/000024.pdf	text	ok		0.438						
+govdocs1-pdf	txt	000/000595.pdf	text	ok		0.444						
+govdocs1-pdf	docx	001/001377.pdf	layout				0.827	0.452	0.999	True		
+govdocs1-pdf	md	000/000737.pdf	text	ok		0.455						
+govdocs1-pdf	txt	001/001107.pdf	text	ok		0.457						
+govdocs1-pdf	svg	002/002358.pdf	text,visual	ok		0.489	0.465					
+govdocs1-pdf	txt	000/000887.pdf	text	ok		0.465						
+govdocs1-pdf	pptx	002/002852.pdf	layout				0.924	0.466	0.999	True		
+govdocs1-pdf	pptx	001/001720.pdf	text	ok		0.468						
+govdocs1-pdf	pptx	001/001775.pdf	text	ok		0.507						
+govdocs1-pdf	txt	002/002185.pdf	text	ok		0.510						
+govdocs1-pdf	svg	000/000369.pdf	text	ok		0.513						
+govdocs1-pdf	txt	000/000904.pdf	text	ok		0.514						
+govdocs1-pdf	svg	001/001028.pdf	text	ok		0.516						
+govdocs1-pdf	txt	001/001854.pdf	text	ok		0.523						
+govdocs1-pdf	docx	000/000628.pdf	order-below-peers				0.748	0.536	0.998	True		
+govdocs1-pdf	svg	002/002678.pdf	text	ok		0.548						
+govdocs1-pdf	pptx	002/002723.pdf	text	ok		0.562						
+govdocs1-pdf	txt	002/002193.pdf	text	ok		0.562						
+govdocs1-pdf	txt	000/000324.pdf	text	ok		0.576						
+govdocs1-pdf	txt	002/002167.pdf	text	ok		0.581						
+govdocs1-pdf	svg	002/002723.pdf	text	ok		0.588						
+govdocs1-pdf	pptx	000/000024.pdf	text	ok		0.590						
+govdocs1-pdf	pptx	000/000632.pdf	visual-below-peers				0.591	1.000	1.000	True		
+govdocs1-pdf	txt	002/002702.pdf	text	ok		0.597						
+govdocs1-pdf	svg	000/000816.pdf	text	ok		0.600						
+govdocs1-pdf	svg	002/002736.pdf	text	ok		0.607						
+govdocs1-pdf	svg	000/000818.pdf	text	ok		0.614						
+govdocs1-pdf	svg	001/001768.pdf	text	ok		0.615						
+govdocs1-pdf	svg	002/002174.pdf	text	ok		0.621						
+govdocs1-pdf	md	000/000761.pdf	text	ok		0.623						
+govdocs1-pdf	md	001/001687.pdf	text	ok		0.625						
+govdocs1-pdf	txt	001/001980.pdf	text	ok		0.625						
+govdocs1-pdf	pptx	002/002934.pdf	text	ok		0.626						
+govdocs1-pdf	txt	001/001090.pdf	text	ok		0.630						
+govdocs1-pdf	txt	000/000024.pdf	text	ok		0.632						
+govdocs1-pdf	svg	000/000672.pdf	text	ok		0.634						
+govdocs1-pdf	txt	002/002730.pdf	text	ok		0.634						
+govdocs1-pdf	txt	002/002188.pdf	text	ok		0.635						
+govdocs1-pdf	txt	002/002401.pdf	text	ok		0.637						
+govdocs1-pdf	docx	001/001775.pdf	text	ok		0.643						
+govdocs1-pdf	txt	001/001106.pdf	text	ok		0.649						
+govdocs1-pdf	docx	002/002186.pdf	text	ok		0.652						
+govdocs1-pdf	svg	000/000744.pdf	text	ok		0.653						
+govdocs1-pdf	svg	002/002620.pdf	text	ok		0.653						
+govdocs1-pdf	docx	001/001961.pdf	text	ok		0.659						
+govdocs1-pdf	svg	001/001878.pdf	text	ok		0.677						
+govdocs1-pdf	svg	002/002869.pdf	text	ok		0.678						
+govdocs1-pdf	docx	001/001869.pdf	text	ok		0.683						
+govdocs1-pdf	svg	002/002709.pdf	text	ok		0.684						
+govdocs1-pdf	md	001/001869.pdf	text	ok		0.685						
+govdocs1-pdf	txt	001/001669.pdf	text	ok		0.688						
+govdocs1-pdf	md	000/000152.pdf	text	ok		0.693						
+govdocs1-pdf	svg	000/000663.pdf	text	ok		0.693						
+govdocs1-pdf	svg	002/002732.pdf	text	ok		0.699						
+govdocs1-pdf	svg	001/001793.pdf	text	ok		0.707						
+govdocs1-pdf	txt	002/002997.pdf	text	ok		0.707						
+govdocs1-pdf	docx	000/000150.pdf	text	ok		0.710						
+govdocs1-pdf	svg	001/001406.pdf	text	ok		0.713						
+govdocs1-pdf	svg	001/001766.pdf	text	ok		0.715						
+govdocs1-pdf	svg	000/000337.pdf	text	ok		0.720						
+govdocs1-pdf	md	000/000143.pdf	text	ok		0.725						
+govdocs1-pdf	pptx	000/000150.pdf	text	ok		0.725						
+govdocs1-pdf	epub	002/002186.pdf	text	ok		0.728						
+govdocs1-pdf	html	002/002186.pdf	text	ok		0.728						
+govdocs1-pdf	pptx	002/002935.pdf	text	ok		0.728						
+govdocs1-pdf	svg	001/001869.pdf	text	ok		0.728						
+govdocs1-pdf	txt	001/001390.pdf	text	ok		0.728						
+govdocs1-pdf	md	001/001358.pdf	text,order-below-peers,recall	ok		0.729			0.729			
+govdocs1-pdf	txt	001/001358.pdf	text,order-below-peers	ok		0.729			1.000			
+govdocs1-pdf	svg	001/001957.pdf	text	ok		0.731						
+govdocs1-pdf	svg	000/000581.pdf	text	ok		0.733						
+govdocs1-pdf	md	002/002684.pdf	text	ok		0.734						
+govdocs1-pdf	svg	002/002454.pdf	text	ok		0.737						
+govdocs1-pdf	svg	000/000593.pdf	text	ok		0.738						
+govdocs1-pdf	txt	001/001097.pdf	text	ok		0.739						
+govdocs1-pdf	svg	000/000196.pdf	text	ok		0.741						
+govdocs1-pdf	docx	002/002174.pdf	text	ok		0.743						
+govdocs1-pdf	docx	002/002935.pdf	text	ok		0.743						
+govdocs1-pdf	svg	002/002935.pdf	text	ok		0.743						
+govdocs1-pdf	txt	000/000853.pdf	text	ok		0.743						
+govdocs1-pdf	svg	001/001691.pdf	text	ok		0.744						
+govdocs1-pdf	svg	000/000146.pdf	text	ok		0.745						
+govdocs1-pdf	md	001/001390.pdf	text	ok		0.747						
+govdocs1-pdf	svg	002/002866.pdf	text	ok		0.750						
+govdocs1-pdf	svg	002/002724.pdf	text	ok		0.754						
+govdocs1-pdf	svg	001/001343.pdf	text	ok		0.759						
+govdocs1-pdf	svg	001/001073.pdf	text	ok		0.760						
+govdocs1-pdf	txt	000/000854.pdf	text	ok		0.760						
+govdocs1-pdf	html	001/001869.pdf	text	ok		0.762						
+govdocs1-pdf	svg	001/001780.pdf	text	ok		0.762						
+govdocs1-pdf	svg	002/002489.pdf	text	ok		0.762						
+govdocs1-pdf	svg	002/002996.pdf	text	ok		0.762						
+govdocs1-pdf	txt	002/002715.pdf	text	ok		0.762						
+govdocs1-pdf	epub	001/001869.pdf	text	ok		0.763						
+govdocs1-pdf	svg	000/000595.pdf	text	ok		0.764						
+govdocs1-pdf	svg	002/002864.pdf	text	ok		0.766						
+govdocs1-pdf	svg	001/001687.pdf	text	ok		0.774						
+govdocs1-pdf	txt	002/002487.pdf	text	ok		0.774						
+govdocs1-pdf	svg	001/001155.pdf	text	ok		0.775						
+govdocs1-pdf	html	002/002732.pdf	text	ok		0.776						
+govdocs1-pdf	svg	001/001946.pdf	text	ok		0.776						
+govdocs1-pdf	svg	000/000176.pdf	text	ok		0.777						
+govdocs1-pdf	svg	001/001931.pdf	text	ok		0.778						
+govdocs1-pdf	svg	001/001882.pdf	text	ok		0.779						
+govdocs1-pdf	svg	000/000807.pdf	text	ok		0.783						
+govdocs1-pdf	txt	000/000159.pdf	text	ok		0.784						
+govdocs1-pdf	docx	002/002723.pdf	text	ok		0.785						
+govdocs1-pdf	epub	002/002723.pdf	text	ok		0.785						
+govdocs1-pdf	html	002/002723.pdf	text	ok		0.785						
+govdocs1-pdf	md	001/001043.pdf	text	ok		0.785						
+govdocs1-pdf	md	001/001370.pdf	text	ok		0.786						
+govdocs1-pdf	md	002/002186.pdf	text	ok		0.787						
+govdocs1-pdf	md	001/001871.pdf	text	ok		0.788						
+govdocs1-pdf	svg	000/000618.pdf	text	ok		0.789						
+govdocs1-pdf	epub	002/002732.pdf	text	ok		0.790						
+govdocs1-pdf	svg	002/002490.pdf	text	ok		0.790						
+govdocs1-pdf	docx	001/001061.pdf	text	ok		0.793						
+govdocs1-pdf	svg	001/001988.pdf	text	ok		0.793						
+govdocs1-pdf	svg	001/001510.pdf	text	ok		0.794						
+govdocs1-pdf	svg	001/001991.pdf	text	ok		0.794						
+govdocs1-pdf	svg	000/000280.pdf	text	ok		0.796						
+govdocs1-pdf	svg	001/001487.pdf	text	ok		0.796						
+govdocs1-pdf	svg	000/000371.pdf	text	ok		0.797						
+govdocs1-pdf	svg	000/000372.pdf	text	ok		0.797						
+govdocs1-pdf	epub	000/000581.pdf	text	ok		0.798						
+govdocs1-pdf	md	000/000581.pdf	text	ok		0.798						
+govdocs1-pdf	svg	001/001149.pdf	text	ok		0.799						
+govdocs1-pdf	md	002/002732.pdf	precision-below-peers						0.856			
+govdocs1-pdf	pptx	001/001649.pdf	order-below-peers				0.900	0.861	0.986	True		
+govdocs1-pdf	epub	000/000571.pdf	partial	partial		0.881						
+govdocs1-pdf	html	000/000571.pdf	partial	partial		0.881						
+govdocs1-pdf	pptx	000/000628.pdf	order-below-peers				0.892	0.959	0.999	True		
+govdocs1-pdf	md	000/000571.pdf	partial	partial		0.901						
+govdocs1-pdf	docx	000/000571.pdf	partial	partial		0.902						
+govdocs1-pdf	pptx	000/000571.pdf	partial	partial		0.909						
+govdocs1-pdf	docx	002/002489.pdf	partial	partial		0.931						
+govdocs1-pdf	html	002/002489.pdf	partial	partial		0.931						
+govdocs1-pdf	pptx	002/002489.pdf	partial	partial		0.931						
+govdocs1-pdf	txt	002/002489.pdf	partial	partial		0.932						
+govdocs1-pdf	epub	002/002489.pdf	partial	partial		0.933						
+govdocs1-pdf	md	002/002489.pdf	partial	partial		0.935						
+govdocs1-pdf	pptx	001/001655.pdf	partial	partial		0.957						
+govdocs1-pdf	docx	001/001279.pdf	partial	partial		0.978						
+govdocs1-pdf	pptx	001/001279.pdf	partial	partial		0.981						
+govdocs1-pdf	epub	001/001279.pdf	partial	partial		0.986						
+govdocs1-pdf	html	001/001279.pdf	partial	partial		0.986						
+govdocs1-pdf	txt	001/001279.pdf	partial	partial		0.990						
+govdocs1-pdf	md	001/001279.pdf	partial	partial		0.992						
+govdocs1-pdf	epub	001/001649.pdf	order-below-peers						0.995	True		
+govdocs1-pdf	html	001/001649.pdf	order-below-peers						0.995			
+govdocs1-pdf	md	001/001649.pdf	order-below-peers						0.995			
+govdocs1-pdf	txt	001/001649.pdf	order-below-peers						0.995			
+govdocs1-pdf	epub	002/002358.pdf	precision-below-peers						1.000	True		
+govdocs1-pdf	html	002/002358.pdf	precision-below-peers						1.000			
+govdocs1-pdf	md	002/002358.pdf	precision-below-peers						1.000			
+govdocs1-pdf	txt	002/002358.pdf	precision-below-peers						1.000			
+govdocs1-pdf	epub	000/000628.pdf	order-below-peers						1.000	True		
+govdocs1-pdf	epub	001/001358.pdf	order-below-peers						1.000	True		
+govdocs1-pdf	html	000/000628.pdf	order-below-peers						1.000			
+govdocs1-pdf	html	001/001358.pdf	order-below-peers						1.000			
+govdocs1-pdf	md	000/000628.pdf	order-below-peers						1.000			
+govdocs1-pdf	pptx	000/000026.pdf	partial	partial		1.000						
+govdocs1-pdf	pptx	001/001765.pdf	partial	partial		1.000						
+govdocs1-pdf	txt	000/000628.pdf	order-below-peers						1.000			

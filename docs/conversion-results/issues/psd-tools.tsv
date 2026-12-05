@@ -1,0 +1,3 @@
+corpus	conversion	file	problems	status	signature	textKept	visual	layout	recall	valid	benchmark	note
+psd-tools	pdf	tests/psd_files/blend-modes/group-divider-blend-mode.psd	partial	partial								
+psd-tools	pdf	tests/psd_files/multichannel-pattern-fill.psd	partial	partial								

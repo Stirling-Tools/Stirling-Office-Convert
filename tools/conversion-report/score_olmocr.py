@@ -410,6 +410,13 @@ def run_baseline(t, md):
     return not (t.get("check_disallowed_characters", True) and DISALLOWED.search(md))
 
 
+EMBEDDED_DATA = re.compile(r"\(data:[^)]*\)")
+
+
+def without_embedded_data(md):
+    return EMBEDDED_DATA.sub("()", md)
+
+
 RUNNERS = {"present": run_presence, "absent": run_presence, "order": run_order, "table": run_table,
            "baseline": run_baseline}
 
@@ -426,6 +433,7 @@ def main():
     result = {"suites": {}, "types": {}}
     by_type = defaultdict(lambda: [0, 0])
     missing = 0
+    per_file = defaultdict(lambda: {"passed": 0, "scored": 0, "failed": []})
     for name, tests in suites.items():
         passed = scored = unscored = 0
         for t in tests:
@@ -434,10 +442,15 @@ def main():
                 unscored += 1
                 continue
             md_file = outputs / (t["pdf"] + ".md")
-            md = md_file.read_text(encoding="utf-8", errors="replace") if md_file.exists() else None
+            md = without_embedded_data(md_file.read_text(encoding="utf-8", errors="replace")) if md_file.exists() else None
             if md is None:
                 missing += 1
             ok = md is not None and runner(t, md)
+            entry = per_file[t["pdf"]]
+            entry["passed"] += ok
+            entry["scored"] += 1
+            if not ok:
+                entry["failed"].append(t["type"] + ": " + t["id"])
             passed += ok
             scored += 1
             by_type[t["type"]][0] += ok
@@ -449,8 +462,9 @@ def main():
     rates = [s["passed"] / s["scored"] for s in result["suites"].values() if s["scored"]]
     result["score"] = sum(rates) / len(rates) if rates else 0.0
     result["missingOutputs"] = missing
+    result["files"] = {k: per_file[k] for k in sorted(per_file)}
     target.write_text(json.dumps(result, indent=2) + "\n")
-    print(json.dumps(result, indent=2))
+    print(json.dumps({k: v for k, v in result.items() if k != "files"}, indent=2))
 
 
 if __name__ == "__main__":

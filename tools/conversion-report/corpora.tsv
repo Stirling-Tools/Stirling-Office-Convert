@@ -31,6 +31,3 @@ olmocr-bench	benchmarks/olmocr-bench/bench_data/pdfs	pdf	md,docx,html,txt	public
 icdar2013	benchmarks/icdar2013/ICDAR-2013-Table-Competition-Corrected	pdf	xlsx,csv,docx,md,html	public	ICDAR 2013 Table Competition, corrected 2023 (CDLA-Permissive-2.0), cell-level ground truth
 govdocs1-pdf	benchmarks/govdocs1/files	pdf	docx,pptx,html,md,txt,epub,pdfa-2b,svg	public	GovDocs1 (Digital Corpora), threads 000-002: real US government files found on the web
 govdocs1	benchmarks/govdocs1/files	doc,xls,ppt,html,txt,ps	pdf	public	GovDocs1 (Digital Corpora), threads 000-002: real US government files found on the web
-govdocs1-more-pdf	benchmarks/govdocs1-more/files	pdf	docx,pptx,html,md,txt,epub,pdfa-2b,svg	public	GovDocs1 (Digital Corpora), threads 003-012
-govdocs1-more	benchmarks/govdocs1-more/files	doc,xls,ppt,html,txt,ps	pdf	public	GovDocs1 (Digital Corpora), threads 003-012
-safedocs-cc	benchmarks/safedocs-cc/files	pdf	docx,html,md,txt,pdfa-2b,xlsx	public	SafeDocs CC-MAIN-2021-31 untruncated web PDFs (Digital Corpora), 5 zips

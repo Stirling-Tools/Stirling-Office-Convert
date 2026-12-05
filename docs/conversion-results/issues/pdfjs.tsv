@@ -1,0 +1,281 @@
+corpus	conversion	file	problems	status	signature	textKept	visual	layout	recall	valid	benchmark	note
+pdfjs	docx	repo/test/pdfs/REDHAT-1531897-0.pdf	status:refused	refused	IOException: The PDF could not be opened: Missing root object specification in trailer.							IOException: The PDF could not be opened: Missing root object specification in trailer.
+pdfjs	docx	repo/test/pdfs/bomb_giant.pdf	status:refused	refused	NeedsMemory: The document needs more memory to convert than is available							NeedsMemory: The document needs more memory to convert than is available
+pdfjs	docx	repo/test/pdfs/bug1020226.pdf	status:refused	refused	IOException: The PDF could not be opened: Missing root object specification in trailer.							IOException: The PDF could not be opened: Missing root object specification in trailer.
+pdfjs	docx	repo/test/pdfs/issue15590.pdf	status:refused	refused	IOException: The PDF has no pages							IOException: The PDF has no pages
+pdfjs	docx	repo/test/pdfs/issue9105_other.pdf	status:refused	refused	IOException: The PDF could not be opened: Missing root object specification in trailer.							IOException: The PDF could not be opened: Missing root object specification in trailer.
+pdfjs	docx	repo/test/pdfs/poppler-937-0-fuzzed.pdf	status:refused	refused	IOException: The PDF has no pages							IOException: The PDF has no pages
+pdfjs	epub	repo/test/pdfs/REDHAT-1531897-0.pdf	status:refused	refused	IOException: The PDF could not be opened: Missing root object specification in trailer.							IOException: The PDF could not be opened: Missing root object specification in trailer.
+pdfjs	epub	repo/test/pdfs/bomb_giant.pdf	status:refused	refused	NeedsMemory: The document needs more memory to convert than is available							NeedsMemory: The document needs more memory to convert than is available
+pdfjs	epub	repo/test/pdfs/bug1020226.pdf	status:refused	refused	IOException: The PDF could not be opened: Missing root object specification in trailer.							IOException: The PDF could not be opened: Missing root object specification in trailer.
+pdfjs	epub	repo/test/pdfs/issue15590.pdf	status:refused	refused	IOException: The PDF has no pages							IOException: The PDF has no pages
+pdfjs	epub	repo/test/pdfs/issue9105_other.pdf	status:refused	refused	IOException: The PDF could not be opened: Missing root object specification in trailer.							IOException: The PDF could not be opened: Missing root object specification in trailer.
+pdfjs	epub	repo/test/pdfs/poppler-937-0-fuzzed.pdf	status:refused	refused	IOException: The PDF has no pages							IOException: The PDF has no pages
+pdfjs	html	repo/test/pdfs/REDHAT-1531897-0.pdf	status:refused	refused	IOException: The PDF could not be opened: Missing root object specification in trailer.							IOException: The PDF could not be opened: Missing root object specification in trailer.
+pdfjs	html	repo/test/pdfs/bomb_giant.pdf	status:refused	refused	NeedsMemory: The document needs more memory to convert than is available							NeedsMemory: The document needs more memory to convert than is available
+pdfjs	html	repo/test/pdfs/bug1020226.pdf	status:refused	refused	IOException: The PDF could not be opened: Missing root object specification in trailer.							IOException: The PDF could not be opened: Missing root object specification in trailer.
+pdfjs	html	repo/test/pdfs/issue15590.pdf	status:refused	refused	IOException: The PDF has no pages							IOException: The PDF has no pages
+pdfjs	html	repo/test/pdfs/issue9105_other.pdf	status:refused	refused	IOException: The PDF could not be opened: Missing root object specification in trailer.							IOException: The PDF could not be opened: Missing root object specification in trailer.
+pdfjs	html	repo/test/pdfs/poppler-937-0-fuzzed.pdf	status:refused	refused	IOException: The PDF has no pages							IOException: The PDF has no pages
+pdfjs	md	repo/test/pdfs/REDHAT-1531897-0.pdf	status:refused	refused	IOException: The PDF could not be opened: Missing root object specification in trailer.							IOException: The PDF could not be opened: Missing root object specification in trailer.
+pdfjs	md	repo/test/pdfs/bomb_giant.pdf	status:refused	refused	NeedsMemory: The document needs more memory to convert than is available							NeedsMemory: The document needs more memory to convert than is available
+pdfjs	md	repo/test/pdfs/bug1020226.pdf	status:refused	refused	IOException: The PDF could not be opened: Missing root object specification in trailer.							IOException: The PDF could not be opened: Missing root object specification in trailer.
+pdfjs	md	repo/test/pdfs/issue15590.pdf	status:refused	refused	IOException: The PDF has no pages							IOException: The PDF has no pages
+pdfjs	md	repo/test/pdfs/issue9105_other.pdf	status:refused	refused	IOException: The PDF could not be opened: Missing root object specification in trailer.							IOException: The PDF could not be opened: Missing root object specification in trailer.
+pdfjs	md	repo/test/pdfs/poppler-937-0-fuzzed.pdf	status:refused	refused	IOException: The PDF has no pages							IOException: The PDF has no pages
+pdfjs	pdfa-2b	repo/test/pdfs/REDHAT-1531897-0.pdf	status:refused	refused	IOException: The PDF could not be opened: Missing root object specification in trailer.							IOException: The PDF could not be opened: Missing root object specification in trailer.
+pdfjs	pdfa-2b	repo/test/pdfs/bug1020226.pdf	status:refused	refused	IOException: The PDF could not be opened: Missing root object specification in trailer.							IOException: The PDF could not be opened: Missing root object specification in trailer.
+pdfjs	pdfa-2b	repo/test/pdfs/crypt_filters.pdf	status:refused	refused	IOException: A form field's value could not be given a visible appearance							IOException: A form field's value could not be given a visible appearance
+pdfjs	pdfa-2b	repo/test/pdfs/issue15590.pdf	status:refused	refused	IOException: The PDF has no pages							IOException: The PDF has no pages
+pdfjs	pdfa-2b	repo/test/pdfs/issue19517.pdf	status:refused	refused	IOException: A JPEG N codestream is too large to convert for PDF/…							IOException: A JPEG 2000 codestream is too large to convert for PDF/A-2b
+pdfjs	pdfa-2b	repo/test/pdfs/issue9105_other.pdf	status:refused	refused	IOException: The PDF could not be opened: Missing root object specification in trailer.							IOException: The PDF could not be opened: Missing root object specification in trailer.
+pdfjs	pdfa-2b	repo/test/pdfs/poppler-90-0-fuzzed.pdf	status:refused	refused	IOException: The PDF could not be made PDF/…: java.lang.NullPointerException: Cannot read the array length because '…' i							IOException: The PDF could not be made PDF/A: java.lang.NullPointerException: Cannot read the array length because "<parameter1>" is null
+pdfjs	pdfa-2b	repo/test/pdfs/poppler-937-0-fuzzed.pdf	status:refused	refused	IOException: The PDF has no pages							IOException: The PDF has no pages
+pdfjs	pptx	repo/test/pdfs/REDHAT-1531897-0.pdf	status:refused	refused	IOException: The PDF could not be opened: Missing root object specification in trailer.							IOException: The PDF could not be opened: Missing root object specification in trailer.
+pdfjs	pptx	repo/test/pdfs/bomb_giant.pdf	status:refused	refused	NeedsMemory: The document needs more memory to convert than is available							NeedsMemory: The document needs more memory to convert than is available
+pdfjs	pptx	repo/test/pdfs/bug1020226.pdf	status:refused	refused	IOException: The PDF could not be opened: Missing root object specification in trailer.							IOException: The PDF could not be opened: Missing root object specification in trailer.
+pdfjs	pptx	repo/test/pdfs/issue15590.pdf	status:refused	refused	IOException: The PDF has no pages							IOException: The PDF has no pages
+pdfjs	pptx	repo/test/pdfs/issue9105_other.pdf	status:refused	refused	IOException: The PDF could not be opened: Missing root object specification in trailer.							IOException: The PDF could not be opened: Missing root object specification in trailer.
+pdfjs	pptx	repo/test/pdfs/poppler-937-0-fuzzed.pdf	status:refused	refused	IOException: The PDF has no pages							IOException: The PDF has no pages
+pdfjs	svg	repo/test/pdfs/REDHAT-1531897-0.pdf	status:refused	refused	IOException: The PDF could not be opened: Missing root object specification in trailer.							IOException: The PDF could not be opened: Missing root object specification in trailer.
+pdfjs	svg	repo/test/pdfs/bomb_giant.pdf	status:refused	refused	NeedsMemory: The document needs more memory to convert than is available							NeedsMemory: The document needs more memory to convert than is available
+pdfjs	svg	repo/test/pdfs/bug1020226.pdf	status:refused	refused	IOException: The PDF could not be opened: Missing root object specification in trailer.							IOException: The PDF could not be opened: Missing root object specification in trailer.
+pdfjs	svg	repo/test/pdfs/issue12823.pdf	status:refused	refused	IOException: Missing descendant font dictionary							IOException: Missing descendant font dictionary
+pdfjs	svg	repo/test/pdfs/issue15590.pdf	status:refused	refused	IOException: The PDF has no pages							IOException: The PDF has no pages
+pdfjs	svg	repo/test/pdfs/issue9105_other.pdf	status:refused	refused	IOException: The PDF could not be opened: Missing root object specification in trailer.							IOException: The PDF could not be opened: Missing root object specification in trailer.
+pdfjs	svg	repo/test/pdfs/poppler-937-0-fuzzed.pdf	status:refused	refused	IOException: The PDF has no pages							IOException: The PDF has no pages
+pdfjs	txt	repo/test/pdfs/REDHAT-1531897-0.pdf	status:refused	refused	IOException: The PDF could not be opened: Missing root object specification in trailer.							IOException: The PDF could not be opened: Missing root object specification in trailer.
+pdfjs	txt	repo/test/pdfs/bomb_giant.pdf	status:refused	refused	NeedsMemory: The document needs more memory to convert than is available							NeedsMemory: The document needs more memory to convert than is available
+pdfjs	txt	repo/test/pdfs/bug1020226.pdf	status:refused	refused	IOException: The PDF could not be opened: Missing root object specification in trailer.							IOException: The PDF could not be opened: Missing root object specification in trailer.
+pdfjs	txt	repo/test/pdfs/issue15590.pdf	status:refused	refused	IOException: The PDF has no pages							IOException: The PDF has no pages
+pdfjs	txt	repo/test/pdfs/issue9105_other.pdf	status:refused	refused	IOException: The PDF could not be opened: Missing root object specification in trailer.							IOException: The PDF could not be opened: Missing root object specification in trailer.
+pdfjs	txt	repo/test/pdfs/poppler-937-0-fuzzed.pdf	status:refused	refused	IOException: The PDF has no pages							IOException: The PDF has no pages
+pdfjs	docx	repo/test/pdfs/bug1844583.pdf	visual				0.000			True		
+pdfjs	docx	repo/test/pdfs/bug1871353.1.pdf	visual				0.000			True		
+pdfjs	docx	repo/test/pdfs/bug946506.pdf	text	ok		0.000						
+pdfjs	docx	repo/test/pdfs/issue19802.pdf	layout,order-below-peers,precision-below-peers,recall				0.722	0.000	0.000	True		
+pdfjs	epub	repo/test/pdfs/bug946506.pdf	text	ok		0.000						
+pdfjs	epub	repo/test/pdfs/issue19802.pdf	order-below-peers,precision-below-peers,recall						0.000	True		
+pdfjs	html	repo/test/pdfs/bug946506.pdf	text	ok		0.000						
+pdfjs	html	repo/test/pdfs/issue19802.pdf	order-below-peers,precision-below-peers,recall						0.000			
+pdfjs	md	repo/test/pdfs/issue19802.pdf	order-below-peers,precision-below-peers,recall						0.000			
+pdfjs	pptx	repo/test/pdfs/bug1844583.pdf	visual				0.000			True		
+pdfjs	pptx	repo/test/pdfs/bug1871353.1.pdf	visual				0.000			True		
+pdfjs	pptx	repo/test/pdfs/issue19802.pdf	layout,order-below-peers,precision-below-peers,recall				0.601	0.000	0.000	True		
+pdfjs	svg	repo/test/pdfs/bug1844583.pdf	visual				0.000					
+pdfjs	svg	repo/test/pdfs/bug1871353.1.pdf	visual				0.000					
+pdfjs	svg	repo/test/pdfs/issue11656.pdf	text	ok		0.000						
+pdfjs	svg	repo/test/pdfs/issue16263.pdf	text	ok		0.000						
+pdfjs	svg	repo/test/pdfs/issue6605.pdf	text	ok		0.000						
+pdfjs	svg	repo/test/pdfs/issue918.pdf	text	ok		0.000						
+pdfjs	svg	repo/test/pdfs/pr4922.pdf	text	ok		0.000						
+pdfjs	txt	repo/test/pdfs/issue19802.pdf	order-below-peers,precision-below-peers,recall						0.000			
+pdfjs	docx	repo/test/pdfs/highlight_popup.pdf	visual				0.000			True		
+pdfjs	pptx	repo/test/pdfs/highlight_popup.pdf	visual				0.000			True		
+pdfjs	docx	repo/test/pdfs/issue16316.pdf	text	ok		0.001						
+pdfjs	html	repo/test/pdfs/issue16316.pdf	text	ok		0.001						
+pdfjs	md	repo/test/pdfs/issue16316.pdf	text	ok		0.001						
+pdfjs	pptx	repo/test/pdfs/issue16316.pdf	text	ok		0.001						
+pdfjs	txt	repo/test/pdfs/issue16316.pdf	text	ok		0.001						
+pdfjs	svg	repo/test/pdfs/highlight_popup.pdf	visual				0.002					
+pdfjs	epub	repo/test/pdfs/issue16316.pdf	text	ok		0.004						
+pdfjs	txt	repo/test/pdfs/bug946506.pdf	text	ok		0.012						
+pdfjs	md	repo/test/pdfs/bug946506.pdf	text	ok		0.024						
+pdfjs	txt	repo/test/pdfs/issue7454.pdf	text	ok		0.043						
+pdfjs	docx	repo/test/pdfs/issue12337.pdf	layout				0.508	0.047	0.982	True		
+pdfjs	svg	repo/test/pdfs/bug1992868.pdf	text	ok		0.063						
+pdfjs	svg	repo/test/pdfs/comments.pdf	text	ok		0.063						
+pdfjs	svg	repo/test/pdfs/highlights.pdf	text	ok		0.063						
+pdfjs	svg	repo/test/pdfs/issue12337.pdf	text	ok		0.063						
+pdfjs	svg	repo/test/pdfs/issue18911.pdf	text	ok		0.063						
+pdfjs	svg	repo/test/pdfs/issue19239.pdf	text	ok		0.063						
+pdfjs	svg	repo/test/pdfs/tracemonkey.pdf	text	ok		0.063						
+pdfjs	svg	repo/test/pdfs/tracemonkey_annotation_on_page_8.pdf	text	ok		0.063						
+pdfjs	svg	repo/test/pdfs/tracemonkey_freetext.pdf	text	ok		0.063						
+pdfjs	svg	repo/test/pdfs/tracemonkey_with_annotations.pdf	text	ok		0.063						
+pdfjs	svg	repo/test/pdfs/tracemonkey_with_editable_annotations.pdf	text	ok		0.063						
+pdfjs	epub	repo/test/pdfs/XiaoBiaoSong.pdf	text	ok		0.064						
+pdfjs	html	repo/test/pdfs/XiaoBiaoSong.pdf	text	ok		0.064						
+pdfjs	md	repo/test/pdfs/XiaoBiaoSong.pdf	text	ok		0.064						
+pdfjs	txt	repo/test/pdfs/XiaoBiaoSong.pdf	text	ok		0.064						
+pdfjs	svg	repo/test/pdfs/bug886717.pdf	text	ok		0.065						
+pdfjs	svg	repo/test/pdfs/issue6132.pdf	text	ok		0.066						
+pdfjs	docx	repo/test/pdfs/XiaoBiaoSong.pdf	text	ok		0.071						
+pdfjs	pptx	repo/test/pdfs/XiaoBiaoSong.pdf	text	ok		0.071						
+pdfjs	docx	repo/test/pdfs/issue7454.pdf	text	ok		0.078						
+pdfjs	md	repo/test/pdfs/issue7454.pdf	text	ok		0.078						
+pdfjs	pptx	repo/test/pdfs/issue7454.pdf	text	ok		0.078						
+pdfjs	html	repo/test/pdfs/issue7454.pdf	text	ok		0.080						
+pdfjs	epub	repo/test/pdfs/issue7454.pdf	text	ok		0.083						
+pdfjs	svg	repo/test/pdfs/bug1885505.pdf	text	ok		0.084						
+pdfjs	svg	repo/test/pdfs/issue14438.pdf	text	ok		0.084						
+pdfjs	svg	repo/test/pdfs/issue15012.pdf	text	ok		0.084						
+pdfjs	svg	repo/test/pdfs/issue16316.pdf	text	ok		0.084						
+pdfjs	svg	repo/test/pdfs/issue7014.pdf	text	ok		0.084						
+pdfjs	svg	repo/test/pdfs/tracemonkey_a11y.pdf	text	ok		0.088						
+pdfjs	svg	repo/test/pdfs/bug1873345.pdf	text	ok		0.097						
+pdfjs	svg	repo/test/pdfs/issue10640.pdf	text	ok		0.104						
+pdfjs	svg	repo/test/pdfs/calgray.pdf	text	ok		0.130						
+pdfjs	pptx	repo/test/pdfs/issue20232.pdf	text	ok		0.132						
+pdfjs	txt	regress/issue10175.pdf	text	ok		0.132						
+pdfjs	txt	repo/test/pdfs/issue10175.pdf	text	ok		0.132						
+pdfjs	docx	repo/test/pdfs/issue11740_reduced.pdf	visual				0.135			True		
+pdfjs	svg	repo/test/pdfs/issue11740_reduced.pdf	visual				0.143					
+pdfjs	pptx	repo/test/pdfs/issue11740_reduced.pdf	visual				0.144			True		
+pdfjs	svg	repo/test/pdfs/issue14821.pdf	text	ok		0.146						
+pdfjs	pdfa-2b	repo/test/pdfs/bug1844583.pdf	visual				0.149			True		
+pdfjs	svg	repo/test/pdfs/bigboundingbox.pdf	text	ok		0.152						
+pdfjs	pdfa-2b	repo/test/pdfs/issue11740_reduced.pdf	visual				0.157			True		
+pdfjs	svg	repo/test/pdfs/issue17056.pdf	text	ok		0.167						
+pdfjs	svg	repo/test/pdfs/bug1978317.pdf	text	ok		0.182						
+pdfjs	docx	repo/test/pdfs/issue19800.pdf	text	ok		0.203						
+pdfjs	epub	repo/test/pdfs/issue19800.pdf	text	ok		0.203						
+pdfjs	html	repo/test/pdfs/issue19800.pdf	text	ok		0.203						
+pdfjs	md	repo/test/pdfs/issue19800.pdf	text	ok		0.203						
+pdfjs	pptx	repo/test/pdfs/issue19800.pdf	text	ok		0.203						
+pdfjs	txt	repo/test/pdfs/issue19800.pdf	text	ok		0.203						
+pdfjs	txt	repo/test/pdfs/bug1992868.pdf	text	ok		0.204						
+pdfjs	txt	repo/test/pdfs/comments.pdf	text	ok		0.204						
+pdfjs	txt	repo/test/pdfs/highlights.pdf	text	ok		0.204						
+pdfjs	txt	repo/test/pdfs/issue12337.pdf	text	ok		0.204						
+pdfjs	txt	repo/test/pdfs/issue18911.pdf	text	ok		0.204						
+pdfjs	txt	repo/test/pdfs/issue19239.pdf	text	ok		0.204						
+pdfjs	txt	repo/test/pdfs/tracemonkey.pdf	text	ok		0.204						
+pdfjs	txt	repo/test/pdfs/tracemonkey_annotation_on_page_8.pdf	text	ok		0.204						
+pdfjs	txt	repo/test/pdfs/tracemonkey_freetext.pdf	text	ok		0.204						
+pdfjs	txt	repo/test/pdfs/tracemonkey_with_annotations.pdf	text	ok		0.204						
+pdfjs	txt	repo/test/pdfs/tracemonkey_with_editable_annotations.pdf	text	ok		0.204						
+pdfjs	docx	repo/test/pdfs/issue14497.pdf	text	ok		0.224						
+pdfjs	epub	repo/test/pdfs/issue14497.pdf	text	ok		0.224						
+pdfjs	html	repo/test/pdfs/issue14497.pdf	text	ok		0.224						
+pdfjs	md	repo/test/pdfs/issue14497.pdf	text	ok		0.224						
+pdfjs	docx	repo/test/pdfs/bug1671312_ArialNarrow.pdf	visual,pages-below-peers				0.229			True		
+pdfjs	pptx	repo/test/pdfs/bug946506.pdf	text	ok		0.265						
+pdfjs	pptx	repo/test/pdfs/bug1671312_ArialNarrow.pdf	visual				0.278			True		
+pdfjs	pptx	repo/test/pdfs/issue20319_2.pdf	visual				0.288			True		
+pdfjs	svg	repo/test/pdfs/issue19800.pdf	text	ok		0.305						
+pdfjs	pptx	repo/test/pdfs/issue1002.pdf	layout				0.547	0.321	1.000	True		
+pdfjs	docx	repo/test/pdfs/issue1350.pdf	text	ok		0.330						
+pdfjs	html	repo/test/pdfs/issue1350.pdf	text	ok		0.330						
+pdfjs	pptx	repo/test/pdfs/issue1350.pdf	text	ok		0.330						
+pdfjs	txt	repo/test/pdfs/issue1350.pdf	text	ok		0.330						
+pdfjs	svg	repo/test/pdfs/bug1529502.pdf	text	ok		0.333						
+pdfjs	epub	repo/test/pdfs/issue1350.pdf	text	ok		0.336						
+pdfjs	md	repo/test/pdfs/issue1350.pdf	text	ok		0.336						
+pdfjs	svg	repo/test/pdfs/issue16538.pdf	text	ok		0.349						
+pdfjs	svg	repo/test/pdfs/Test-plusminus.pdf	text	ok		0.350						
+pdfjs	svg	repo/test/pdfs/issue20232.pdf	text	ok		0.368						
+pdfjs	docx	repo/test/pdfs/issue16221.pdf	visual				0.387			True		
+pdfjs	pptx	repo/test/pdfs/issue8707.pdf	visual				0.397			True		
+pdfjs	docx	repo/test/pdfs/issue20232.pdf	text	ok		0.421						
+pdfjs	md	repo/test/pdfs/issue16538.pdf	text	ok		0.429						
+pdfjs	md	repo/test/pdfs/standard_fonts.pdf	text	ok		0.429						
+pdfjs	pptx	repo/test/pdfs/ShowText-ShadingPattern.pdf	text	ok		0.429						
+pdfjs	txt	repo/test/pdfs/issue16538.pdf	text	ok		0.429						
+pdfjs	svg	repo/test/pdfs/bug1963407.pdf	visual				0.455					
+pdfjs	docx	repo/test/pdfs/french_diacritics.pdf	visual				0.460			True		
+pdfjs	pptx	repo/test/pdfs/issue16538.pdf	text	ok		0.460						
+pdfjs	pptx	repo/test/pdfs/french_diacritics.pdf	visual				0.461			True		
+pdfjs	txt	repo/test/pdfs/standard_fonts.pdf	text	ok		0.462						
+pdfjs	docx	repo/test/pdfs/standard_fonts.pdf	text	ok		0.467						
+pdfjs	html	repo/test/pdfs/standard_fonts.pdf	text	ok		0.470						
+pdfjs	epub	repo/test/pdfs/issue20232.pdf	text	ok		0.474						
+pdfjs	html	repo/test/pdfs/issue20232.pdf	text	ok		0.474						
+pdfjs	md	repo/test/pdfs/issue20232.pdf	text	ok		0.474						
+pdfjs	txt	repo/test/pdfs/issue20232.pdf	text	ok		0.474						
+pdfjs	epub	repo/test/pdfs/standard_fonts.pdf	text	ok		0.482						
+pdfjs	docx	repo/test/pdfs/ThuluthFeatures.pdf	text	ok		0.500						
+pdfjs	svg	repo/test/pdfs/prefilled_f1040.pdf	visual-below-peers				0.503					
+pdfjs	docx	repo/test/pdfs/ShowText-ShadingPattern.pdf	text	ok		0.524						
+pdfjs	epub	repo/test/pdfs/ShowText-ShadingPattern.pdf	text	ok		0.524						
+pdfjs	html	repo/test/pdfs/ShowText-ShadingPattern.pdf	text	ok		0.524						
+pdfjs	svg	repo/test/pdfs/TAMReview.pdf	text	ok		0.540						
+pdfjs	epub	repo/test/pdfs/issue22011.pdf	text	ok		0.568						
+pdfjs	html	repo/test/pdfs/issue22011.pdf	text	ok		0.568						
+pdfjs	md	repo/test/pdfs/issue22011.pdf	text	ok		0.568						
+pdfjs	txt	repo/test/pdfs/issue22011.pdf	text	ok		0.568						
+pdfjs	docx	repo/test/pdfs/issue16538.pdf	text	ok		0.571						
+pdfjs	epub	repo/test/pdfs/issue16538.pdf	text	ok		0.571						
+pdfjs	html	repo/test/pdfs/issue16538.pdf	text	ok		0.571						
+pdfjs	svg	repo/test/pdfs/issue16063.pdf	text	ok		0.571						
+pdfjs	docx	repo/test/pdfs/issue22011.pdf	text	ok		0.574						
+pdfjs	svg	regress/issue10175.pdf	text	ok		0.578						
+pdfjs	svg	repo/test/pdfs/issue10175.pdf	text	ok		0.578						
+pdfjs	epub	repo/test/pdfs/ThuluthFeatures.pdf	text	ok		0.580						
+pdfjs	html	repo/test/pdfs/ThuluthFeatures.pdf	text	ok		0.580						
+pdfjs	svg	repo/test/pdfs/issue1905.pdf	text	ok		0.599						
+pdfjs	docx	repo/test/pdfs/issue2948.pdf	text	ok		0.607						
+pdfjs	pdfa-2b	repo/test/pdfs/ThuluthFeatures.pdf	text	ok		0.640						
+pdfjs	svg	repo/test/pdfs/mixedfonts.pdf	text	ok		0.657						
+pdfjs	txt	repo/test/pdfs/issue12963.pdf	text	ok		0.673						
+pdfjs	txt	repo/test/pdfs/issue20489.pdf	text	ok		0.683						
+pdfjs	svg	repo/test/pdfs/issue12295.pdf	text	ok		0.686						
+pdfjs	epub	repo/test/pdfs/calgray.pdf	text	ok		0.696						
+pdfjs	md	repo/test/pdfs/calgray.pdf	text	ok		0.696						
+pdfjs	docx	repo/test/pdfs/bug1529502.pdf	text	ok		0.697						
+pdfjs	epub	repo/test/pdfs/bug1529502.pdf	text	ok		0.697						
+pdfjs	html	repo/test/pdfs/bug1529502.pdf	text	ok		0.697						
+pdfjs	md	repo/test/pdfs/bug1529502.pdf	text	ok		0.697						
+pdfjs	pptx	repo/test/pdfs/bug1529502.pdf	text	ok		0.697						
+pdfjs	docx	repo/test/pdfs/issue2074.pdf	text	ok		0.700						
+pdfjs	epub	repo/test/pdfs/issue2074.pdf	text	ok		0.700						
+pdfjs	html	repo/test/pdfs/issue2074.pdf	text	ok		0.700						
+pdfjs	md	repo/test/pdfs/issue2074.pdf	text	ok		0.700						
+pdfjs	pptx	repo/test/pdfs/issue2074.pdf	text	ok		0.700						
+pdfjs	svg	repo/test/pdfs/issue2074.pdf	text	ok		0.700						
+pdfjs	txt	repo/test/pdfs/issue2074.pdf	text	ok		0.700						
+pdfjs	pdfa-2b	repo/test/pdfs/bug1671312_ArialNarrow.pdf	visual-below-peers				0.714			True		
+pdfjs	svg	repo/test/pdfs/ThuluthFeatures.pdf	text	ok		0.720						
+pdfjs	svg	repo/test/pdfs/calrgb.pdf	text	ok		0.725						
+pdfjs	docx	repo/test/pdfs/knockout_groups_test.pdf	text	ok		0.739						
+pdfjs	svg	repo/test/pdfs/issue14117.pdf	text	ok		0.745						
+pdfjs	docx	repo/test/pdfs/issue19971.pdf	text	ok		0.746						
+pdfjs	epub	repo/test/pdfs/issue2948.pdf	text	ok		0.750						
+pdfjs	html	repo/test/pdfs/issue2948.pdf	text	ok		0.750						
+pdfjs	md	repo/test/pdfs/issue2948.pdf	text	ok		0.750						
+pdfjs	svg	repo/test/pdfs/issue10900.pdf	text	ok		0.750						
+pdfjs	docx	repo/test/pdfs/issue1905.pdf	text	ok		0.759						
+pdfjs	epub	repo/test/pdfs/issue1905.pdf	text	ok		0.759						
+pdfjs	html	repo/test/pdfs/issue1905.pdf	text	ok		0.759						
+pdfjs	docx	repo/test/pdfs/blendmode.pdf	text	ok		0.760						
+pdfjs	epub	repo/test/pdfs/blendmode.pdf	text	ok		0.760						
+pdfjs	html	repo/test/pdfs/blendmode.pdf	text	ok		0.760						
+pdfjs	md	repo/test/pdfs/blendmode.pdf	text	ok		0.760						
+pdfjs	pptx	repo/test/pdfs/blendmode.pdf	text	ok		0.760						
+pdfjs	txt	repo/test/pdfs/blendmode.pdf	text	ok		0.760						
+pdfjs	svg	repo/test/pdfs/bug946506.pdf	text	ok		0.771						
+pdfjs	svg	repo/test/pdfs/issue13211.pdf	text	ok		0.777						
+pdfjs	epub	repo/test/pdfs/shading_extend.pdf	text	ok		0.781						
+pdfjs	html	repo/test/pdfs/shading_extend.pdf	text	ok		0.781						
+pdfjs	md	repo/test/pdfs/shading_extend.pdf	text	ok		0.781						
+pdfjs	txt	repo/test/pdfs/shading_extend.pdf	text	ok		0.781						
+pdfjs	svg	repo/test/pdfs/issue2948.pdf	text	ok		0.786						
+pdfjs	md	repo/test/pdfs/issue1905.pdf	text	ok		0.787						
+pdfjs	epub	repo/test/pdfs/TAMReview.pdf	text	ok		0.796						
+pdfjs	docx	repo/test/pdfs/calgray.pdf	text	ok		0.797						
+pdfjs	html	repo/test/pdfs/calgray.pdf	text	ok		0.797						
+pdfjs	txt	repo/test/pdfs/calgray.pdf	text	ok		0.797						
+pdfjs	md	repo/test/pdfs/freeculture.pdf	partial	partial		0.864						
+pdfjs	epub	repo/test/pdfs/freeculture.pdf	partial	partial		0.880						
+pdfjs	html	repo/test/pdfs/freeculture.pdf	partial	partial		0.880						
+pdfjs	docx	repo/test/pdfs/freeculture.pdf	partial	partial		0.892						
+pdfjs	pptx	repo/test/pdfs/freeculture.pdf	partial	partial		0.892						
+pdfjs	docx	repo/test/pdfs/bug1978317.pdf	partial	partial		0.982						
+pdfjs	epub	repo/test/pdfs/bug1978317.pdf	partial	partial		0.982						
+pdfjs	html	repo/test/pdfs/bug1978317.pdf	partial	partial		0.982						
+pdfjs	md	repo/test/pdfs/bug1978317.pdf	partial	partial		0.982						
+pdfjs	pptx	repo/test/pdfs/bug1978317.pdf	partial	partial		0.982						
+pdfjs	pptx	repo/test/pdfs/prefilled_f1040.pdf	partial	partial		0.995						
+pdfjs	docx	repo/test/pdfs/issue18042.pdf	partial	partial								
+pdfjs	docx	repo/test/pdfs/issue19517.pdf	partial	partial								
+pdfjs	epub	repo/test/pdfs/issue18042.pdf	partial	partial								
+pdfjs	epub	repo/test/pdfs/issue19517.pdf	partial	partial								
+pdfjs	html	repo/test/pdfs/issue18042.pdf	partial	partial								
+pdfjs	html	repo/test/pdfs/issue19517.pdf	partial	partial								
+pdfjs	md	repo/test/pdfs/issue18042.pdf	partial	partial								
+pdfjs	md	repo/test/pdfs/issue19517.pdf	partial	partial								
+pdfjs	pptx	repo/test/pdfs/Brotli-Prototype-FileA.pdf	partial	partial								
+pdfjs	pptx	repo/test/pdfs/issue18042.pdf	partial	partial								
+pdfjs	pptx	repo/test/pdfs/issue19517.pdf	partial	partial								
+pdfjs	pptx	repo/test/pdfs/issue840.pdf	partial	partial		1.000						
+pdfjs	txt	repo/test/pdfs/bug1978317.pdf	partial	partial		1.000						

@@ -1,0 +1,242 @@
+corpus	conversion	file	problems	status	signature	textKept	visual	layout	recall	valid	benchmark	note
+office	pdf	c778bdd2f56a4d53	status:refused	refused	Oversized							
+office	pdf	ba646ea20df07b3f	text	ok		0.008						
+office	pdf	be1762470a0efec8	text	ok		0.008						
+office	pdf	56f461cf8f55589b	text	ok		0.031						
+office	pdf	3501aec7d59ca356	visual,layout				0.473	0.042	0.989	True		
+office	pdf	3c22744371332082	text	ok		0.062						
+office	pdf	6da04feee746506d	text	ok		0.062						
+office	pdf	9f2edf03924a2614	text	ok		0.062						
+office	pdf	06e6baf1ac60b24e	text	ok		0.077						
+office	pdf	9ba2b52ed4b9c949	text	ok		0.077						
+office	pdf	a4e23d26dc50565c	text	ok		0.083						
+office	pdf	e5a2f1faeba47629	text	ok		0.083						
+office	pdf	b3a706e5cfc69ecb	text	ok		0.097						
+office	pdf	ccb3863fbc40c98e	text	ok		0.097						
+office	pdf	ecce174c87cf0f41	visual,layout				0.440	0.102	0.884	True		
+office	pdf	fbbd580edbaa6edb	visual,layout,pages-below-peers				0.108	0.131	0.806	True		
+office	pdf	5a85cde72f026102	text	ok		0.124						
+office	pdf	6d811adebdff2d9d	text	ok		0.124						
+office	pdf	7aaec07caeb6d0e7	text	ok		0.149						
+office	pdf	7206b632a692743b	text	ok		0.220						
+office	pdf	8f0b432815203b99	text	ok		0.220						
+office	pdf	05299138ad1f24a9	text	ok		0.227						
+office	pdf	8ca4b2db589779d7	text	ok		0.227						
+office	pdf	be7cbf78e31d48c1	text	ok		0.227						
+office	pdf	0480f934b1d3a306	text	ok		0.242						
+office	pdf	583d61507fdb050f	text	ok		0.242						
+office	pdf	f24a289d62176f95	text	ok		0.242						
+office	pdf	1c9fa28c37dfdccf	text	ok		0.270						
+office	pdf	36371eb913ed8828	text	ok		0.270						
+office	pdf	cebc6c074c09f684	text	ok		0.270						
+office	pdf	2b042331a2bb67a7	partial,text	partial		0.278						
+office	pdf	7e994a5c21de9c43	partial,text	partial		0.278						
+office	pdf	17673c8e536cda4a	text	ok		0.325						
+office	pdf	dec3d8d532d169cd	text	ok		0.325						
+office	pdf	426dd4aafe3243c5	text	ok		0.329						
+office	pdf	82e208fd8f8e3665	text	ok		0.329						
+office	pdf	be35b1a2ce418ee8	text	ok		0.329						
+office	pdf	6ffa40f6282811eb	layout				0.556	0.382	0.999	True		
+office	pdf	2ffae198ec188ef3	visual,layout-below-peers				0.384	0.507	0.986	True		
+office	pdf	5c756eb42ba8ef77	visual,layout				0.483	0.396	0.997	True		
+office	pdf	94799116bbed152c	text,visual	ok		0.571	0.400	0.561	1.000	True		
+office	pdf	02ff2a2d53520fd0	text	ok		0.435						
+office	pdf	5440442b91bca0a8	text	ok		0.435						
+office	pdf	b19fd1511f259943	text	ok		0.435						
+office	pdf	1d5f31d1826c9f64	text	ok		0.438						
+office	pdf	51967b5c981a5675	text	ok		0.438						
+office	pdf	81a7b600ca3dc786	text	ok		0.440						
+office	pdf	0b5718e90b00111d	text	ok		0.442						
+office	pdf	e51392290848d8b8	text	ok		0.442						
+office	pdf	fd3d86cc8b67f6a6	visual,pages-below-peers				0.458	0.647	1.000	True		
+office	pdf	03b9f9964829105e	text	ok		0.458						
+office	pdf	fcfd4b7af18da9c5	text	ok		0.458						
+office	pdf	d74024b8227fef8c	text	ok		0.471						
+office	pdf	e07c2574857297e7	text	ok		0.471						
+office	pdf	82a26aeba4224fb4	text	ok		0.478						
+office	pdf	fb8fdb4e07ad5d27	text	ok		0.478						
+office	pdf	a3db5495938b39e5	text	ok		0.482						
+office	pdf	a492851ad8dce72c	text	ok		0.482						
+office	pdf	219cd3812370e200	text	ok		0.487						
+office	pdf	3fefe83e219c8e95	text	ok		0.487						
+office	pdf	ebce3704d71cd93f	text	ok		0.494						
+office	pdf	f6558f02e82bdb3e	text	ok		0.494						
+office	pdf	49d212f59a61b55b	text	ok		0.507						
+office	pdf	4ea171a9a9a150be	text	ok		0.507						
+office	pdf	c860075ef3e37ef5	visual-below-peers				0.513	0.787	1.000	True		
+office	pdf	50d36f3eb4321248	text	ok		0.517						
+office	pdf	f992b17232ea5164	text	ok		0.518						
+office	pdf	ca524b28fdef6fca	text	ok		0.521						
+office	pdf	1715f088290c8fb7	text	ok		0.522						
+office	pdf	997c9be0223270de	text	ok		0.522						
+office	pdf	c4509abb07e84f3e	text	ok		0.522						
+office	pdf	cf105ae45def810c	text	ok		0.522						
+office	pdf	4e5da699d01dbba3	text	ok		0.526						
+office	pdf	0dae41413e312c9b	text	ok		0.539						
+office	pdf	4efba0d72fa9f7bf	text	ok		0.539						
+office	pdf	7d79fd63fece98aa	text	ok		0.542						
+office	pdf	c6547963486eadf1	text	ok		0.542						
+office	pdf	0b6f3a0fc1e1a3a7	text	ok		0.556						
+office	pdf	1d2aefe2cb1fb140	text	ok		0.566						
+office	pdf	3c5c594250cb3c79	text	ok		0.571						
+office	pdf	aab67e14e4bd66b8	text	ok		0.571						
+office	pdf	ece659ed76e40815	text	ok		0.571						
+office	pdf	2002eca9c50ab19b	text	ok		0.577						
+office	pdf	663406dde866f8ff	text	ok		0.577						
+office	pdf	bd655a87d3b533f8	text	ok		0.587						
+office	pdf	d8607ae84a9f9a54	text	ok		0.587						
+office	pdf	190c5a840a96660d	text	ok		0.590						
+office	pdf	8ed6ebfffd9236c7	text	ok		0.590						
+office	pdf	f86429986c93db02	text	ok		0.590						
+office	pdf	71be25cc9a4a3cf2	text	ok		0.605						
+office	pdf	a1ecaf3b427fba54	text	ok		0.605						
+office	pdf	ebccf6f51c9d3ee2	text	ok		0.605						
+office	pdf	16953850998bfbbb	text	ok		0.608						
+office	pdf	960db0f2de4c2769	text	ok		0.608						
+office	pdf	b5fd4cf53fd8d0d9	text	ok		0.608						
+office	pdf	3bb6ca96068db6fd	text	ok		0.610						
+office	pdf	3ca0554e28a7d6d6	text	ok		0.610						
+office	pdf	7bc71089b59d90a0	text	ok		0.610						
+office	pdf	ba13d83eb447cf2a	text	ok		0.610						
+office	pdf	2ea4fbd4af9bffb3	text	ok		0.614						
+office	pdf	63a3ed3c41919a3c	text	ok		0.614						
+office	pdf	ae83ff1ad1a36745	text	ok		0.617						
+office	pdf	ddab3548a3d4f712	precision-below-peers				0.686	0.623	0.991	True		
+office	pdf	097b229616506dc5	text	ok		0.627						
+office	pdf	72e092466151f63d	text	ok		0.627						
+office	pdf	b3d6e967cdf19cf4	text	ok		0.627						
+office	pdf	2351e25b557a3271	text	ok		0.630						
+office	pdf	ef927bef9d328d1e	text	ok		0.630						
+office	pdf	562b53ebbd7e35a3	text	ok		0.637						
+office	pdf	06e9ee6dc4afacf7	text	ok		0.638						
+office	pdf	07cea02f7965b8ff	text	ok		0.638						
+office	pdf	0832b5f1cef6e26d	text	ok		0.642						
+office	pdf	b13f893c280eb2fb	text	ok		0.642						
+office	pdf	0993bd9f580aba8d	text	ok		0.644						
+office	pdf	4b9508ca2cb83638	text	ok		0.644						
+office	pdf	9627f44b62eb0338	text	ok		0.653						
+office	pdf	b1a3cc951604fb8e	text	ok		0.653						
+office	pdf	88468e44b11afc0e	text	ok		0.654						
+office	pdf	be6b6f5a2042541d	text	ok		0.654						
+office	pdf	29e6deb2bcb78343	text	ok		0.658						
+office	pdf	48c0cef33836a710	text	ok		0.658						
+office	pdf	b45e8c96f58b61cb	text	ok		0.658						
+office	pdf	ea47df08e82bfa65	text	ok		0.658						
+office	pdf	4d556afc7318ca1c	text	ok		0.659						
+office	pdf	eeb0e846ee5a00b3	text	ok		0.659						
+office	pdf	ffad5092be1a6476	text	ok		0.659						
+office	pdf	2eab414c059dceca	text	ok		0.667						
+office	pdf	a9c3f06984a7ab46	text	ok		0.667						
+office	pdf	df711299b4ea840e	text	ok		0.667						
+office	pdf	a8e0a6376d3ee40a	text	ok		0.670						
+office	pdf	b7fccc148c5a5978	text	ok		0.670						
+office	pdf	87cb16a31c9e0001	text	ok		0.673						
+office	pdf	79554f60dde34e56	text	ok		0.679						
+office	pdf	314f89517356cafa	text	ok		0.680						
+office	pdf	d9f27b8f2d1587dc	text	ok		0.680						
+office	pdf	792e2f74cc975272	text	ok		0.681						
+office	pdf	9cd546447a00e829	text	ok		0.681						
+office	pdf	35a176b124cd4e6a	text	ok		0.683						
+office	pdf	2be115649566133d	text	ok		0.685						
+office	pdf	46d77f2b615fff8c	text	ok		0.685						
+office	pdf	c623187c76fad9b0	text	ok		0.685						
+office	pdf	0f60dd1925805ada	text	ok		0.687						
+office	pdf	aea11a4a42eace23	text	ok		0.687						
+office	pdf	59fb279057ee0d84	text	ok		0.688						
+office	pdf	65be1c198a315389	text	ok		0.688						
+office	pdf	7869598f9de1b356	text	ok		0.688						
+office	pdf	d07843bc4545ac51	text	ok		0.688						
+office	pdf	fc3bfa68ad995f6a	text	ok		0.688						
+office	pdf	1ca2341d0115894f	text	ok		0.689						
+office	pdf	9b9ed1cc0af8cf96	text	ok		0.689						
+office	pdf	eb4304922e3b0f42	text	ok		0.689						
+office	pdf	ff73dfb37bea09b8	text	ok		0.689						
+office	pdf	949833e4586eecfb	text	ok		0.690						
+office	pdf	dec80d3ffa30792c	text	ok		0.690						
+office	pdf	548405a36cc5896f	text	ok		0.692						
+office	pdf	906a57e8514b5297	text	ok		0.692						
+office	pdf	fd61e6b2a59895a7	text	ok		0.694						
+office	pdf	5a0c56c8b21e7854	text	ok		0.700						
+office	pdf	68f6d0e2cc1c867d	text	ok		0.700						
+office	pdf	488149337e0e2652	text	ok		0.702						
+office	pdf	6d6847bc84384ee3	text	ok		0.702						
+office	pdf	b939053a31fb9fd8	text	ok		0.702						
+office	pdf	ed72d28fe9881d1b	text	ok		0.702						
+office	pdf	17ad77a841b83c53	text	ok		0.707						
+office	pdf	9482dd0c28e61c02	text	ok		0.707						
+office	pdf	bca6e9eb8a12aad0	text	ok		0.707						
+office	pdf	df35baccc5ce7354	text	ok		0.707						
+office	pdf	efbc8fbc30e44997	text	ok		0.707						
+office	pdf	86e04565578f5df7	text	ok		0.708						
+office	pdf	d348bc6c49bcd533	text	ok		0.708						
+office	pdf	db5e1adb888c8fb2	text	ok		0.708						
+office	pdf	8730d5e88bcb39e8	text	ok		0.711						
+office	pdf	a9741a16209b930f	text	ok		0.711						
+office	pdf	2a85cd6b4762cef8	text	ok		0.714						
+office	pdf	c4059a92629444a7	text	ok		0.714						
+office	pdf	f927ba4209125e7f	text	ok		0.714						
+office	pdf	25115f0a5985d738	text	ok		0.722						
+office	pdf	773c458571475f6a	text	ok		0.722						
+office	pdf	dea61a3477789cd9	text	ok		0.722						
+office	pdf	8ddcb7ebafb8d511	text	ok		0.723						
+office	pdf	36e790e9f58f4d1d	text	ok		0.725						
+office	pdf	6eaf1dc4dab06cd2	text	ok		0.727						
+office	pdf	8d8e9408b13b3597	text	ok		0.727						
+office	pdf	b009f2e29fb461a3	text	ok		0.727						
+office	pdf	cea517f7662552dc	text	ok		0.727						
+office	pdf	db54f2cd42d8332e	text	ok		0.730						
+office	pdf	304f579c5627f358	text	ok		0.738						
+office	pdf	6fb2016b81d3692f	text	ok		0.738						
+office	pdf	6a0dbc1e6128d447	text	ok		0.741						
+office	pdf	ebf551f8a54ae5dd	text	ok		0.741						
+office	pdf	2056289a20dee7e4	text	ok		0.742						
+office	pdf	8656d00462426826	text	ok		0.742						
+office	pdf	d14c7316439834c8	text	ok		0.742						
+office	pdf	106611ccfc15d000	text	ok		0.743						
+office	pdf	18aaa69fc1a781ee	text	ok		0.743						
+office	pdf	08fec1466f035915	text	ok		0.746						
+office	pdf	718f276129c97452	text	ok		0.746						
+office	pdf	59cfc40affbbc732	text	ok		0.747						
+office	pdf	848023dc1b9d8496	text	ok		0.752						
+office	pdf	91881441e609cd94	text	ok		0.752						
+office	pdf	554b4aeee35c653d	text	ok		0.754						
+office	pdf	59bea1c2a467612b	text	ok		0.754						
+office	pdf	ec34b30c7bb96032	text	ok		0.754						
+office	pdf	2cf67e137c3b992f	text	ok		0.758						
+office	pdf	a4ca2bb41e18fda7	text	ok		0.758						
+office	pdf	807cc6e04a1161db	text	ok		0.765						
+office	pdf	46621a381b22d619	text	ok		0.766						
+office	pdf	56f8e50fcae62715	text	ok		0.768						
+office	pdf	ba796d14e4c2264d	text	ok		0.768						
+office	pdf	c126a6fab72ad663	text	ok		0.771						
+office	pdf	db381e116813d28a	text	ok		0.771						
+office	pdf	3067645b884cb0d9	text	ok		0.773						
+office	pdf	1e86777834f58232	text	ok		0.774						
+office	pdf	35bb7cfeda7d7ecb	text	ok		0.774						
+office	pdf	3622b2ce92ce2949	text	ok		0.774						
+office	pdf	7f661cce631a13d1	text	ok		0.774						
+office	pdf	a91233fbbb0aa77c	text	ok		0.774						
+office	pdf	df532dd8626a90cd	text	ok		0.774						
+office	pdf	67f08b0f9101754d	text	ok		0.779						
+office	pdf	ba481ee290e73384	text	ok		0.779						
+office	pdf	fb809ccf9498d67b	text	ok		0.779						
+office	pdf	20d47acf8eda2ea9	text	ok		0.784						
+office	pdf	970341b6b5fe55bf	text	ok		0.784						
+office	pdf	d2b131b665d074b6	text	ok		0.785						
+office	pdf	f4b9057fcd90ecef	text	ok		0.794						
+office	pdf	07eb662a4bd61351	text	ok		0.796						
+office	pdf	5344d101b5d35e83	text	ok		0.796						
+office	pdf	60c9c366108f37c2	text	ok		0.796						
+office	pdf	f58500611463e2e7	text	ok		0.799						
+office	pdf	38f684049da9fb25	partial	partial								
+office	pdf	5e7e500ec82d0ae6	partial	partial								
+office	pdf	751c8fb3f65630bd	partial	partial								
+office	pdf	806d98d89b57a7d8	partial	partial								
+office	pdf	9891d2f64a1bf814	partial	partial								
+office	pdf	a2180238ff4f2ca1	partial	partial								
+office	pdf	a57917cd90819df4	partial	partial								
+office	pdf	c2a459ceeaf6952f	partial	partial								
+office	pdf	c6551d0e6fc3bceb	partial	partial								
+office	pdf	c69c009d6e5c54c2	partial	partial								
+office	pdf	d2fbfc1a49c5855f	partial	partial								
+office	pdf	e83190b2307328be	partial	partial								

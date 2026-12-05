@@ -1,0 +1,77 @@
+corpus	conversion	file	problems	status	signature	textKept	visual	layout	recall	valid	benchmark	note
+icdar2013	docx	us-gov-dataset/us-001.pdf	visual,layout,pages-below-peers				0.303	0.466	0.989	True		
+icdar2013	docx	eu-dataset/eu-030.pdf	visual,pages-below-peers				0.388	0.977	0.996	True		
+icdar2013	xlsx	competition-dataset-us/us-018.pdf	order-below-peers,precision-below-peers						0.421	True		
+icdar2013	docx	us-gov-dataset/us-025.pdf	visual,layout-below-peers,pages-below-peers				0.429	0.593	0.844	True		
+icdar2013	xlsx	eu-dataset/eu-020.pdf	order-below-peers,precision-below-peers						0.453	True		
+icdar2013	docx	competition-dataset-eu/eu-004.pdf	visual,layout				0.490	0.455	0.997	True		
+icdar2013	docx	us-gov-dataset/us-008.pdf	visual,pages-below-peers				0.459	0.690	0.966	True		
+icdar2013	xlsx	competition-dataset-us/us-017.pdf	order-below-peers,precision-below-peers						0.509	True		
+icdar2013	docx	eu-dataset/eu-012.pdf	layout-below-peers				0.806	0.513	1.000	True		
+icdar2013	xlsx	us-gov-dataset/us-019.pdf	order-below-peers						0.635	True		
+icdar2013	xlsx	eu-dataset/eu-030.pdf	order-below-peers						0.714	True		
+icdar2013	docx	eu-dataset/eu-018.pdf	text	ok		0.796						
+icdar2013	html	eu-dataset/eu-018.pdf	text	ok		0.796						
+icdar2013	docx	competition-dataset-us/us-018.pdf	order-below-peers				0.865	0.948	1.000	True		
+icdar2013	md	us-gov-dataset/us-019.pdf	order-below-peers						0.897			
+icdar2013	html	us-gov-dataset/us-019.pdf	order-below-peers						0.940			
+icdar2013	xlsx	us-gov-dataset/us-025.pdf	order-below-peers						0.970	True		
+icdar2013	md	competition-dataset-us/us-017.pdf	order-below-peers						0.990			
+icdar2013	md	us-gov-dataset/us-008.pdf	order-below-peers						0.991			
+icdar2013	html	competition-dataset-us/us-017.pdf	order-below-peers						0.991			
+icdar2013	html	us-gov-dataset/us-008.pdf	order-below-peers						0.993			
+icdar2013	html	eu-dataset/eu-032.pdf	order-below-peers						0.993			
+icdar2013	html	eu-dataset/eu-020.pdf	order-below-peers						1.000			
+icdar2013	html	eu-dataset/eu-030.pdf	order-below-peers						1.000			
+icdar2013	md	eu-dataset/eu-020.pdf	order-below-peers						1.000			
+icdar2013	md	eu-dataset/eu-030.pdf	order-below-peers						1.000			
+icdar2013	md	eu-dataset/eu-032.pdf	order-below-peers						1.000			
+icdar2013	xlsx	competition-dataset-eu/eu-003.pdf	icdar								precision 0.30, recall 0.47	
+icdar2013	xlsx	competition-dataset-eu/eu-007.pdf	icdar								precision 0.46, recall 0.65	
+icdar2013	xlsx	competition-dataset-eu/eu-010.pdf	icdar								precision 0.49, recall 0.68	
+icdar2013	xlsx	competition-dataset-eu/eu-011.pdf	icdar								precision 0.16, recall 0.92	
+icdar2013	xlsx	competition-dataset-eu/eu-013.pdf	icdar								precision 0.38, recall 0.98	
+icdar2013	xlsx	competition-dataset-eu/eu-014.pdf	icdar								precision 0.23, recall 0.77	
+icdar2013	xlsx	competition-dataset-eu/eu-022.pdf	icdar								precision 0.10, recall 0.12	
+icdar2013	xlsx	competition-dataset-eu/eu-023.pdf	icdar								precision 0.15, recall 0.18	
+icdar2013	xlsx	competition-dataset-eu/eu-024.pdf	icdar								precision 0.14, recall 0.18	
+icdar2013	xlsx	competition-dataset-eu/eu-026.pdf	icdar								precision 0.36, recall 0.50	
+icdar2013	xlsx	competition-dataset-us/us-005.pdf	icdar								precision 0.38, recall 1.00	
+icdar2013	xlsx	competition-dataset-us/us-006.pdf	icdar								precision 0.11, recall 0.29	
+icdar2013	xlsx	competition-dataset-us/us-008.pdf	icdar								precision 0.34, recall 0.59	
+icdar2013	xlsx	competition-dataset-us/us-013.pdf	icdar								precision 0.42, recall 1.00	
+icdar2013	xlsx	competition-dataset-us/us-014.pdf	icdar								precision 0.15, recall 0.26	
+icdar2013	xlsx	competition-dataset-us/us-015.pdf	icdar								precision 0.43, recall 0.69	
+icdar2013	xlsx	competition-dataset-us/us-016.pdf	icdar								precision 0.48, recall 1.00	
+icdar2013	xlsx	competition-dataset-us/us-023.pdf	icdar								precision 0.39, recall 0.65	
+icdar2013	xlsx	competition-dataset-us/us-028.pdf	icdar								precision 0.42, recall 0.98	
+icdar2013	xlsx	competition-dataset-us/us-030.pdf	icdar								precision 0.21, recall 0.32	
+icdar2013	xlsx	competition-dataset-us/us-031a.pdf	icdar								precision 0.20, recall 0.28	
+icdar2013	xlsx	competition-dataset-us/us-032.pdf	icdar								precision 0.09, recall 0.08	
+icdar2013	xlsx	competition-dataset-us/us-035a.pdf	icdar								precision 0.60, recall 0.32	
+icdar2013	xlsx	competition-dataset-us/us-036.pdf	icdar								precision 0.12, recall 0.42	
+icdar2013	xlsx	competition-dataset-us/us-038.pdf	icdar								precision 0.12, recall 0.36	
+icdar2013	xlsx	competition-dataset-us/us-039.pdf	icdar								precision 0.41, recall 1.00	
+icdar2013	xlsx	competition-dataset-us/us-040.pdf	icdar								precision 0.48, recall 1.00	
+icdar2013	xlsx	eu-dataset/eu-003.pdf	icdar								precision 0.38, recall 0.42	
+icdar2013	xlsx	eu-dataset/eu-008.pdf	icdar								precision 0.15, recall 0.28	
+icdar2013	xlsx	eu-dataset/eu-009.pdf	icdar								precision 0.02, recall 0.02	
+icdar2013	xlsx	eu-dataset/eu-010.pdf	icdar								precision 0.10, recall 0.31	
+icdar2013	xlsx	eu-dataset/eu-012.pdf	icdar								precision 0.39, recall 0.41	
+icdar2013	xlsx	eu-dataset/eu-015.pdf	icdar								precision 0.35, recall 0.46	
+icdar2013	xlsx	eu-dataset/eu-019.pdf	icdar								precision 0.42, recall 0.44	
+icdar2013	xlsx	eu-dataset/eu-021.pdf	icdar								precision 0.38, recall 0.45	
+icdar2013	xlsx	eu-dataset/eu-024.pdf	icdar								precision 0.31, recall 0.76	
+icdar2013	xlsx	eu-dataset/eu-025.pdf	icdar								precision 0.19, recall 0.69	
+icdar2013	xlsx	eu-dataset/eu-026.pdf	icdar								precision 0.06, recall 0.60	
+icdar2013	xlsx	eu-dataset/eu-027.pdf	icdar								precision 0.33, recall 0.70	
+icdar2013	xlsx	eu-dataset/eu-034.pdf	icdar								precision 0.28, recall 1.00	
+icdar2013	xlsx	us-gov-dataset/us-002.pdf	icdar								precision 0.48, recall 0.64	
+icdar2013	xlsx	us-gov-dataset/us-003.pdf	icdar								precision 0.22, recall 0.40	
+icdar2013	xlsx	us-gov-dataset/us-006.pdf	icdar								precision 0.13, recall 0.41	
+icdar2013	xlsx	us-gov-dataset/us-007.pdf	icdar								precision 0.21, recall 0.44	
+icdar2013	xlsx	us-gov-dataset/us-008.pdf	icdar								precision 0.13, recall 0.38	
+icdar2013	xlsx	us-gov-dataset/us-009.pdf	icdar								precision 0.19, recall 0.82	
+icdar2013	xlsx	us-gov-dataset/us-017.pdf	icdar								precision 0.30, recall 0.64	
+icdar2013	xlsx	us-gov-dataset/us-023.pdf	icdar								precision 0.30, recall 0.62	
+icdar2013	xlsx	us-gov-dataset/us-024.pdf	icdar								precision 0.33, recall 0.67	

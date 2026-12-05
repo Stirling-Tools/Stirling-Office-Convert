@@ -1,0 +1,113 @@
+corpus	conversion	file	problems	status	signature	textKept	visual	layout	recall	valid	benchmark	note
+olmocr	csv	0091c5b23fe54b3a7cbe5b0b8c26057b7d70_pg3_pg1.pdf	order-below-peers,precision-below-peers						0.000			
+olmocr	csv	529eeb84602e4fba7df7a4b127af6c830f97_pg12.pdf	order-below-peers,precision-below-peers						0.000			
+olmocr	csv	587a1f5a89db9e04752baea0b4f94a364b7a_pg7_pg1.pdf	order-below-peers,precision-below-peers						0.000			
+olmocr	csv	94f7559a72a6cc9affb8a2487c983304a95e_pg18_pg1.pdf	order-below-peers,precision-below-peers						0.000			
+olmocr	csv	c6673ff697b68e60ac8cd8ed9ee66cfe3c2b_pg3_pg1.pdf	order-below-peers,precision-below-peers						0.000			
+olmocr	docx	371cfed48826fdffb18d9e1d5a9010ab0ccf_pg10_pg1.pdf	text,visual,layout	ok		0.205	0.115	0.000	0.982	True		
+olmocr	docx	fbeb6edcf6ad16adbd2a27b54da0c1771389_pg1.pdf	text	ok		0.000						
+olmocr	svg	e247cacc054302c938c36a4357f861b56ce7_pg2_pg1.pdf	text	ok		0.000						
+olmocr	pptx	371cfed48826fdffb18d9e1d5a9010ab0ccf_pg10_pg1.pdf	text,visual,layout	ok		0.205	0.131	0.009	0.982	True		
+olmocr	svg	a70c1fc81feccfd878dabffd3dc5617b584c_pg5.pdf	text	ok		0.010						
+olmocr	pptx	0091c5b23fe54b3a7cbe5b0b8c26057b7d70_pg3_pg1.pdf	layout,order-below-peers,recall				0.932	0.019	0.019	True		
+olmocr	svg	e901b47f7c6c4196c3fc477e48c36d555537_pg4_pg1.pdf	text	ok		0.026						
+olmocr	svg	529eeb84602e4fba7df7a4b127af6c830f97_pg12.pdf	text	ok		0.030						
+olmocr	svg	23dc9c0db39d1b6c519a8fa31c672ff41aac_pg3_pg1.pdf	text	ok		0.044						
+olmocr	csv	f45a188e83dbc36a2ba5b3af050f596b2f49_pg8_pg1.pdf	order-below-peers						0.045			
+olmocr	svg	451680975a5b0e832d8fc8650189083384ce_pg10_pg1.pdf	text	ok		0.048						
+olmocr	csv	1529b213d5db3acb5254d34f81d18e060f28_pg1.pdf	order-below-peers						0.048			
+olmocr	csv	f86995c31dc26c1805d2ba57b3695f4730df_pg3_pg1.pdf	order-below-peers						0.076			
+olmocr	svg	0b100ba02aedbdb366a79ac387b4d6bf1774_pg4.pdf	text	ok		0.079						
+olmocr	csv	0ee4f7788272e811ae7717b7133770892fe6_pg8.pdf	order-below-peers						0.079			
+olmocr	svg	0cda549ca8e0f36b6fbb414b9f19d580daa7_pg4.pdf	text	ok		0.083						
+olmocr	svg	f5e5d540d2d21fb259a00bbbfbed7abacdf2_pg12.pdf	text	ok		0.086						
+olmocr	svg	7772a40a9b783abb88fe1a47252b09c40e0e_pg6.pdf	text	ok		0.095						
+olmocr	svg	7e850300cc7a63925214ffea6856992511f5_pg7_pg1.pdf	text	ok		0.102						
+olmocr	svg	f45a188e83dbc36a2ba5b3af050f596b2f49_pg8_pg1.pdf	text	ok		0.104						
+olmocr	svg	1801ca1db8bc496d17aeb2ea9e21c685443c_pg5_pg1.pdf	text	ok		0.107						
+olmocr	svg	b5d9db350b31304da912832bcbafc47b64d8_pg2_pg1.pdf	text	ok		0.109						
+olmocr	svg	a45ce384707785ce86e301682e1bae0e34b5_pg7_pg1.pdf	text	ok		0.112						
+olmocr	svg	3331dcc1ca4cf2f6841e60e838cb95a84528_pg2.pdf	text	ok		0.122						
+olmocr	svg	83f40aac04a692b7aacbd813cf4da85354c8_pg26_pg1.pdf	text	ok		0.122						
+olmocr	svg	022b5843eb82c5e76fb3da69a0c432187f6c_pg1_pg1.pdf	text	ok		0.123						
+olmocr	svg	2f0737485cb49295dd0c2ef384316059d534_pg23_pg1.pdf	text	ok		0.123						
+olmocr	svg	4fafd7de9caa1cf3c0fad313d7bb24b2e685_pg9.pdf	text	ok		0.132						
+olmocr	svg	b2a4c508f7839c1fbd2bb29a0d56c46bc00e_pg13_pg1.pdf	text	ok		0.146						
+olmocr	svg	371cfed48826fdffb18d9e1d5a9010ab0ccf_pg10_pg1.pdf	text,visual-below-peers	ok		0.152	0.510					
+olmocr	svg	144a1fd7a9b78d65270092a5b84792c59ceb_pg2_pg1.pdf	text	ok		0.153						
+olmocr	svg	426498e3ff09ea806b6ec1c32a693344ebdc_pg2.pdf	text	ok		0.160						
+olmocr	svg	53d3f304da5d1943dd4f650937f7cdbfda90_pg3.pdf	text	ok		0.160						
+olmocr	svg	d55874d908587160a185fde9444d7befb48a_pg184_pg1.pdf	text,visual-below-peers	ok		0.175	0.538					
+olmocr	svg	8bc04603d7f0a1baf27d1d6acf58c61916c9_pg1.pdf	text	ok		0.197						
+olmocr	md	371cfed48826fdffb18d9e1d5a9010ab0ccf_pg10_pg1.pdf	text	ok		0.200						
+olmocr	txt	371cfed48826fdffb18d9e1d5a9010ab0ccf_pg10_pg1.pdf	text	ok		0.200						
+olmocr	svg	c00cffd4b2a62036f80c4110f5ce722c4c34_pg5.pdf	text	ok		0.201						
+olmocr	epub	371cfed48826fdffb18d9e1d5a9010ab0ccf_pg10_pg1.pdf	text	ok		0.205						
+olmocr	html	371cfed48826fdffb18d9e1d5a9010ab0ccf_pg10_pg1.pdf	text	ok		0.205						
+olmocr	docx	f45a188e83dbc36a2ba5b3af050f596b2f49_pg8_pg1.pdf	visual,layout,pages-below-peers				0.230	0.208	0.972	True		
+olmocr	svg	e3b1c4a529f268686b0f03accb2b91604ef3_pg10.pdf	text	ok		0.247						
+olmocr	svg	e82a04c638821610957e5dae68f92e48b992_pg5.pdf	text	ok		0.249						
+olmocr	docx	0091c5b23fe54b3a7cbe5b0b8c26057b7d70_pg3_pg1.pdf	visual,layout,order-below-peers,pages-below-peers				0.319	0.275	0.980	True		
+olmocr	svg	2d54e996d1247bd36695d872863eefebd8f8_pg4.pdf	text	ok		0.286						
+olmocr	svg	45c04e29eeb3a63f2691a00169dfb963e7cc_pg15.pdf	text	ok		0.286						
+olmocr	docx	58feed658a770073c88cb54453b21a056796_pg42.pdf	layout				0.986	0.296	1.000	True		
+olmocr	pptx	58feed658a770073c88cb54453b21a056796_pg42.pdf	layout				0.944	0.296	1.000	True		
+olmocr	svg	d033158a02041666c96370b67f936225f236_pg8.pdf	text	ok		0.309						
+olmocr	svg	26f221a3e03a0084c486be718476250c9247_pg2_pg1.pdf	text	ok		0.311						
+olmocr	docx	c6673ff697b68e60ac8cd8ed9ee66cfe3c2b_pg3_pg1.pdf	layout				0.604	0.322	0.924	True		
+olmocr	svg	58feed658a770073c88cb54453b21a056796_pg42.pdf	text,visual	ok		0.722	0.346					
+olmocr	docx	c2b2651d009548e28e74e7e7830ac5818dae_pg6.pdf	visual,pages-below-peers				0.350	0.888	1.000	True		
+olmocr	txt	008d1dbe3c5a5fd2bac6e4f29acc45e711aa_pg8_pg1.pdf	text	ok		0.353						
+olmocr	svg	493cf8f12fa91a8b75001c9a43a22a308f0d_pg7_pg1.pdf	text	ok		0.356						
+olmocr	pptx	105e91a0c9e26af4bb6fc23e13067d596a81_pg1_pg1.pdf	layout				0.916	0.380	0.904	True		
+olmocr	svg	f850354fd0eac39b7382ae1fc12c6ede18aa_pg5.pdf	visual				0.382					
+olmocr	svg	1e532883b6035e22973d523c8b6fcb8854de_pg9.pdf	text	ok		0.420						
+olmocr	svg	9e3b179dbced6899e1b218300fed24a1b00d_pg2_pg1.pdf	text	ok		0.438						
+olmocr	docx	105e91a0c9e26af4bb6fc23e13067d596a81_pg1_pg1.pdf	layout				0.921	0.439	0.914	True		
+olmocr	svg	2e3b2e7d37fe3ad2c9a541a1546f5b9576b7_pg24.pdf	visual				0.447					
+olmocr	svg	b773892dc3e755672b9e085e9eeb8ad18690_pg1_pg1.pdf	visual				0.447					
+olmocr	docx	1529b213d5db3acb5254d34f81d18e060f28_pg1.pdf	visual,order-below-peers,pages-below-peers				0.448	0.597	0.986	True		
+olmocr	svg	863c470240a40ad162e052484aaf68601f9a_pg4_pg1.pdf	text,visual	ok		0.688	0.456					
+olmocr	svg	de5a70a52f98b51f94ad02dda266d1a1e2b6_pg2.pdf	text	ok		0.468						
+olmocr	docx	863c470240a40ad162e052484aaf68601f9a_pg4_pg1.pdf	text,visual,pages-below-peers	ok		0.696	0.475	0.873	0.927	True		
+olmocr	txt	3c0b540d8dab2598af4386b4034c2021f46b_pg4_pg1.pdf	text	ok		0.475						
+olmocr	docx	2e3b2e7d37fe3ad2c9a541a1546f5b9576b7_pg24.pdf	visual-below-peers				0.536	0.702	0.996	True		
+olmocr	svg	7b9b73157809310ba970693297b7b998ee1c_pg19.pdf	text	ok		0.553						
+olmocr	svg	d46c578922389c13e1766994f3fb393a17da_pg15.pdf	text	ok		0.602						
+olmocr	svg	2ad3ead4f2ead0eabe58d10674f3c1bfef6b_pg27.pdf	text	ok		0.607						
+olmocr	svg	f1774abde9c6d1cae0f05bb2c6992e9cca85_pg4.pdf	text	ok		0.625						
+olmocr	svg	ccc11e02dbe24bb40b9884a783927065db41_pg3_pg1.pdf	text	ok		0.638						
+olmocr	svg	7d3aedd0e1d18d0e6d96bcaafea3215bd835_pg8_pg1.pdf	text	ok		0.662						
+olmocr	epub	863c470240a40ad162e052484aaf68601f9a_pg4_pg1.pdf	text,order-below-peers,recall	ok		0.696			0.753	True		
+olmocr	html	863c470240a40ad162e052484aaf68601f9a_pg4_pg1.pdf	text,order-below-peers,precision-below-peers,recall	ok		0.696			0.753			
+olmocr	pptx	863c470240a40ad162e052484aaf68601f9a_pg4_pg1.pdf	text	ok		0.696						
+olmocr	svg	bef02dc2be210b816ef02973edeebe3a9631_pg6_pg1.pdf	text	ok		0.696						
+olmocr	txt	8160caa0f0e21fbd0ef674de8759df133ccf_pg12_pg1.pdf	text	ok		0.719						
+olmocr	xlsx	58feed658a770073c88cb54453b21a056796_pg42.pdf	order-below-peers						0.722	True		
+olmocr	svg	b10f6b5133974c56c2bc89aba97a38bc1072_pg1_pg1.pdf	text	ok		0.725						
+olmocr	svg	cefac431f08bd4639137ee792e7922be2e71_pg49.pdf	text	ok		0.749						
+olmocr	svg	9a61fe7883401ae6a1e4fa506030c59e99ea_pg2.pdf	text	ok		0.750						
+olmocr	md	7d3aedd0e1d18d0e6d96bcaafea3215bd835_pg8_pg1.pdf	text	ok		0.759						
+olmocr	txt	7d3aedd0e1d18d0e6d96bcaafea3215bd835_pg8_pg1.pdf	text	ok		0.759						
+olmocr	svg	0953927d7a3f032c46a2e6d0ead837398a0b_pg20.pdf	text	ok		0.760						
+olmocr	xlsx	f86995c31dc26c1805d2ba57b3695f4730df_pg3_pg1.pdf	order-below-peers						0.763	True		
+olmocr	svg	f86995c31dc26c1805d2ba57b3695f4730df_pg3_pg1.pdf	text	ok		0.766						
+olmocr	svg	5bdc8382ea3a448f126aa671d327bd9e078b_pg4.pdf	text	ok		0.774						
+olmocr	docx	0ee4f7788272e811ae7717b7133770892fe6_pg8.pdf	text	ok		0.775						
+olmocr	epub	0ee4f7788272e811ae7717b7133770892fe6_pg8.pdf	text	ok		0.775						
+olmocr	html	0ee4f7788272e811ae7717b7133770892fe6_pg8.pdf	text	ok		0.775						
+olmocr	md	0ee4f7788272e811ae7717b7133770892fe6_pg8.pdf	text	ok		0.775						
+olmocr	pptx	0ee4f7788272e811ae7717b7133770892fe6_pg8.pdf	text	ok		0.775						
+olmocr	txt	0ee4f7788272e811ae7717b7133770892fe6_pg8.pdf	text	ok		0.775						
+olmocr	svg	033c1efd2c0e15b829f9e9164f0e7bc1fecf_pg5_pg1.pdf	text	ok		0.776						
+olmocr	docx	ccc11e02dbe24bb40b9884a783927065db41_pg3_pg1.pdf	text	ok		0.781						
+olmocr	svg	8bb41f199759c5ce6c2dbbf7fc7dc1d71923_pg28.pdf	text	ok		0.782						
+olmocr	epub	7d3aedd0e1d18d0e6d96bcaafea3215bd835_pg8_pg1.pdf	text	ok		0.784						
+olmocr	html	7d3aedd0e1d18d0e6d96bcaafea3215bd835_pg8_pg1.pdf	text	ok		0.784						
+olmocr	svg	240cc9b2701d8110eac95cc55b06c8198f54_pg10_pg1.pdf	text	ok		0.797						
+olmocr	svg	cf7ccdf54537a970c960851cf1b07124a8e3_pg248_pg1.pdf	text	ok		0.798						
+olmocr	xlsx	8bf7270c7971c46736f4d95f7117dbd9dcff_pg10.pdf	order-below-peers						0.854	True		
+olmocr	xlsx	863c470240a40ad162e052484aaf68601f9a_pg4_pg1.pdf	precision-below-peers						0.887	True		
+olmocr	md	0091c5b23fe54b3a7cbe5b0b8c26057b7d70_pg3_pg1.pdf	order-below-peers						0.937			
+olmocr	xlsx	371cfed48826fdffb18d9e1d5a9010ab0ccf_pg10_pg1.pdf	order-below-peers						0.973	True		
+olmocr	epub	524a695cbe94894cb894b71e9d53142178ef_pg1_pg1.pdf	precision-below-peers						1.000	True		

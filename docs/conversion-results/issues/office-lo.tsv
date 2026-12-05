@@ -1,0 +1,45 @@
+corpus	conversion	file	problems	status	signature	textKept	visual	layout	recall	valid	benchmark	note
+office-lo	pdf	b8e4817d0e500290	text	ok		0.132						
+office-lo	pdf	3a54a9b707e992aa	text	ok		0.139						
+office-lo	pdf	c977ea744a58dbcb	visual,layout				0.324	0.151	1.000	True		
+office-lo	pdf	d38e67d4fc035de3	text	ok		0.160						
+office-lo	pdf	58203c7463463a3b	text	ok		0.166						
+office-lo	pdf	ebc2cea544ae482a	text	ok		0.183						
+office-lo	pdf	cf3e7853abda319f	text	ok		0.184						
+office-lo	pdf	e145ec0070f54b80	text	ok		0.188						
+office-lo	pdf	88d904110573b358	visual,layout-below-peers,order-below-peers,pages-below-peers				0.244	0.509	0.988	True		
+office-lo	pdf	f6b62ed2f9898dbc	visual,layout,pages-below-peers				0.270	0.373	1.000	True		
+office-lo	pdf	ca8d0b971e7eb0b2	layout				0.611	0.342	0.996	True		
+office-lo	pdf	e4798fae9241a585	visual,layout				0.466	0.351	0.999	True		
+office-lo	pdf	254de4f0594e5ec7	layout				0.715	0.393	1.000	True		
+office-lo	pdf	05d7ac4dd7bdd8df	text	ok		0.423						
+office-lo	pdf	f09cd253119e78ba	text	ok		0.465						
+office-lo	pdf	8692ec4e7666e44c	layout,order-below-peers				0.910	0.475	0.940	True		
+office-lo	pdf	1893ff22119f0c98	text	ok		0.502						
+office-lo	pdf	697f1ffec5b2bde3	visual-below-peers,layout-below-peers				0.513	0.550	0.999	True		
+office-lo	pdf	23bf25a9f7965822	text	ok		0.538						
+office-lo	pdf	0794dbeb63243ad9	text	ok		0.569						
+office-lo	pdf	9e43e9098eb47c6e	text	ok		0.584						
+office-lo	pdf	3493dbc49eb32140	text	ok		0.593						
+office-lo	pdf	38d0f44796603a12	text	ok		0.607						
+office-lo	pdf	27dc552354eb4263	text	ok		0.624						
+office-lo	pdf	564de0a06715f06e	text	ok		0.663						
+office-lo	pdf	5bfce1a7eef4bcca	text	ok		0.687						
+office-lo	pdf	de7e1fc1ac028ccb	text	ok		0.693						
+office-lo	pdf	b5912b26235d676a	text	ok		0.696						
+office-lo	pdf	c98b8a8cebb34e92	text	ok		0.708						
+office-lo	pdf	404433e452eee7a3	text	ok		0.709						
+office-lo	pdf	8137e60d026d2beb	text	ok		0.715						
+office-lo	pdf	afb015a5a1008209	text	ok		0.725						
+office-lo	pdf	541a39338c759559	text	ok		0.730						
+office-lo	pdf	ce33281cb0fff66b	text	ok		0.731						
+office-lo	pdf	f6fe8365d570a183	text	ok		0.747						
+office-lo	pdf	b634cc1a6f834269	text	ok		0.753						
+office-lo	pdf	26aae1dfc0b68fa6	text	ok		0.756						
+office-lo	pdf	107825f9e5e2736c	text	ok		0.773						
+office-lo	pdf	3de6e45606dd0182	text	ok		0.773						
+office-lo	pdf	efdc9a1e849f4230	text	ok		0.780						
+office-lo	pdf	27e8110e5f739ea0	text	ok		0.786						
+office-lo	pdf	120205ef785b34c4	text	ok		0.791						
+office-lo	pdf	9ef21c244b875bba	text	ok		0.794						
+office-lo	pdf	62e6d61e65706263	partial	partial								

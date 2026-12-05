@@ -1,0 +1,62 @@
+corpus	conversion	file	problems	status	signature	textKept	visual	layout	recall	valid	benchmark	note
+own-pdf	svg	real/stirling_crop_test.pdf	text	ok		0.000						
+own-pdf	svg	real/tabula_MultiColumn.pdf	text	ok		0.000						
+own-pdf	svg	real/tabula_mednine.pdf	text	ok		0.011						
+own-pdf	svg	latex/tex02_report_hyphenated.pdf	text	ok		0.014						
+own-pdf	svg	src/latex/tex02_report_hyphenated/tex02_report_hyphenated.pdf	text	ok		0.014						
+own-pdf	svg	latex/tex01_paper_twocol.pdf	text	ok		0.028						
+own-pdf	svg	src/latex/tex01_paper_twocol/tex01_paper_twocol.pdf	text	ok		0.028						
+own-pdf	svg	latex/tex03_math_notes.pdf	text	ok		0.053						
+own-pdf	svg	src/latex/tex03_math_notes/tex03_math_notes.pdf	text	ok		0.053						
+own-pdf	docx	lo/d10_newsletter_columns.pdf	visual,layout,pages-below-peers				0.248	0.099	0.979	True		
+own-pdf	docx	real/tabula_m27.pdf	layout,order-below-peers				0.668	0.100	1.000	True		
+own-pdf	pptx	real/tabula_m27.pdf	layout,order-below-peers				0.650	0.101	1.000	True		
+own-pdf	pptx	chrome/web04_longform_blog.pdf	layout				0.793	0.181	1.000	True		
+own-pdf	docx	lo/d30_faq_links.pdf	visual,layout,pages-below-peers				0.282	0.197	1.000	True		
+own-pdf	svg	real/tabula_rotated_page.pdf	text	ok		0.202						
+own-pdf	svg	lo/d31_schedule_landscape.pdf	text,visual-below-peers	ok		0.214	0.539					
+own-pdf	svg	real/tabula_arabic.pdf	text	ok		0.259						
+own-pdf	svg	real/tabula_frx_2012_disclosure.pdf	text,visual	ok		0.269	0.425					
+own-pdf	docx	lo/d34_datasheet.pdf	visual,pages-below-peers				0.296	0.604	0.995	True		
+own-pdf	docx	word/d17_rtl_arabic_hebrew.pdf	visual,layout				0.299	0.383	1.000	True		
+own-pdf	docx	lo/d17_rtl_arabic_hebrew.pdf	visual,layout				0.301	0.393	1.000	True		
+own-pdf	svg	real/tabula_AnimalSounds1.pdf	text	ok		0.333						
+own-pdf	pptx	lo/d10_newsletter_columns.pdf	layout,order-below-peers				0.841	0.382	0.998	True		
+own-pdf	svg	real/tabula_eu-004.pdf	visual				0.386					
+own-pdf	svg	real/stirling_clean_invoice.pdf	visual				0.413					
+own-pdf	svg	lo/d17_rtl_arabic_hebrew.pdf	text	ok		0.430						
+own-pdf	svg	real/tabula_schools.pdf	text	ok		0.431						
+own-pdf	svg	real/tabula_us-017.pdf	text	ok		0.444						
+own-pdf	docx	real/tabula_eu-004.pdf	visual,layout				0.490	0.455	0.997	True		
+own-pdf	svg	real/tabula_offense.pdf	visual				0.457					
+own-pdf	svg	real/tabula_campaign_donors.pdf	text	ok		0.457						
+own-pdf	svg	word/d17_rtl_arabic_hebrew.pdf	text	ok		0.458						
+own-pdf	svg	lo/d05_long_table.pdf	text	ok		0.461						
+own-pdf	txt	real/tabula_eu-021.pdf	text	ok		0.513						
+own-pdf	svg	real/tabula_20.pdf	text	ok		0.519						
+own-pdf	svg	lo/d06_invoice.pdf	text	ok		0.534						
+own-pdf	svg	chrome/web05_invoice.pdf	text	ok		0.596						
+own-pdf	svg	real/tabula_m27.pdf	text	ok		0.607						
+own-pdf	svg	real/tabula_cs-en-us-pbms.pdf	text	ok		0.634						
+own-pdf	svg	real/tabula_argentina_diputados_voting_record.pdf	text	ok		0.673						
+own-pdf	svg	lo/d04_tables_showcase.pdf	text	ok		0.694						
+own-pdf	svg	lo/d28_financial_statement.pdf	text	ok		0.729						
+own-pdf	svg	real/tabula_twotables.pdf	text	ok		0.745						
+own-pdf	svg	lo/d18_cjk.pdf	text	ok		0.750						
+own-pdf	svg	chrome/web02_docs_page.pdf	text	ok		0.780						
+own-pdf	epub	word/d18_cjk.pdf	precision-below-peers						0.826	True		
+own-pdf	epub	real/tabula_m27.pdf	order-below-peers						0.977	True		
+own-pdf	md	real/tabula_m27.pdf	order-below-peers						0.977			
+own-pdf	html	real/tabula_m27.pdf	order-below-peers						0.986			
+own-pdf	epub	src/latex/tex01_paper_twocol/tex01_paper_twocol.pdf	order-below-peers						0.988	True		
+own-pdf	html	src/latex/tex01_paper_twocol/tex01_paper_twocol.pdf	order-below-peers						0.988			
+own-pdf	txt	real/tabula_m27.pdf	order-below-peers						0.989			
+own-pdf	epub	lo/d31_schedule_landscape.pdf	order-below-peers						1.000	True		
+own-pdf	epub	real/tabula_frx_2012_disclosure.pdf	order-below-peers						1.000	True		
+own-pdf	html	lo/d31_schedule_landscape.pdf	order-below-peers						1.000			
+own-pdf	html	real/tabula_frx_2012_disclosure.pdf	order-below-peers						1.000			
+own-pdf	md	lo/d31_schedule_landscape.pdf	order-below-peers						1.000			
+own-pdf	md	real/tabula_frx_2012_disclosure.pdf	order-below-peers						1.000			
+own-pdf	txt	lo/d10_newsletter_columns.pdf	order-below-peers						1.000			
+own-pdf	txt	lo/d31_schedule_landscape.pdf	order-below-peers						1.000			
+own-pdf	txt	real/tabula_frx_2012_disclosure.pdf	order-below-peers						1.000			
