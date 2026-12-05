@@ -256,7 +256,9 @@ public final class ConversionReport {
         }
         OfficeConvert.Result r = OfficeConvert.convertWithResult(in, outDir.resolve("out." + conversion),
                 OfficeConvert.Settings.defaults().timeout(limit));
-        return new Produced(r.partial() ? "partial" : "ok", null, null);
+        String why = String.join("; ", r.warnings());
+        return new Produced(r.partial() ? "partial" : "ok", null,
+                r.partial() && !why.isEmpty() ? why.substring(0, Math.min(300, why.length())) : null);
     }
 
     private static Map<String, Object> runInProcess(ExecutorService pool, Corpus corpus, String conversion, Path in,
