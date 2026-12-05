@@ -96,6 +96,24 @@ class XmpOnlyMetadataTest {
         }
     }
 
+    @Test
+    void xmpValuesLongerThanTheStringLimitAreShortenedInInfoAndXmp() throws Exception {
+        String xmp = "<rdf:RDF xmlns:rdf='" + XmpCarryOver.RDF + "'><rdf:Description xmlns:pdf='" + XmpProperties.PDF
+                + "' xmlns:dc='" + XmpProperties.DC + "'><pdf:Keywords>" + "A".repeat(40_000) + "</pdf:Keywords>"
+                + "<dc:title><rdf:Alt><rdf:li xml:lang='x-default'>" + "&#x65E5;".repeat(20_000)
+                + "</rdf:li></rdf:Alt></dc:title></rdf:Description></rdf:RDF>";
+        RawPdf pdf = RawPdf.page("", "");
+        pdf.add(RawPdf.stream("/Type/Metadata/Subtype/XML", xmp));
+        pdf.set(1, "<</Type/Catalog/Pages 2 0 R/Metadata 5 0 R>>");
+        Path output = dir.resolve("long.pdf");
+        PdfToPdfA.convert(Hostile.write(dir, "long", pdf), output, PdfToPdfA.Options.defaults());
+        VeraPdf.assertCompliant(output, PdfALevel.A2B);
+        try (PDDocument doc = Loader.loadPDF(output.toFile())) {
+            assertTrue(doc.getDocumentInformation().getKeywords().startsWith("AAAA"));
+            assertTrue(doc.getDocumentInformation().getTitle().startsWith("日日"));
+        }
+    }
+
     private static RawPdf sample(boolean invalid) {
         String properties = "<dc:title><rdf:Alt><rdf:li xml:lang='x-default'>Title</rdf:li>"
                 + "<rdf:li xml:lang='fr'>Titre</rdf:li></rdf:Alt></dc:title>"
