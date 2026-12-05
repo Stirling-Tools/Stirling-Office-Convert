@@ -80,11 +80,14 @@ def analysis_cases():
     fid += [{"engine": "e", "corpus": "c", "conversion": "docx", "file": "low", "kind": "text", "order": 0.5,
              "valid": False},
             {"engine": "e", "corpus": "c", "conversion": "svg", "file": "s", "kind": "direct", "visual": 0.1},
-            {"engine": "e", "corpus": "c", "conversion": "pdf", "file": "v", "kind": "direct", "visual": 0.1}]
+            {"engine": "e", "corpus": "c", "conversion": "pdf", "file": "v", "kind": "direct", "visual": 0.1},
+            {"engine": "e", "corpus": "c", "conversion": "pdf", "file": "o", "kind": "reference-office-odf",
+             "visual": 0.1}]
     flagged = {e["file"]: e for e in analysis.problem_list("e", [], fid, {})}
     results.append(("below peers alone is not a problem", "low" not in flagged))
     results.append(("svg visual is not a problem", "s" not in flagged))
     results.append(("pdf visual is a problem", flagged.get("v", {}).get("problems") == ["visual"]))
+    results.append(("odf visual against office is not a problem", "o" not in flagged))
     return results
 
 

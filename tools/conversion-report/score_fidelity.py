@@ -2,7 +2,7 @@ import concurrent.futures, difflib, hashlib, html, json, os, re, shutil, signal,
 from collections import Counter
 from pathlib import Path
 
-SCORER_VERSION = "2026-12-05.6"
+SCORER_VERSION = "2026-12-05.7"
 MAX_PAGES = 20
 MAX_PAGE_WORDS = 50_000
 LAYOUT_TOLERANCE_PT = 18.0
@@ -713,6 +713,9 @@ def declared_pages(src, ext):
         return None, None
 
 
+ODF = {"odt", "ods", "odp", "odg", "fodt", "fods", "fodp", "fodg"}
+
+
 def score(job):
     src, out, conv, key, workdir, engine = job
     t0 = time.time()
@@ -729,7 +732,8 @@ def score(job):
             src_text = source_text(src, ext)
             ref, version = office_reference(key[0], src, ext) if conv == "pdf" else (None, None)
             if ref is not None:
-                row["kind"], row["reference"] = "reference-office", version
+                row["kind"] = "reference-office-odf" if ext in ODF else "reference-office"
+                row["reference"] = version
             else:
                 row["kind"] = "source-text" if src_text is not None else "no-reference"
         if ref is None:
