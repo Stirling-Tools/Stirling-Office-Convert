@@ -58,6 +58,42 @@ public class GuardedRendererTest {
     }
 
     @Test
+    void aShadingWithZeroBitWidthsIsLeftOutAndThePageStillDraws() throws Exception {
+        try (PDDocument doc = new PDDocument()) {
+            PDPage page = new PDPage(new PDRectangle(100, 100));
+            doc.addPage(page);
+            COSStream shading = doc.getDocument().createCOSStream();
+            shading.setInt(COSName.SHADING_TYPE, 4);
+            shading.setItem(COSName.COLORSPACE, COSName.DEVICEGRAY);
+            shading.setInt(COSName.BITS_PER_COORDINATE, 0);
+            shading.setInt(COSName.BITS_PER_COMPONENT, 0);
+            shading.setInt(COSName.BITS_PER_FLAG, 0);
+            COSArray decode = new COSArray();
+            for (int k : new int[] {0, 1, 0, 1, 0, 1}) {
+                decode.add(COSInteger.get(k));
+            }
+            shading.setItem(COSName.DECODE, decode);
+            try (OutputStream o = shading.createOutputStream()) {
+                o.write(new byte[8]);
+            }
+            COSDictionary shadings = new COSDictionary();
+            shadings.setItem(COSName.getPDFName("Sh0"), shading);
+            PDResources res = new PDResources();
+            res.getCOSObject().setItem(COSName.SHADING, shadings);
+            page.setResources(res);
+            PDStream content = new PDStream(doc);
+            try (OutputStream o = content.createOutputStream()) {
+                o.write("/Sh0 sh 1 0 0 rg 10 10 30 30 re f".getBytes(StandardCharsets.US_ASCII));
+            }
+            page.setContents(content);
+            Watched r = new Watched(doc);
+            BufferedImage image = r.draw(0, 1, ImageType.RGB);
+            assertEquals(0xFF0000, image.getRGB(25, 75) & 0xFFFFFF);
+            assertTrue(r.drawer.leftOut());
+        }
+    }
+
+    @Test
     @Timeout(value = 60, unit = TimeUnit.SECONDS)
     void aFormFanOutStopsAtTheBudget() throws IOException {
         try (PDDocument doc = fanOut()) {
