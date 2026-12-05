@@ -109,13 +109,19 @@ final class Story {
                 continue;
             }
             if (!p.rowEnd() || p.level() == 0) {
-                paragraph(p, depth, out);
+                paragraph(p, depth, out, i + 1 < to && ps.get(i + 1).level() == depth);
             }
             i++;
         }
+        if (!carried.isEmpty()) {
+            out.append("<w:p>").append(carried).append("</w:p>");
+            carried.setLength(0);
+        }
     }
 
-    private void paragraph(Par par, int depth, StringBuilder out) throws IOException {
+    private final StringBuilder carried = new StringBuilder();
+
+    private void paragraph(Par par, int depth, StringBuilder out, boolean followed) throws IOException {
         ParagraphProperties props = par.props();
         int istd = props.getIstd();
         CharSequence text = c.src.text;
@@ -133,8 +139,16 @@ final class Story {
         List<Source.Segment> markRun = c.src.segments(Math.max(par.start(), end - 1), end, istd);
         String mark = markRun.isEmpty() ? null : c.src.runs.props(markRun.get(0).chp(), markRun.get(0).sprms());
         String sect = depth == 0 && breaks != null ? breaks.at(end) : null;
+        boolean joined = followed && last == '\r' && sect == null && !breakBefore && !markRun.isEmpty()
+                && markRun.get(0).chp().isFRMarkDel();
+        if (joined) {
+            inline.write(par.start(), contentEnd, end, istd, carried);
+            return;
+        }
         out.append("<w:p>");
         ParaXml.write(out, props, sprms, c.styles.id(istd), numbering, mark, sect, breakBefore);
+        out.append(carried);
+        carried.setLength(0);
         inline.write(par.start(), contentEnd, end, istd, out);
         out.append("</w:p>");
     }
