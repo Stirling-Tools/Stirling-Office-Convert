@@ -57,6 +57,21 @@ class ExactFontWidthTest {
 
     @ParameterizedTest
     @EnumSource(value = PdfALevel.class, names = {"A1B", "A2B"})
+    void cidKeyedCffWhoseFdMatrixIsIdentityUnderAScaledTopMatrixIsRebuilt(PdfALevel level) throws Exception {
+        Path in = dir.resolve("in.pdf");
+        try (PDDocument d = new PDDocument()) {
+            PDFont font = PDFontFactory.createFont(cidFont(d, cidCff(1, 0, 0, 500, 500, true), 500, 500));
+            assertEquals(FontCheck.Verdict.REBUILD, FontCheck.check(font, Set.of(1, 2), level));
+            FontSamples.page(d, "BT /A 20 Tf 50 700 Td <00010002> Tj ET", font);
+            d.save(in.toFile());
+        }
+        Path out = dir.resolve("out.pdf");
+        PdfToPdfA.convert(in, out, PdfToPdfA.Options.defaults().level(level));
+        VeraPdf.assertCompliant(out, level);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = PdfALevel.class, names = {"A1B", "A2B"})
     void cidKeyedCffWithPerFdNominalWidthsThatAlreadyMatchIsLeftAlone(PdfALevel level) throws Exception {
         Path in = dir.resolve("in.pdf");
         try (PDDocument d = new PDDocument()) {
@@ -229,6 +244,11 @@ class ExactFontWidthTest {
 
     private static byte[] cidCff(double secondFdScale, int firstNominal, int secondNominal, double firstOperand,
             double secondOperand) {
+        return cidCff(secondFdScale, firstNominal, secondNominal, firstOperand, secondOperand, false);
+    }
+
+    private static byte[] cidCff(double secondFdScale, int firstNominal, int secondNominal, double firstOperand,
+            double secondOperand, boolean bothFds) {
         byte[][] glyphs = new byte[GLYPHS][];
         glyphs[0] = concat(num2(0), new byte[] {14});
         for (int g = 1; g < GLYPHS; g++) {
@@ -254,22 +274,26 @@ class ExactFontWidthTest {
         byte[] matrix = secondFdScale == 0 ? new byte[0]
                 : concat(real(secondFdScale), num2(0), num2(0), real(secondFdScale), num2(0), num2(0),
                         new byte[] {12, 7});
-        byte[] probe = index(new byte[][] {cidTop(0, 0, 0, 0)});
+        byte[] topMatrix = bothFds ? concat(new byte[] {30, (byte) 0xA0, 0x01, (byte) 0xFF}, num2(0), num2(0),
+                new byte[] {30, (byte) 0xA0, 0x01, (byte) 0xFF}, num2(0), num2(0), new byte[] {12, 7})
+                : new byte[0];
+        byte[] probe = index(new byte[][] {concat(cidTop(0, 0, 0, 0), topMatrix)});
         int charsetAt = 4 + name.length + probe.length + strings.length + gsubrs.length;
         int fdSelectAt = charsetAt + charset.size();
         int charstringsAt = fdSelectAt + fdSelect.length;
         int fdArrayAt = charstringsAt + charstrings.length;
-        byte[] fdProbe = fdArray(matrix, 0, 0, 0, 0);
+        byte[] first = bothFds ? matrix : new byte[0];
+        byte[] fdProbe = fdArray(first, matrix, 0, 0, 0, 0);
         int priv0At = fdArrayAt + fdProbe.length;
         int priv1At = priv0At + priv0.length;
-        byte[] fdArray = fdArray(matrix, priv0.length, priv0At, priv1.length, priv1At);
-        byte[] topIndex = index(new byte[][] {cidTop(charsetAt, fdSelectAt, charstringsAt, fdArrayAt)});
+        byte[] fdArray = fdArray(first, matrix, priv0.length, priv0At, priv1.length, priv1At);
+        byte[] topIndex = index(new byte[][] {concat(cidTop(charsetAt, fdSelectAt, charstringsAt, fdArrayAt), topMatrix)});
         return concat(new byte[] {1, 0, 4, 4}, name, topIndex, strings, gsubrs, charset.toByteArray(), fdSelect,
                 charstrings, fdArray, priv0, priv1);
     }
 
-    private static byte[] fdArray(byte[] secondMatrix, int size0, int at0, int size1, int at1) {
-        return index(new byte[][] {concat(int5(size0), int5(at0), new byte[] {18}),
+    private static byte[] fdArray(byte[] firstMatrix, byte[] secondMatrix, int size0, int at0, int size1, int at1) {
+        return index(new byte[][] {concat(firstMatrix, int5(size0), int5(at0), new byte[] {18}),
                 concat(secondMatrix, int5(size1), int5(at1), new byte[] {18})});
     }
 
