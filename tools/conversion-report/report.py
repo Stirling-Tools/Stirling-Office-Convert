@@ -43,8 +43,10 @@ COLUMNS = ("| {first} | Engine | Files | Converted | Clean | Refused | Failed | 
 LEGEND = """**Converted**: produced output (clean or partial). **Clean**: no truncation, fallback or reduced level.
 **Refused**: declined with a reason (encrypted, unsupported, unreadable). **Failed**: crash, timeout, or PDF/A output
 that veraPDF rejects. **Text kept**: share of the source's words found in the output, averaged over files where it
-can be measured. **Time**, **CPU** and **Memory** are per file over converted files. Each file is converted by a fresh
-process, so times include process start-up, and memory is the process's peak resident set size. **Head to head**
+can be measured. **Time**, **CPU** and **Memory** are per file over converted files. Office Convert and LibreOffice
+run warm in one long-lived process each; the first file of each conversion after a start is not timed. Memory is the
+peak resident set size during the file; LibreOffice keeps memory between files, so its figure is closer to a
+running peak. Other tools start a fresh process per file. **Head to head**
 compares text kept on the files every engine converted, counting a win when one engine keeps at least 2 points more."""
 
 

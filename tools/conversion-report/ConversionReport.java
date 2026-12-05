@@ -370,8 +370,10 @@ public final class ConversionReport {
                     new Outcome("unsupported", 0, 0, null, "not supported by " + engine), new Measured(0, 0, null, null));
         }
         boolean fresh = worker == null || !worker.process().isAlive();
+        // Office Convert enforces the timeout itself, so silence past it means stuck; LibreOffice has none of its own.
+        boolean ownTimeout = !engine.equals("libreoffice");
         String[] f = call(engine, opts, String.join("\t", "convert", conversion, local.toString(), outDir.toString(),
-                String.valueOf(timeout)), work.resolve("result.tsv"), timeout + 30);
+                String.valueOf(timeout)), work.resolve("result.tsv"), ownTimeout ? timeout + 30 : timeout);
         // First file after a worker start, or first of its conversion in this worker: not warm, so not timed.
         boolean cold = (worker != null && worker.warmed().add(conversion)) || fresh;
         Measured measured = new Measured(0, 0, null, null);
@@ -379,7 +381,8 @@ public final class ConversionReport {
         if (f == null || f.length < 7) {
             boolean died = f != null && f.length == 1;
             Produced produced = died ? new Produced("crash", null, f[0])
-                    : new Produced("stuck", null, "no answer after " + (timeout + 30) + " s");
+                    : ownTimeout ? new Produced("stuck", null, "no answer after " + (timeout + 30) + " s")
+                    : new Produced("timeout", null, "killed after " + timeout + " s");
             outcome = safeAssess(conversion, local, outDir, produced);
         } else {
             measured = new Measured(Long.parseLong(f[3]), Long.parseLong(f[4]),
