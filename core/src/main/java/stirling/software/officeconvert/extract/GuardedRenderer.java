@@ -13,6 +13,8 @@ import java.util.Map;
 import java.util.Set;
 
 import org.apache.fontbox.FontBoxFont;
+import org.apache.commons.logging.Log;
+import org.apache.commons.logging.LogFactory;
 import org.apache.pdfbox.contentstream.operator.Operator;
 import org.apache.pdfbox.cos.COSBase;
 import org.apache.pdfbox.cos.COSDictionary;
@@ -38,6 +40,8 @@ import org.apache.pdfbox.util.Vector;
 import stirling.software.officeconvert.memory.Admission;
 
 public class GuardedRenderer extends PDFRenderer {
+
+    private static final Log LOG = LogFactory.getLog(GuardedRenderer.class);
 
     public static final int MAX_ANNOTATIONS = 10_000;
 
@@ -189,6 +193,9 @@ public class GuardedRenderer extends PDFRenderer {
                     throw e;
                 }
                 getLinePath().reset();
+                if (!left) {
+                    Warnings.leftOut(LOG, "Part of a page drawing was left out: its data could not be read", e);
+                }
                 left = true;
             } catch (RuntimeException e) {
                 getLinePath().reset();
