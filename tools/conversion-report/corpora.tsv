@@ -40,3 +40,8 @@ govdocs1-004-pdf	benchmarks/govdocs1-more/files/004	pdf	docx,pptx,html,md,txt,ep
 govdocs1-004	benchmarks/govdocs1-more/files/004	doc,xls,ppt,html,txt,ps	pdf	public	GovDocs1 (Digital Corpora), thread 004
 safedocs-0001	benchmarks/safedocs-cc/files/0001	pdf	docx,html,md,txt,pdfa-2b,xlsx	public	SafeDocs CC-MAIN-2021-31 untruncated web PDFs (Digital Corpora), zip 0001
 verapdf-corpus	pdfa/verapdf-corpus	pdf	pdfa-1b,pdfa-2b,pdfa-2u,pdfa-3b,pdfa-4	public	veraPDF corpus with the Isartor test suite (CC BY 4.0)
+opf-office	office/opf-format-corpus	docx,docm,dotx,doc,dot,rtf,odt,xlsx,xlsm,xlsb,xls,ods,pptx,pptm,ppsx,ppt,pps,odp	pdf	public	OPF format corpus office files (github.com/openpreserve/format-corpus, CC0 unless stated)
+opf-pdf	pdf/opf-format-corpus	pdf	docx,html,md,txt,pdfa-2b,svg	public	OPF format corpus PDFs (github.com/openpreserve/format-corpus, CC0 unless stated)
+pdf-differences	pdf/pdf-differences	pdf	docx,html,md,txt,pdfa-2b,svg	public	PDF Association pdf-differences test files (Apache-2.0)
+arlington	pdf/arlington	pdf	docx,html,md,txt,pdfa-2b,svg	public	PDF Association Arlington model sample PDFs (Apache-2.0)
+doclaynet	benchmarks/doclaynet/files	pdf	docx,html,md,txt,pdfa-2b,xlsx	public	DocLayNet extra single-page PDFs, every 40th by name (IBM, CDLA-Permissive-1.0)

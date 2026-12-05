@@ -13,3 +13,5 @@ safedocs-0000|safedocs-0000|
 govdocs1-004|govdocs1-004-pdf,govdocs1-004|
 safedocs-0001|safedocs-0001|
 verapdf|verapdf-corpus|
+opf|opf-office,opf-pdf,pdf-differences,arlington|
+doclaynet|doclaynet|
