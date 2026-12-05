@@ -82,12 +82,18 @@ def analysis_cases():
             {"engine": "e", "corpus": "c", "conversion": "svg", "file": "s", "kind": "direct", "visual": 0.1},
             {"engine": "e", "corpus": "c", "conversion": "pdf", "file": "v", "kind": "direct", "visual": 0.1},
             {"engine": "e", "corpus": "c", "conversion": "pdf", "file": "o", "kind": "reference-office-odf",
-             "visual": 0.1}]
+             "visual": 0.1},
+            {"engine": "e", "corpus": "c", "conversion": "pdf", "file": "x.xls", "kind": "reference-office",
+             "visual": 0.1, "pageSize": 0},
+            {"engine": "e", "corpus": "c", "conversion": "pdf", "file": "y.xls", "kind": "reference-office",
+             "visual": 0.1, "pageSize": 1}]
     flagged = {e["file"]: e for e in analysis.problem_list("e", [], fid, {})}
     results.append(("below peers alone is not a problem", "low" not in flagged))
     results.append(("svg visual is not a problem", "s" not in flagged))
     results.append(("pdf visual is a problem", flagged.get("v", {}).get("problems") == ["visual"]))
     results.append(("odf visual against office is not a problem", "o" not in flagged))
+    results.append(("excel on other paper is not a problem", "x.xls" not in flagged))
+    results.append(("excel on the same paper is a problem", flagged.get("y.xls", {}).get("problems") == ["visual"]))
     return results
 
 

@@ -62,6 +62,14 @@ def failure_signature(row):
     return row.get("cause") or "no detail recorded"
 
 
+SPREADSHEETS = {"xls", "xlsx", "xlsm", "xlsb", "xlt", "xltx", "ods", "fods", "csv"}
+
+
+def printer_paper(f):
+    return (f.get("kind") == "reference-office" and f.get("pageSize") == 0
+            and f["file"].rsplit(".", 1)[-1].lower() in SPREADSHEETS)
+
+
 def problem_list(engine, rows, fid, scores):
     found = {}
 
@@ -97,7 +105,7 @@ def problem_list(engine, rows, fid, scores):
     below = {}
     for f in scored:
         bad = [k for k in ("visual", "layout") if f.get(k) is not None and f[k] < LOW_FIDELITY
-               and f["conversion"] != "svg" and f.get("kind") != "reference-office-odf"]
+               and f["conversion"] != "svg" and f.get("kind") != "reference-office-odf" and not printer_paper(f)]
         below[(f["corpus"], f["conversion"], f["file"])] = [
             k for k in PEER_METRICS if f.get(k) is not None and (f["corpus"], f["conversion"], k) in peer_mean
             and f[k] < peer_mean[(f["corpus"], f["conversion"], k)] - PEER_MARGIN]

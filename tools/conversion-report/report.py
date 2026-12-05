@@ -293,7 +293,8 @@ ISSUES_LEGEND = f"""Every Office Convert file with an open problem is in a tab-s
 conversion, worst first. A problem is a failure or refusal (`status:…`), partial output, text kept under
 {analysis.LOW_TEXT:.0%} (`text`; not for CSV and Excel, which hold tables only), sampled fidelity with visual or layout
 under {analysis.LOW_FIDELITY} (not for SVG, whose rendering depends on the viewer, nor for ODF sources measured against
-Microsoft Office, whose own ODF import moves page margins) or text recall under
+Microsoft Office, whose own ODF import moves page margins, nor for spreadsheets whose Excel reference came out on other
+paper because the reference machine's printer lacks the paper the sheet asks for) or text recall under
 {analysis.LOW_TEXT:.0%}, a PDF output that does not open, an olmOCR-Bench test failed
 (`olmocr:<test>:<suite>`) or an ICDAR table under {analysis.LOW_FIDELITY} precision or recall. Problems matched by
 `expectations.tsv` move to [issues/waived.tsv](issues/waived.tsv) with their reason. A score
