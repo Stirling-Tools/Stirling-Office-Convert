@@ -43,6 +43,8 @@ final class Repair {
 
     private static final int CFRULE = 0x01B1;
 
+    private static final int FILESHARING = 0x005B;
+
     private static final Map<Integer, Integer> FIXED = Map.ofEntries(Map.entry(0x000C, 2), Map.entry(0x000D, 2),
             Map.entry(0x000F, 2), Map.entry(0x0010, 8), Map.entry(0x0011, 2), Map.entry(0x0012, 2),
             Map.entry(0x0013, 2), Map.entry(0x0019, 2), Map.entry(0x0022, 2), Map.entry(0x002A, 2),
@@ -116,7 +118,7 @@ final class Repair {
                     continue;
                 }
             }
-            Integer fixed = sid == WINDOW2 ? null : FIXED.get(sid);
+            Integer fixed = sid == WINDOW2 ? null : sid == FILESHARING ? sharing(d, at, len) : FIXED.get(sid);
             if (fixed != null && len > fixed) {
                 out.write(d[at]);
                 out.write(d[at + 1]);
@@ -141,6 +143,14 @@ final class Repair {
             changed = true;
         }
         return changed ? out.toByteArray() : null;
+    }
+
+    private static Integer sharing(byte[] d, int at, int len) {
+        if (len < 6) {
+            return null;
+        }
+        int name = u16(d, at + 8);
+        return name == 0 ? 6 : 7 + name <= len ? 7 + name : null;
     }
 
     private static int conditions(byte[] d, int at, int len, ByteArrayOutputStream out, int[] removed) {
