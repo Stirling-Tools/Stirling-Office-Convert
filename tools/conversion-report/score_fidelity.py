@@ -2,7 +2,7 @@ import concurrent.futures, difflib, hashlib, html, json, os, re, shutil, signal,
 from collections import Counter
 from pathlib import Path
 
-SCORER_VERSION = "2026-12-05.5"
+SCORER_VERSION = "2026-12-05.6"
 MAX_PAGES = 20
 MAX_PAGE_WORDS = 50_000
 LAYOUT_TOLERANCE_PT = 18.0
@@ -672,11 +672,45 @@ def first_page_size(pdf):
     return (h, w) if r and int(r.group(1)) % 180 == 90 else (w, h)
 
 
-def page_size_match(ref, out, tolerance=0.02):
-    a, b = first_page_size(ref), first_page_size(out)
+def sizes_match(a, b, tolerance=0.02):
     if not a or not b:
         return None
     return 1.0 if all(abs(x - y) <= tolerance * max(x, y) for x, y in zip(a, b)) else 0.0
+
+
+def page_size_match(ref, out, tolerance=0.02):
+    return sizes_match(first_page_size(ref), first_page_size(out), tolerance)
+
+
+def declared_pages(src, ext):
+    if ext not in ("docx", "docm", "dotx", "pptx", "pptm", "ppsx"):
+        return None, None
+    try:
+        with zipfile.ZipFile(src) as z:
+            names = set(z.namelist())
+            if ext.startswith("doc"):
+                xml = read_part(z, "word/document.xml") if "word/document.xml" in names else ""
+                m = re.search(r"<w:sectPr\b.*?<w:pgSz\b([^>]*)>", xml, re.S)
+                if not m:
+                    return None, None
+                w, h = attribute(m.group(1), "w:w"), attribute(m.group(1), "w:h")
+                return None, (float(w) / 20, float(h) / 20) if w and h else None
+            pres = read_part(z, "ppt/presentation.xml") if "ppt/presentation.xml" in names else ""
+            size = re.search(r"<p:sldSz\b([^>]*)>", pres)
+            ids = re.findall(r"<p:sldId\b[^>]*\br:id=\"([^\"]+)\"", pres)
+            rels = read_part(z, "ppt/_rels/presentation.xml.rels") if "ppt/_rels/presentation.xml.rels" in names else ""
+            targets = dict(re.findall(r"<Relationship\b[^>]*\bId=\"([^\"]+)\"[^>]*\bTarget=\"([^\"]+)\"", rels))
+            visible = 0
+            for rid in ids:
+                part = "ppt/" + targets.get(rid, "").lstrip("/").removeprefix("ppt/")
+                xml = read_part(z, part) if part in names else ""
+                if not re.search(r"<p:sld\b[^>]*\bshow=\"(0|false)\"", xml):
+                    visible += 1
+            cx = attribute(size.group(1), "cx") if size else None
+            cy = attribute(size.group(1), "cy") if size else None
+            return visible or None, (float(cx) / 12700, float(cy) / 12700) if cx and cy else None
+    except (OSError, ValueError, zipfile.BadZipFile, RuntimeError):
+        return None, None
 
 
 def score(job):
@@ -702,6 +736,12 @@ def score(job):
             if conv == "pdf" or conv.startswith("pdfa-"):
                 rc, _, _ = sh(["qpdf", "--check", str(out)], timeout=180)
                 row["valid"], row["pagesOut"] = rc in (0, 3), pages(out)
+                slides, size = declared_pages(src, ext)
+                if slides:
+                    row["pagesDeclared"] = slides
+                    row["pages"] = ratio(min(slides, row["pagesOut"] or 0), max(slides, row["pagesOut"] or 0))
+                if size:
+                    row["pageSize"] = sizes_match(size, first_page_size(out))
             if src_text is not None:
                 row["recall"], row["precision"], row["order"] = text_scores(src_text, output_text(out, conv, out if conv == "pdf" else None))
             return row
@@ -882,6 +922,24 @@ def package_selftest(d):
         "html links and images": (output_objects(htm, "html", d), (1, {"https://example.org/a"})),
         "docx source text": (words(source_text(p, "docx")), ["hello", "world", "boxed"]),
     }
+    sized = d / "sized.docx"
+    with zipfile.ZipFile(sized, "w") as z:
+        z.writestr("word/document.xml", '<w:document><w:body><w:p><w:r><w:t>x</w:t></w:r></w:p><w:sectPr>'
+                   '<w:pgSz w:w="12240" w:h="15840"/></w:sectPr></w:body></w:document>')
+    deck = d / "deck.pptx"
+    with zipfile.ZipFile(deck, "w") as z:
+        z.writestr("ppt/presentation.xml", '<p:presentation><p:sldIdLst><p:sldId id="256" r:id="rId1"/>'
+                   '<p:sldId id="257" r:id="rId2"/><p:sldId id="258" r:id="rId3"/></p:sldIdLst>'
+                   '<p:sldSz cx="9144000" cy="6858000"/></p:presentation>')
+        z.writestr("ppt/_rels/presentation.xml.rels", "<Relationships>" + "".join(
+            f'<Relationship Id="rId{i}" Target="slides/slide{i}.xml"/>' for i in (1, 2, 3)) + "</Relationships>")
+        for i in (1, 2, 3):
+            z.writestr(f"ppt/slides/slide{i}.xml", '<p:sld show="0">' if i == 2 else "<p:sld>")
+    letter, wide = make_pdf(d / "letter.pdf", [[]]), make_pdf(d / "wide.pdf", [[]], size=(720, 540))
+    checks["docx declared page size"] = (declared_pages(sized, "docx"), (None, (612.0, 792.0)))
+    checks["pptx visible slides and size"] = (declared_pages(deck, "pptx"), (2, (720.0, 540.0)))
+    checks["page size matches and differs"] = ((sizes_match((612.0, 792.0), first_page_size(letter)),
+                                                sizes_match((612.0, 792.0), first_page_size(wide))), (1.0, 0.0))
     ok = True
     for name, (got, want) in checks.items():
         good = got == want
