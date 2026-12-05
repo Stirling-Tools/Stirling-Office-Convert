@@ -18,7 +18,7 @@ case "$(uname)" in
   *) cpu=$(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ //'); cores=$(nproc); ram=$(awk '/MemTotal/{print int($2/1048576)}' /proc/meminfo);;
 esac
 commit=$(git -C "$here" rev-parse --short HEAD 2>/dev/null || echo "")
-docker run --rm ${NAME:+--name "$NAME"} --network=none --read-only --cap-drop=ALL --security-opt no-new-privileges --hostname localhost \
+docker run --rm ${CONTAINER_NAME:+--name "$CONTAINER_NAME"} --network=none --read-only --cap-drop=ALL --security-opt no-new-privileges --hostname localhost \
   --user "$(id -u):$(id -g)" --cpus="$cpus" --memory="$mem" --tmpfs /tmp:rw,size=3g \
   -e HOST_CPU="$cpu" -e HOST_CORES="$cores" -e HOST_RAM_GB="$ram" -e REPORT_COMMIT="$commit" -e REPORT_LABEL="$label" \
   -e REPORT_CONTAINER="docker --cpus=$cpus --memory=$mem" -e CHILD_RAM="${CHILD_RAM:-55}" \

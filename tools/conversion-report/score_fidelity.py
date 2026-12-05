@@ -2,7 +2,7 @@ import concurrent.futures, difflib, hashlib, html, json, os, re, shutil, signal,
 from collections import Counter
 from pathlib import Path
 
-SCORER_VERSION = "2026-12-05.3"
+SCORER_VERSION = "2026-12-05.4"
 MAX_PAGES = 20
 GRID_X, GRID_Y = 40, 52
 UNSPACED = "\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U0002fa1f"
@@ -613,6 +613,50 @@ def chromium_maps(svg_dir, png_root, keep_root):
     return maps, len(pgs)
 
 
+REFERENCE_APPS = {ext: app for app, exts in {
+    "word": ("doc", "docx", "docm", "dot", "dotx", "dotm", "rtf", "odt"),
+    "excel": ("xls", "xlsx", "xlsm", "xlsb", "xlt", "xltx", "ods"),
+    "powerpoint": ("ppt", "pptx", "pptm", "pps", "ppsx", "pot", "potx", "odp")}.items() for ext in exts}
+OFFICE_REF = Path(os.environ.get("OFFICE_REF", "/score/src/results/office-ref"))
+_reference_index = {}
+
+
+def office_reference(corpus, src, ext):
+    app = REFERENCE_APPS.get(ext)
+    if app is None:
+        return None, None
+    if app not in _reference_index:
+        rows = {}
+        index = OFFICE_REF / app / "index.jsonl"
+        if index.exists():
+            for line in index.read_text().splitlines():
+                r = json.loads(line)
+                if r.get("status") == "ok":
+                    rows[(r["corpus"], r["digest"])] = r["version"]
+        _reference_index[app] = rows
+    digest = hashlib.sha256(str(src).encode()).hexdigest()[:16]
+    pdf = OFFICE_REF / app / "pdf" / corpus / f"{digest}.pdf"
+    version = _reference_index[app].get((corpus, digest))
+    return (pdf, version) if version and pdf.exists() else (None, None)
+
+
+def first_page_size(pdf):
+    rc, out, _ = sh(["pdfinfo", "-f", "1", "-l", "1", str(pdf)], timeout=60)
+    m = re.search(rb"Page\s+1 size:\s+([\d.]+) x ([\d.]+)", out)
+    r = re.search(rb"Page\s+1 rot:\s+(\d+)", out)
+    if not m:
+        return None
+    w, h = float(m.group(1)), float(m.group(2))
+    return (h, w) if r and int(r.group(1)) % 180 == 90 else (w, h)
+
+
+def page_size_match(ref, out, tolerance=0.02):
+    a, b = first_page_size(ref), first_page_size(out)
+    if not a or not b:
+        return None
+    return 1.0 if all(abs(x - y) <= tolerance * max(x, y) for x, y in zip(a, b)) else 0.0
+
+
 def score(job):
     src, out, conv, key, workdir, engine = job
     t0 = time.time()
@@ -626,8 +670,12 @@ def score(job):
         elif ext == "ps":
             ref, row["kind"] = gs_pdf(src, d / "ref.pdf"), "reference-gs"
         else:
-            ref, src_text = None, source_text(src, ext)
-            row["kind"] = "source-text" if src_text is not None else "no-reference"
+            src_text = source_text(src, ext)
+            ref, version = office_reference(key[0], src, ext) if conv == "pdf" else (None, None)
+            if ref is not None:
+                row["kind"], row["reference"] = "reference-office", version
+            else:
+                row["kind"] = "source-text" if src_text is not None else "no-reference"
         if ref is None:
             if conv == "pdf" or conv.startswith("pdfa-"):
                 rc, _, _ = sh(["qpdf", "--check", str(out)], timeout=180)
@@ -660,6 +708,7 @@ def score(job):
         if out_pdf is not None:
             row["pagesOut"] = pages(out_pdf)
             row["pages"] = ratio(min(row["pagesIn"] or 0, row["pagesOut"] or 0), max(row["pagesIn"] or 0, row["pagesOut"] or 0))
+            row["pageSize"] = page_size_match(ref, out_pdf)
             if unembedded_fonts(ref):
                 row["fontsUnembedded"] = True
             else:
@@ -668,7 +717,8 @@ def score(job):
                 row["visual"], row["inkRecall"], row["inkPrecision"] = visual(render(ref, d / "a"), render(out_pdf, d / "b"), row["pagesIn"], row["pagesOut"], pairs)
                 row["layout"] = layout(words_in, words_out, row["pagesIn"], row["pagesOut"], pairs=pairs)
         if conv != "svg":
-            row["recall"], row["precision"], row["order"] = text_scores(pdf_text(ref), output_text(out, conv, out_pdf))
+            reference_text = src_text if src_text is not None else pdf_text(ref)
+            row["recall"], row["precision"], row["order"] = text_scores(reference_text, output_text(out, conv, out_pdf))
         imgs_in, links_in = pdf_objects(ref, d)
         imgs_out, links_out = output_objects(out, conv, d)
         if conv in ("txt", "csv", "xlsx"):

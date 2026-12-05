@@ -17,7 +17,7 @@ while :; do
   attempt=$((attempt + 1))
   docker rm -f "$name" >/dev/null 2>&1
   started=$(date +%s)
-  LABEL="$label" OUT="$out" NAME="$name" sh "$here/run.sh" --engine="$engine" --limit=0 --only="$corpora" $extra ${EXTRA:-} >> "$out.log" 2>&1 &
+  LABEL="$label" OUT="$out" CONTAINER_NAME="$name" sh "$here/run.sh" --engine="$engine" --limit=0 --only="$corpora" $extra ${EXTRA:-} >> "$out.log" 2>&1 &
   pid=$!
   while kill -0 "$pid" 2>/dev/null; do
     sleep 60
