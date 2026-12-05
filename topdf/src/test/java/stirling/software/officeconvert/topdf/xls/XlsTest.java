@@ -429,6 +429,26 @@ class XlsTest {
     }
 
     @Test
+    void aFileSharingRecordWithTrailingBytesIsTrimmedNotFatal() throws Exception {
+        byte[] data = xls(wb -> wb.createSheet("Shared").createRow(0).createCell(0).setCellValue("Still here"));
+        byte[] stream;
+        try (POIFSFileSystem fs = new POIFSFileSystem(new ByteArrayInputStream(data))) {
+            stream = fs.createDocumentInputStream("Workbook").readAllBytes();
+        }
+        int first = 4 + (stream[2] & 0xFF | (stream[3] & 0xFF) << 8);
+        ByteArrayOutputStream patched = new ByteArrayOutputStream();
+        patched.write(stream, 0, first);
+        patched.write(new byte[] {0x5B, 0, 9, 0, 1, 0, 0, 0, 0, 0, 7, 7, 7}, 0, 13);
+        patched.write(stream, first, stream.length - first);
+        ByteArrayOutputStream file = new ByteArrayOutputStream();
+        try (POIFSFileSystem fs = new POIFSFileSystem()) {
+            fs.createDocument(new ByteArrayInputStream(patched.toByteArray()), "Workbook");
+            fs.writeFilesystem(file);
+        }
+        assertTrue(convert("shared.xls", file.toByteArray()).all().contains("Still here"));
+    }
+
+    @Test
     void theContentDecidesNotTheExtension() throws Exception {
         byte[] data = xls(wb -> wb.createSheet("One").createRow(0).createCell(0).setCellValue("From a stream"));
         ByteArrayOutputStream pdf = new ByteArrayOutputStream();
