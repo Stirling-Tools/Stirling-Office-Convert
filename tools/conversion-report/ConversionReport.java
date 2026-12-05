@@ -1482,6 +1482,10 @@ public final class ConversionReport {
     }
 
     private static List<Path> sample(Corpus corpus, int limit) throws IOException {
+        if (!Files.isDirectory(corpus.dir())) {
+            System.out.printf(Locale.ROOT, "%s: corpus folder %s not found, skipped%n", corpus.id(), corpus.dir());
+            return List.of();
+        }
         List<Path> files;
         try (Stream<Path> s = Files.walk(corpus.dir())) {
             files = s.filter(Files::isRegularFile)
