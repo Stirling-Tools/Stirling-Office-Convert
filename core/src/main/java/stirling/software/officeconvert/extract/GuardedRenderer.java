@@ -184,6 +184,12 @@ public class GuardedRenderer extends PDFRenderer {
             }
             try {
                 super.processOperator(operator, operands);
+            } catch (IOException e) {
+                if (e.getClass() != IOException.class) {
+                    throw e;
+                }
+                getLinePath().reset();
+                left = true;
             } catch (RuntimeException e) {
                 getLinePath().reset();
                 left = true;
