@@ -1,5 +1,7 @@
+import os
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # runs under python3 -I, which drops the script folder
 import analysis
 import score_olmocr as olm
 
