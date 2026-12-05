@@ -69,6 +69,45 @@ class PptSlideFixesTest {
         }
     }
 
+    @Test
+    void aTextureFillHeldInlineIsDrawnNotLeftOut() throws Exception {
+        java.awt.image.BufferedImage red = new java.awt.image.BufferedImage(4, 4, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        for (int x = 0; x < 4; x++) {
+            for (int y = 0; y < 4; y++) {
+                red.setRGB(x, y, 0xFF0000);
+            }
+        }
+        ByteArrayOutputStream png = new ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(red, "png", png);
+        byte[] image = png.toByteArray();
+        byte[] blip = new byte[8 + 17 + image.length];
+        LittleEndian.putUShort(blip, 0, 0x6E00);
+        LittleEndian.putUShort(blip, 2, 0xF01E);
+        LittleEndian.putInt(blip, 4, 17 + image.length);
+        blip[24] = (byte) 0xFF;
+        System.arraycopy(image, 0, blip, 25, image.length);
+        byte[] data = deck(ppt -> {
+            HSLFSlide slide = ppt.createSlide();
+            HSLFAutoShape box = new HSLFAutoShape(ShapeType.RECT);
+            box.setAnchor(new Rectangle2D.Double(100, 100, 300, 200));
+            box.setText("Textured");
+            slide.addShape(box);
+            AbstractEscherOptRecord opt = box.getEscherOptRecord();
+            opt.setEscherProperty(new org.apache.poi.ddf.EscherSimpleProperty(EscherPropertyTypes.FILL__FILLTYPE, 2));
+            org.apache.poi.ddf.EscherComplexProperty inline = new org.apache.poi.ddf.EscherComplexProperty(
+                    EscherPropertyTypes.FILL__PATTERNTEXTURE, false, blip.length);
+            inline.setComplexData(blip);
+            opt.addEscherProperty(inline);
+        });
+        Path in = Fixtures.write(dir, "inline.ppt", data);
+        Path out = dir.resolve("inline.pdf");
+        OfficeToPdf.Result r = OfficeToPdf.convert(in, out, OfficeToPdf.Options.defaults().timeout(Duration.ofMinutes(2)));
+        assertFalse(String.join(" ", r.warnings()).contains("could not be drawn"), r.warnings().toString());
+        try (PDDocument d = Loader.loadPDF(out.toFile())) {
+            assertTrue(new PDFTextStripper().getText(d).contains("Textured"));
+        }
+    }
+
     private static HSLFTextBox text(HSLFSlide slide, String text, double x, double y, double w, double h) {
         HSLFTextBox box = slide.createTextBox();
         box.setText(text);
