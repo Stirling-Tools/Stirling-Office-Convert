@@ -165,7 +165,8 @@ class WindowsOffice:
     def __init__(self, name, restart_every):
         self.name, self.app, self.restart_every = name, WINDOWS_APPS[name], restart_every
         self.proc, self.pid, self.build, self.lines, self.used = None, 0, None, None, 0
-        WINDOWS_WORK.mkdir(parents=True, exist_ok=True)
+        self.work, self.win = WINDOWS_WORK / name, f"C:\\oc-ref\\{name}"
+        self.work.mkdir(parents=True, exist_ok=True)
         (WINDOWS_WORK / "worker.ps1").write_text(WORKER_PS1.replace("\n", "\r\n"))
 
     def start(self):
@@ -206,9 +207,6 @@ class WindowsOffice:
         if self.pid:
             windows_run([POWERSHELL, "-NoProfile", "-NonInteractive", "-Command",
                          f"Stop-Process -Id {self.pid} -Force -ErrorAction SilentlyContinue"])
-        elif force and self.proc:
-            windows_run([POWERSHELL, "-NoProfile", "-NonInteractive", "-Command",
-                         f"Stop-Process -Name {self.app['exe']} -Force -ErrorAction SilentlyContinue"])
         if force:
             time.sleep(2)
         self.proc, self.pid = None, 0
@@ -221,13 +219,15 @@ class WindowsOffice:
     def render(self, src, timeout):
         if self.proc is None or self.proc.poll() is not None or self.used >= self.restart_every:
             self.start()
-        for old in WINDOWS_WORK.glob("in.*"):
-            old.unlink()
-        (WINDOWS_WORK / "out.pdf").unlink(missing_ok=True)
+        for old in list(self.work.glob("in.*")) + [self.work / "out.pdf"]:
+            try:
+                old.unlink(missing_ok=True)
+            except OSError:
+                pass
         ext = src.suffix.lower().lstrip(".")
-        shutil.copyfile(src, WINDOWS_WORK / f"in.{ext}")
+        shutil.copyfile(src, self.work / f"in.{ext}")
         start = time.monotonic()
-        self.proc.stdin.write(f"C:\\oc-ref\\in.{ext}\tC:\\oc-ref\\out.pdf\n")
+        self.proc.stdin.write(f"{self.win}\\in.{ext}\t{self.win}\\out.pdf\n")
         self.proc.stdin.flush()
         self.used += 1
         answer = self._next(timeout)
@@ -236,7 +236,7 @@ class WindowsOffice:
             self.stop(force=True)
             return "timeout", None, ms, f"no answer after {timeout} s"
         status, _, note = answer.partition("\t")
-        pdf = WINDOWS_WORK / "out.pdf"
+        pdf = self.work / "out.pdf"
         if status != "ok" or not pdf.exists() or pdf.stat().st_size == 0:
             self.stop(force=True)
             return "failed", None, ms, note or "no PDF written"
@@ -261,7 +261,7 @@ def main():
     if windows_backend():
         office = WindowsOffice(args.app, args.restart_every)
         version, extensions = office.version(), WINDOWS_APPS[args.app]["extensions"]
-        work = WINDOWS_WORK
+        work = office.work
         do_render, do_kill = (lambda src: office.render(src, args.timeout)), (lambda: office.stop(force=True))
     else:
         app = APPS[args.app]
