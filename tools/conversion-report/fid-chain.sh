@@ -6,6 +6,7 @@ keep=docx,pptx,html,md,txt,epub,xlsx,csv,svg,pdf,pdfa-1b,pdfa-2b,pdfa-2u,pdfa-3b
 for shard in "$@"; do
   EXTRA="--limit=${LIMIT:-30} --keep=$keep" sh "$here/run-shard.sh" "$label" "$engine" "$shard"
   dir="$here/results/$label/$engine/$shard"
+  sh "$here/svg_chromium.sh" "$dir" >> "$dir.fidelity.log" 2>&1 || echo "svg render failed for $shard; SVG rows stay unscored"
   for attempt in 1 2 3; do
     sh "$here/fidelity.sh" "$dir" "$dir/fidelity.jsonl" --workers="${WORKERS:-4}" >> "$dir.fidelity.log" 2>&1 && break
     echo "retry fidelity $label $engine $shard: attempt $attempt failed"
