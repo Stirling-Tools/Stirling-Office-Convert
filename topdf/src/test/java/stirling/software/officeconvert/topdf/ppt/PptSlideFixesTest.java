@@ -69,6 +69,37 @@ class PptSlideFixesTest {
         }
     }
 
+    @Test
+    void aPictureBackgroundIsStretchedNotTiled() throws Exception {
+        java.awt.image.BufferedImage two = new java.awt.image.BufferedImage(2, 1, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        two.setRGB(0, 0, 0xFF0000);
+        two.setRGB(1, 0, 0x0000FF);
+        ByteArrayOutputStream png = new ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(two, "png", png);
+        byte[] data = deck(ppt -> {
+            HSLFSlide slide = ppt.createSlide();
+            slide.setFollowMasterBackground(false);
+            HSLFFill fill = slide.getBackground().getFill();
+            slide.getBackground().getEscherOptRecord().setEscherProperty(
+                    new org.apache.poi.ddf.EscherSimpleProperty(EscherPropertyTypes.FILL__FILLTYPE, 3));
+            try {
+                fill.setPictureData(ppt.addPicture(png.toByteArray(),
+                        org.apache.poi.sl.usermodel.PictureData.PictureType.PNG));
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        });
+        Path out = convert("stretched.ppt", data);
+        try (PDDocument d = Loader.loadPDF(out.toFile())) {
+            java.awt.image.BufferedImage img = new org.apache.pdfbox.rendering.PDFRenderer(d).renderImage(0, 0.5f);
+            int y = img.getHeight() / 2;
+            int left = img.getRGB(img.getWidth() / 4, y) & 0xFFFFFF;
+            int right = img.getRGB(img.getWidth() * 3 / 4, y) & 0xFFFFFF;
+            assertTrue((left >> 16 & 0xFF) > 200 && (left & 0xFF) < 60, Integer.toHexString(left));
+            assertTrue((right & 0xFF) > 200 && (right >> 16 & 0xFF) < 60, Integer.toHexString(right));
+        }
+    }
+
     private static HSLFTextBox text(HSLFSlide slide, String text, double x, double y, double w, double h) {
         HSLFTextBox box = slide.createTextBox();
         box.setText(text);
