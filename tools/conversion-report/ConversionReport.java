@@ -237,7 +237,10 @@ public final class ConversionReport {
         if (conversion.equals("pdf")) {
             OfficeToPdf.Result r = OfficeToPdf.convert(in, outDir.resolve("out.pdf"),
                     OfficeToPdf.Options.defaults().timeout(limit));
-            return new Produced(r.truncated() || r.pageLimitReached() ? "partial" : "ok", null, null);
+            boolean partial = r.truncated() || r.pageLimitReached();
+            String why = String.join("; ", r.warnings());
+            return new Produced(partial ? "partial" : "ok", null,
+                    partial && !why.isEmpty() ? why.substring(0, Math.min(300, why.length())) : null);
         }
         if (conversion.equals("svg")) {
             PdfToSvg.convert(in, outDir.resolve("out.svg"), PdfToSvg.Options.defaults());
