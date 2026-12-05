@@ -31,6 +31,7 @@ import org.apache.poi.hssf.usermodel.HSSFPalette;
 import org.apache.poi.hssf.usermodel.HSSFPatriarch;
 import org.apache.poi.hssf.usermodel.HSSFPicture;
 import org.apache.poi.hssf.usermodel.HSSFPictureData;
+import org.apache.poi.hssf.usermodel.HSSFPolygon;
 import org.apache.poi.hssf.usermodel.HSSFRichTextString;
 import org.apache.poi.hssf.usermodel.HSSFShape;
 import org.apache.poi.hssf.usermodel.HSSFShapeGroup;
@@ -360,7 +361,8 @@ final class DrawingPart {
         String prst = preset(type);
         HSSFRichTextString text = text(s);
         boolean hasText = text != null && !text.getString().isEmpty();
-        if (prst == null) {
+        String path = s instanceof HSSFPolygon polygon ? polygon(polygon) : null;
+        if (prst == null && path == null) {
             if (!hasText) {
                 skipped++;
                 return null;
@@ -368,9 +370,9 @@ final class DrawingPart {
             prst = "rect";
         }
         EscherOptRecord opt = s.getOptRecord();
-        boolean line = prst.equals("line");
-        StringBuilder sp = new StringBuilder("<xdr:spPr>").append(xfrm).append("<a:prstGeom prst=\"").append(prst)
-                .append("\"><a:avLst/></a:prstGeom>");
+        boolean line = path == null && prst.equals("line");
+        StringBuilder sp = new StringBuilder("<xdr:spPr>").append(xfrm).append(path != null ? path
+                : "<a:prstGeom prst=\"" + prst + "\"><a:avLst/></a:prstGeom>");
         if (line || !flag(opt, 0x1BF, 0x10, 0x100000, true)) {
             sp.append("<a:noFill/>");
         } else {
@@ -391,6 +393,28 @@ final class DrawingPart {
         }
         return "<xdr:sp><xdr:nvSpPr><xdr:cNvPr id=\"" + id++ + "\" name=\"Shape\"/><xdr:cNvSpPr/></xdr:nvSpPr>" + sp
                 + (hasText ? body(s, text) : "") + "</xdr:sp>";
+    }
+
+    private static String polygon(HSSFPolygon p) {
+        int[] xs = p.getXPoints();
+        int[] ys = p.getYPoints();
+        if (xs == null || ys == null || xs.length < 2 || xs.length != ys.length || xs.length > MAX_POINTS) {
+            return null;
+        }
+        int last = xs.length - 1;
+        StringBuilder b = new StringBuilder("<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/>"
+                + "<a:rect l=\"0\" t=\"0\" r=\"r\" b=\"b\"/><a:pathLst><a:path w=\"")
+                .append(Math.max(1, p.getDrawAreaWidth())).append("\" h=\"").append(Math.max(1, p.getDrawAreaHeight()))
+                .append("\">");
+        for (int i = 0; i <= last; i++) {
+            String tag = i == 0 ? "moveTo" : "lnTo";
+            b.append("<a:").append(tag).append("><a:pt x=\"").append(xs[i]).append("\" y=\"").append(ys[i])
+                    .append("\"/></a:").append(tag).append('>');
+        }
+        if (xs[0] == xs[last] && ys[0] == ys[last]) {
+            b.append("<a:close/>");
+        }
+        return b.append("</a:path></a:pathLst></a:custGeom>").toString();
     }
 
     private String fill(HSSFSimpleShape s, EscherOptRecord opt) {
@@ -430,6 +454,8 @@ final class DrawingPart {
     }
 
     private static final Map<Integer, String> PRESETS = presets();
+
+    private static final int MAX_POINTS = 65_536;
 
     private static Map<Integer, String> presets() {
         Map<Integer, String> m = new HashMap<>();

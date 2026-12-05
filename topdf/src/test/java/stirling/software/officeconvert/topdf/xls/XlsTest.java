@@ -465,6 +465,25 @@ class XlsTest {
     }
 
     @Test
+    void aPolygonIsDrawnFromItsPoints() throws Exception {
+        byte[] data = xls(wb -> {
+            HSSFSheet s = wb.createSheet("Poly");
+            s.createRow(0).createCell(0).setCellValue("Shapes");
+            org.apache.poi.hssf.usermodel.HSSFPolygon p = s.createDrawingPatriarch()
+                    .createPolygon(new HSSFClientAnchor(0, 0, 0, 0, (short) 1, 2, (short) 6, 12));
+            p.setPolygonDrawArea(100, 100);
+            p.setPoints(new int[] {0, 100, 50, 0}, new int[] {100, 100, 0, 100});
+            p.setFillColor(255, 0, 0);
+            p.setNoFill(false);
+        });
+        Path in = Fixtures.write(dir, "polygon.xls", data);
+        Path out = dir.resolve("polygon.pdf");
+        OfficeToPdf.Result result = OfficeToPdf.convert(in, out, OfficeToPdf.Options.defaults());
+        assertFalse(String.join(" ", result.warnings()).contains("could not be drawn"), result.warnings().toString());
+        assertTrue(hasColour(out, Color.RED));
+    }
+
+    @Test
     void conditionalFormatsComparingWithConstantsAreApplied() throws Exception {
         byte[] data = xls(wb -> {
             HSSFSheet s = wb.createSheet("Scores");
