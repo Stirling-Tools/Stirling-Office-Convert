@@ -1,6 +1,7 @@
 package stirling.software.officeconvert.topdf.doc;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayInputStream;
@@ -54,6 +55,20 @@ class DocTest {
         try (PDDocument pdf = Loader.loadPDF(out.toFile())) {
             return new PDFTextStripper().getText(pdf);
         }
+    }
+
+    @Test
+    void paragraphsWhoseMarksAreDeletedJoinTheNextLikeWordsFinalView() throws IOException {
+        byte[] deleted = Sprms.u8(0x0800, 1);
+        byte[] doc = new WordFixture().para(List.of(WordFixture.run("Gone", deleted)), 0)
+                .para(List.of(WordFixture.run("Also gone", deleted)), 0)
+                .para(List.of(WordFixture.run("start "), WordFixture.run("Joined", deleted)), 0)
+                .para("Kept").build();
+        String xml = body(doc);
+        assertEquals(1, xml.split("<w:p>", -1).length - 1, xml);
+        String text = pdfText(doc, "deleted-marks.doc");
+        assertTrue(text.contains("start Kept"), text);
+        assertFalse(text.contains("Gone"), text);
     }
 
     @Test
