@@ -64,6 +64,7 @@ final class Drawings {
                 Relationships drels = zip.relationships(r.part());
                 new Reader(book, drels, items).root(doc.getDocumentElement());
             }
+            olePreviews(zip.xml(part).getDocumentElement(), rels, items);
         } catch (InterruptedIOException e) {
             throw e;
         } catch (IOException | RuntimeException e) {
@@ -85,6 +86,42 @@ final class Drawings {
             ends.add(end);
         }
         return items.isEmpty() ? NONE : new Drawings(items, ends);
+    }
+
+    private static void olePreviews(Element sheet, Relationships rels, List<Item> out) {
+        Element objects = Dom.kid(sheet, "oleObjects");
+        if (objects == null) {
+            return;
+        }
+        List<Element> found = new ArrayList<>();
+        previews(objects, found, 0);
+        for (Element pr : found) {
+            String id = Dml.attrNs(pr, "id");
+            Relationship r = id == null ? null : rels.get(id);
+            Element anchor = Dom.kid(pr, "anchor");
+            if (r == null || anchor == null || !ActiveContent.mayFollow(r) || out.size() >= 2000) {
+                continue;
+            }
+            Anchor from = Reader.anchor(Dom.kid(anchor, "from"));
+            Anchor to = Reader.anchor(Dom.kid(anchor, "to"));
+            if (from != null && to != null) {
+                out.add(new Item(from, to, 0, 0, 0, 0, null, r.part(), null, null, null, null, 0, null, null, null, 0,
+                        false, false, false, null, null, null, null, null, null, false));
+            }
+        }
+    }
+
+    private static void previews(Element e, List<Element> found, int depth) {
+        if (depth > 8 || found.size() >= 2000) {
+            return;
+        }
+        for (Element k : Dom.kids(e)) {
+            if ("objectPr".equals(k.getLocalName())) {
+                found.add(k);
+            } else {
+                previews(k, found, depth + 1);
+            }
+        }
     }
 
     private static int past(int start, double length, IntToDoubleFunction size, int max) {
@@ -159,7 +196,7 @@ final class Drawings {
             }
         }
 
-        private Anchor anchor(Element e) {
+        static Anchor anchor(Element e) {
             if (e == null) {
                 return null;
             }
