@@ -87,7 +87,9 @@ per-file failures into worklist rows. Add known-good and known-bad cases to `sel
 
 | File | Role |
 |---|---|
-| `ConversionReport.java` | Runner: samples corpora, runs each conversion in a fresh process, measures time, memory and text kept |
+| `ConversionReport.java` | Runner: samples corpora, runs Office Convert in a warm worker JVM (a fresh one after any timeout or crash), measures time, memory and text kept |
+| `lo_worker.py` | Warm LibreOffice worker, driven over UNO with the same filters as the command line |
+| `svg_chromium.sh` | Renders kept SVG pages with headless Chromium for the fidelity scorer (run before `fidelity.sh`) |
 | `measure.py` | Wraps a tool's process for time, CPU and memory |
 | `run.sh`, `run-shard.sh`, `run-all.sh`, `status.sh` | Container launch, shard supervisor with stall recovery, progress |
 | `score_fidelity.py`, `fidelity.sh`, `fid-chain.sh` | Render, layout, text order, page, image and link fidelity of kept outputs |
