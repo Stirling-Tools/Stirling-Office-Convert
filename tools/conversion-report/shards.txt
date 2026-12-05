@@ -5,3 +5,6 @@ pdf-sets-1|tables,olmocr,own-pdf,i18n,decks,unembedded,tex|--part=1/2
 to-pdf|pdfa-mix,office,office-lo,xps-wds,xps-tika,xps-gs,psd-tools,psd-12m,svg-resvg,svg-w3c,ofd,uof-real,wps,eml,msg,msg-omp,mhtml,markdown,epub,text|
 benchmarks-0|olmocr-bench,icdar2013,govdocs1-pdf,govdocs1|--keep=md,xlsx --part=0/2
 benchmarks-1|olmocr-bench,icdar2013,govdocs1-pdf,govdocs1|--keep=md,xlsx --part=1/2
+office-public|poi-office|
+lo-qa-0|lo-qa|--part=0/2
+lo-qa-1|lo-qa|--part=1/2
