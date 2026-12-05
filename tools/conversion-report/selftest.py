@@ -75,6 +75,16 @@ def analysis_cases():
     results.append(("slower flagged", ("d", "slower", "time") in changes))
     unchecked = [{"engine": "e", "corpus": "c", "conversion": "pdfa-2b", "file": "u", "status": "unvalidated"}]
     results.append(("unvalidated is not a problem", analysis.problem_list("e", unchecked, [], {}) == []))
+    fid = [{"engine": "e", "corpus": "c", "conversion": "docx", "file": f"p{i}", "kind": "text", "order": 0.95}
+           for i in range(6)]
+    fid += [{"engine": "e", "corpus": "c", "conversion": "docx", "file": "low", "kind": "text", "order": 0.5,
+             "valid": False},
+            {"engine": "e", "corpus": "c", "conversion": "svg", "file": "s", "kind": "direct", "visual": 0.1},
+            {"engine": "e", "corpus": "c", "conversion": "pdf", "file": "v", "kind": "direct", "visual": 0.1}]
+    flagged = {e["file"]: e for e in analysis.problem_list("e", [], fid, {})}
+    results.append(("below peers alone is not a problem", "low" not in flagged))
+    results.append(("svg visual is not a problem", "s" not in flagged))
+    results.append(("pdf visual is a problem", flagged.get("v", {}).get("problems") == ["visual"]))
     return results
 
 
