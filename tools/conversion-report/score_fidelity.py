@@ -2,8 +2,10 @@ import concurrent.futures, difflib, hashlib, html, json, os, re, shutil, signal,
 from collections import Counter
 from pathlib import Path
 
-SCORER_VERSION = "2026-12-05.4"
+SCORER_VERSION = "2026-12-05.5"
 MAX_PAGES = 20
+MAX_PAGE_WORDS = 50_000
+LAYOUT_TOLERANCE_PT = 18.0
 GRID_X, GRID_Y = 40, 52
 UNSPACED = "\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U0002fa1f"
 WORD = re.compile(f"(?=[^\\W_])[{UNSPACED}]|(?:(?![{UNSPACED}])[^\\W_]){{2,}}")
@@ -141,8 +143,8 @@ def word_boxes(pdf, d):
         for m in re.finditer(r'<word xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yMax="([\d.]+)">(.*?)</word>', page.group(3)):
             x0, y0, x1, y1 = map(float, m.group(1, 2, 3, 4))
             for t in WORD.findall(INVISIBLE.sub("", html.unescape(m.group(5))).lower()):
-                words.append((t, (x0 + x1) / 2 / w, (y0 + y1) / 2 / h))
-        result.append(words[:3000])
+                words.append((t, (x0 + x1) / 2, (y0 + y1) / 2))
+        result.append(words[:MAX_PAGE_WORDS])
     return result
 
 
@@ -156,7 +158,7 @@ def page_shift(src, out):
     return xs[len(xs) // 2], ys[len(ys) // 2]
 
 
-def layout(a_pages, b_pages, n_a, n_b, tol=0.03, pairs=None):
+def layout(a_pages, b_pages, n_a, n_b, tol=LAYOUT_TOLERANCE_PT, pairs=None):
     total = sum(len(src) for src in a_pages)
     placed = 0
     for i, j in (pair_pages(a_pages, b_pages) if pairs is None else pairs):
@@ -427,12 +429,32 @@ def norm_links(urls):
     return out
 
 
+IMAGE_OBJECT = re.compile(rb"(\d+)\s+0\s+obj\s*<<(?:(?!endobj).){0,4000}?/Subtype\s*/Image\b", re.S)
+MASK_REF = re.compile(rb"/S?Mask\s+(\d+)\s+0\s+R")
+INLINE_IMAGE = re.compile(rb"(?<![A-Za-z0-9])BI\s*/(?:W|Width|H|Height|BPC|BitsPerComponent|CS|ColorSpace|IM|ImageMask|F|Filter)\b")
+
+
+def image_count(flat, d):
+    data = flat.read_bytes()
+    images = {m.group(1) for m in IMAGE_OBJECT.finditer(data)}
+    masks = set(MASK_REF.findall(data))
+    inline = 0
+    if len(data) < 64 * 1024 * 1024:
+        plain = d / (flat.stem + "-plain.pdf")
+        sh(["qpdf", "--object-streams=disable", "--stream-data=uncompress", "--decode-level=generalized", str(flat), str(plain)], timeout=180)
+        if plain.exists():
+            inline = len(INLINE_IMAGE.findall(plain.read_bytes()))
+    return len(images - masks) + inline
+
+
 def pdf_objects(pdf, d):
     flat = d / (pdf.stem + "-flat.pdf")
     rc, _, _ = sh(["qpdf", "--object-streams=disable", "--stream-data=preserve", str(pdf), str(flat)], timeout=180)
-    data = flat.read_bytes() if flat.exists() else pdf.read_bytes()
+    if not flat.exists():
+        flat = pdf
+    data = flat.read_bytes()
     links = norm_links(u.decode("latin-1").replace("\\(", "(").replace("\\)", ")") for u in URI_PDF.findall(data))
-    return len(IMG_PDF.findall(data)), links
+    return image_count(flat, d), links
 
 
 def zip_objects(z):
@@ -806,8 +828,35 @@ def selftest(workdir):
         ok &= not bad
         print(f"{name:30s} " + " ".join(f"{k}={v}" for k, v in got.items()) + ("  PASS" if not bad else f"  FAIL {bad}"))
     ok &= package_selftest(d)
+    ok &= image_selftest(d)
     shutil.rmtree(d, ignore_errors=True)
     return ok
+
+
+def image_selftest(d):
+    image = lambda cs, data, extra=b"": (b"<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /" + cs
+                                         + b" /BitsPerComponent 8" + extra + b" /Length %d >>\nstream\n" % len(data)
+                                         + data + b"\nendstream")
+    content = (b"q 100 0 0 100 50 50 cm /Im1 Do Q q 100 0 0 100 200 50 cm /Im2 Do Q "
+               b"q 50 0 0 50 300 300 cm BI /W 1 /H 1 /CS /G /BPC 8 ID \x80 EI Q")
+    objs = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /XObject << /Im1 4 0 R /Im2 6 0 R >> >>"
+            b" /Contents 8 0 R >>",
+            image(b"DeviceRGB", b"\xff\x00\x00", b" /SMask 5 0 R"), image(b"DeviceGray", b"\xff"),
+            image(b"DeviceRGB", b"\x00\xff\x00", b" /SMask 7 0 R"), image(b"DeviceGray", b"\x80"),
+            b"<< /Length %d >>\nstream\n" % len(content) + content + b"\nendstream"]
+    out, offsets = b"%PDF-1.4\n", []
+    for i, o in enumerate(objs, 1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n" % i + o + b"\nendobj\n"
+    xref = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objs) + 1) + b"".join(b"%010d 00000 n \n" % o for o in offsets)
+    out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objs) + 1, xref)
+    pdf = d / "images.pdf"
+    pdf.write_bytes(out)
+    got = pdf_objects(pdf, d)[0]
+    print(f"{'image count, masks and inline':30s} {'PASS' if got == 3 else f'FAIL got {got}, want 3'}")
+    return got == 3
 
 
 def package_selftest(d):
