@@ -9,6 +9,10 @@ import org.apache.poi.ss.util.CellReference;
 
 final class PrintRanges {
 
+    private static final int XLS_LAST_COL = 255;
+
+    private static final int XLS_LAST_ROW = 65535;
+
     private PrintRanges() {}
 
     static List<CellRangeAddress> parse(String area, int lastRow, int lastCol) {
@@ -72,17 +76,19 @@ final class PrintRanges {
             if (a.chars().allMatch(Character::isLetter) && b.chars().allMatch(Character::isLetter)) {
                 int c0 = CellReference.convertColStringToIndex(a);
                 int c1 = CellReference.convertColStringToIndex(b);
-                return valid(new CellRangeAddress(0, Math.max(0, lastRow), Math.min(c0, c1), Math.max(c0, c1)));
+                return valid(edges(new CellRangeAddress(0, Math.max(0, lastRow), Math.min(c0, c1), Math.max(c0, c1)),
+                        lastRow, lastCol));
             }
             if (a.chars().allMatch(Character::isDigit) && b.chars().allMatch(Character::isDigit)) {
                 int r0 = Integer.parseInt(a) - 1;
                 int r1 = Integer.parseInt(b) - 1;
-                return valid(new CellRangeAddress(Math.min(r0, r1), Math.max(r0, r1), 0, Math.max(0, lastCol)));
+                return valid(edges(new CellRangeAddress(Math.min(r0, r1), Math.max(r0, r1), 0, Math.max(0, lastCol)),
+                        lastRow, lastCol));
             }
             CellReference ca = new CellReference(a);
             CellReference cb = new CellReference(b);
-            return valid(new CellRangeAddress(Math.min(ca.getRow(), cb.getRow()), Math.max(ca.getRow(), cb.getRow()),
-                    Math.min(ca.getCol(), cb.getCol()), Math.max(ca.getCol(), cb.getCol())));
+            return valid(edges(new CellRangeAddress(Math.min(ca.getRow(), cb.getRow()), Math.max(ca.getRow(), cb.getRow()),
+                    Math.min(ca.getCol(), cb.getCol()), Math.max(ca.getCol(), cb.getCol())), lastRow, lastCol));
         } catch (RuntimeException e) {
             return null;
         }
@@ -94,5 +100,13 @@ final class PrintRanges {
             return null;
         }
         return r;
+    }
+
+    private static CellRangeAddress edges(CellRangeAddress r, int lastRow, int lastCol) {
+        int row = r.getLastRow() >= XLS_LAST_ROW ? Math.max(r.getFirstRow(), Math.min(r.getLastRow(), lastRow))
+                : r.getLastRow();
+        int col = r.getLastColumn() >= XLS_LAST_COL ? Math.max(r.getFirstColumn(), Math.min(r.getLastColumn(), lastCol))
+                : r.getLastColumn();
+        return new CellRangeAddress(r.getFirstRow(), row, r.getFirstColumn(), col);
     }
 }
