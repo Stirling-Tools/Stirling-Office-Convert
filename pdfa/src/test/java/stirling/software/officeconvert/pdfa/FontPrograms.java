@@ -181,6 +181,11 @@ final class FontPrograms {
     }
 
     static byte[] cff(String fontName, byte[] topExtra, boolean hinted, int headerPadding, double widthFraction) {
+        return cff(fontName, topExtra, hinted, headerPadding, widthFraction, 0);
+    }
+
+    static byte[] cff(String fontName, byte[] topExtra, boolean hinted, int headerPadding, double widthFraction,
+            double nominalWidth) {
         int n = NAMES.size() + 1;
         byte[][] glyphs = new byte[n][];
         glyphs[0] = concat(num2(250), new byte[] {14});
@@ -216,7 +221,7 @@ final class FontPrograms {
             charset.write(sid);
         }
         byte[] charstrings = index(glyphs);
-        byte[] priv = concat(num2(0), new byte[] {20}, num2(0), new byte[] {21});
+        byte[] priv = concat(num2(0), new byte[] {20}, nominalWidth == 0 ? num2(0) : real(nominalWidth), new byte[] {21});
         byte[] probe = index(new byte[][] {concat(topExtra, top(0, 0, 0, 0))});
         int charsetAt = 4 + headerPadding + name.length + probe.length + strings.length + gsubrs.length;
         int charstringsAt = charsetAt + charset.size();

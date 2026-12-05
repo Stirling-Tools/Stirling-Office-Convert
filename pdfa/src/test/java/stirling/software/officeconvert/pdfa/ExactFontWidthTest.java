@@ -83,6 +83,33 @@ class ExactFontWidthTest {
         VeraPdf.assertCompliant(out, level);
     }
 
+    @ParameterizedTest
+    @EnumSource(value = PdfALevel.class, names = {"A1B", "A2B"})
+    void type1CWidthsWithinOneOfTheExactAdvanceButNotOfTheTruncatedOneAreFixed(PdfALevel level) throws Exception {
+        Path in = dir.resolve("in.pdf");
+        try (PDDocument d = new PDDocument()) {
+            COSDictionary font = OutlineCompactionTest.font(d, true);
+            COSDictionary descriptor = (COSDictionary) font.getDictionaryObject(COSName.FONT_DESC);
+            COSStream file = (COSStream) descriptor.getDictionaryObject(COSName.FONT_FILE3);
+            try (OutputStream o = file.createOutputStream(COSName.FLATE_DECODE)) {
+                o.write(FontPrograms.cff("TestCff", new byte[0], false, 0, 0, 0.9));
+            }
+            COSArray widths = (COSArray) font.getDictionaryObject(COSName.WIDTHS);
+            for (int i = 0; i < widths.size(); i++) {
+                float w = ((COSNumber) widths.getObject(i)).floatValue();
+                if (w > 250) {
+                    widths.set(i, new COSFloat(w + 1.8f));
+                }
+            }
+            FontSamples.page(d, "BT /A 20 Tf 50 760 Td (ABC abc) Tj ET", PDFontFactory.createFont(font));
+            d.save(in.toFile());
+        }
+        assertTrue(VeraPdf.failures(in, level).containsKey(widthRule(level)));
+        Path out = dir.resolve("out.pdf");
+        PdfToPdfA.convert(in, out, PdfToPdfA.Options.defaults().level(level));
+        VeraPdf.assertCompliant(out, level);
+    }
+
     @Test
     void type1ExactWidthsComeFromTheDivOperator() throws Exception {
         try (PDDocument d = new PDDocument()) {

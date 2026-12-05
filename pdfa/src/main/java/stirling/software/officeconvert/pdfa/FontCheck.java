@@ -104,6 +104,9 @@ final class FontCheck {
             if (font instanceof PDType1Font && !(font instanceof PDType1CFont) && Math.abs(dict - (long) program) > 1) {
                 return false;
             }
+            if (font instanceof PDType1CFont && Math.abs(dict - font.getWidthFromFont(code)) > 1) {
+                return false;
+            }
         }
         return true;
     }
