@@ -292,10 +292,12 @@ def issues_tsv(entries, columns=ISSUE_COLUMNS):
 ISSUES_LEGEND = f"""Every Office Convert file with an open problem is in a tab-separated worklist, one row per file and
 conversion, worst first. A problem is a failure or refusal (`status:…`), partial output, text kept under
 {analysis.LOW_TEXT:.0%} (`text`; not for CSV and Excel, which hold tables only), sampled fidelity with visual or layout
-under {analysis.LOW_FIDELITY} or text recall under {analysis.LOW_TEXT:.0%}, a fidelity score
-{analysis.PEER_MARGIN} below the mean of its corpus and conversion (`<measure>-below-peers`), an olmOCR-Bench test failed
+under {analysis.LOW_FIDELITY} (not for SVG, whose rendering depends on the viewer) or text recall under
+{analysis.LOW_TEXT:.0%}, a PDF output that does not open, an olmOCR-Bench test failed
 (`olmocr:<test>:<suite>`) or an ICDAR table under {analysis.LOW_FIDELITY} precision or recall. Problems matched by
-`expectations.tsv` move to [issues/waived.tsv](issues/waived.tsv) with their reason. Hashed corpora list the file's
+`expectations.tsv` move to [issues/waived.tsv](issues/waived.tsv) with their reason. A score
+{analysis.PEER_MARGIN} below the mean of its corpus and conversion is shown as `belowPeers` on a row that already has
+a problem, but never opens one by itself. Hashed corpora list the file's
 digest. Rerun a worklist with `FILES=<worklist> run.sh`."""
 
 CAUSES_LEGEND = f"""A **failure** cause groups files by status and error: the error message with numbers, paths and quoted

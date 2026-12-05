@@ -94,19 +94,24 @@ def problem_list(engine, rows, fid, scores):
             if f.get(k) is not None:
                 peers[(f["corpus"], f["conversion"], k)].append(f[k])
     peer_mean = {k: statistics.mean(v) for k, v in peers.items() if len(v) >= MIN_GROUP}
+    below = {}
     for f in scored:
-        bad = [k for k in ("visual", "layout") if f.get(k) is not None and f[k] < LOW_FIDELITY]
-        bad += [k + "-below-peers" for k in PEER_METRICS if k not in bad and f.get(k) is not None
-                and (f["corpus"], f["conversion"], k) in peer_mean
-                and f[k] < peer_mean[(f["corpus"], f["conversion"], k)] - PEER_MARGIN]
+        bad = [k for k in ("visual", "layout") if f.get(k) is not None and f[k] < LOW_FIDELITY
+               and f["conversion"] != "svg"]
+        below[(f["corpus"], f["conversion"], f["file"])] = [
+            k for k in PEER_METRICS if f.get(k) is not None and (f["corpus"], f["conversion"], k) in peer_mean
+            and f[k] < peer_mean[(f["corpus"], f["conversion"], k)] - PEER_MARGIN]
         if f["conversion"] not in TABLE_ONLY and f.get("recall") is not None and f["recall"] < LOW_TEXT:
             bad.append("recall")
-        if f.get("valid") is False:
+        if f.get("valid") is False and (f["conversion"] == "pdf" or f["conversion"].startswith("pdfa-")):
             bad.append("invalid-output")
         if bad:
             e = entry(f["corpus"], f["conversion"], f["file"])
             e["problems"] += bad
             e.update(visual=f.get("visual"), layout=f.get("layout"), recall=f.get("recall"), valid=f.get("valid"))
+    for key, measures in below.items():
+        if measures and key in found:
+            found[key]["belowPeers"] = measures
     for file, s in scores.get("olmocr", {}).get(engine, {}).get("files", {}).items():
         if s["passed"] < s["scored"]:
             suite = file.split("/", 1)[0]
