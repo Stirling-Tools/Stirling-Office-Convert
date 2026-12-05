@@ -465,6 +465,35 @@ class XlsTest {
     }
 
     @Test
+    void aPictureWithAnOutlineKeepsIt() throws Exception {
+        java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(4, 4, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        java.awt.Graphics2D g = img.createGraphics();
+        g.setColor(Color.WHITE);
+        g.fillRect(0, 0, 4, 4);
+        g.dispose();
+        ByteArrayOutputStream png = new ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(img, "png", png);
+        byte[] data = xls(wb -> {
+            HSSFSheet s = wb.createSheet("Framed");
+            int index = wb.addPicture(png.toByteArray(), org.apache.poi.ss.usermodel.Workbook.PICTURE_TYPE_PNG);
+            org.apache.poi.hssf.usermodel.HSSFPicture pic = s.createDrawingPatriarch()
+                    .createPicture(new HSSFClientAnchor(0, 0, 0, 0, (short) 1, 2, (short) 4, 8), index);
+            pic.getOptRecord().setEscherProperty(new org.apache.poi.ddf.EscherSimpleProperty(
+                    org.apache.poi.ddf.EscherPropertyTypes.LINESTYLE__NOLINEDRAWDASH, 0x80008));
+            pic.getOptRecord().setEscherProperty(new org.apache.poi.ddf.EscherSimpleProperty(
+                    org.apache.poi.ddf.EscherPropertyTypes.LINESTYLE__COLOR, 0x000000FF));
+            pic.getOptRecord().setEscherProperty(new org.apache.poi.ddf.EscherSimpleProperty(
+                    org.apache.poi.ddf.EscherPropertyTypes.LINESTYLE__LINEWIDTH, 38100));
+        });
+        String drawing = parts(data).get("xl/drawings/drawing1.xml");
+        assertTrue(drawing != null && drawing.matches("(?s).*<xdr:pic>.*<a:ln w=.*</xdr:pic>.*"), String.valueOf(drawing));
+        Path in = Fixtures.write(dir, "framed.xls", data);
+        Path out = dir.resolve("framed.pdf");
+        OfficeToPdf.convert(in, out, OfficeToPdf.Options.defaults());
+        assertTrue(hasColour(out, Color.RED));
+    }
+
+    @Test
     void conditionalFormatsComparingWithConstantsAreApplied() throws Exception {
         byte[] data = xls(wb -> {
             HSSFSheet s = wb.createSheet("Scores");
