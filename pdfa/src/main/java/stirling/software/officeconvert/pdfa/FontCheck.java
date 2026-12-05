@@ -129,7 +129,8 @@ final class FontCheck {
             List<Map<String, Object>> dicts = cid.getFontDicts();
             Object own = fd >= 0 && fd < dicts.size() ? dicts.get(fd).get("FontMatrix") : null;
             Object first = dicts.isEmpty() ? null : dicts.get(0).get("FontMatrix");
-            if (exact != null && !Objects.equals(own, first)) {
+            if (exact != null && (!Objects.equals(own, first) || own instanceof List<?> m && !m.isEmpty()
+                    && m.get(0) instanceof Number n && (float) n.doubleValue() != 0.001f)) {
                 return Double.NaN;
             }
         }
