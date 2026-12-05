@@ -160,6 +160,17 @@ class SilentLossTest {
     }
 
     @Test
+    void anIdOfEmptyStringsIsReplaced() throws Exception {
+        RawPdf raw = RawPdf.page(RawPdf.helvetica(), "BT /F1 12 Tf 72 700 Td (Id) Tj ET");
+        raw.trailerExtra = "/ID[<><>]";
+        Path in = dir.resolve("empty-id.pdf");
+        Files.write(in, raw.bytes());
+        Path out = dir.resolve("empty-id-out.pdf");
+        PdfToPdfA.convert(in, out);
+        VeraPdf.assertCompliant(out, PdfALevel.A2B);
+    }
+
+    @Test
     void theDocumentOverloadWaitsForAdmissionAndWritesNothingOnTimeout() throws Exception {
         int slots = Admission.jvm().status().slots();
         CountDownLatch entered = new CountDownLatch(slots);
