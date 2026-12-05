@@ -1,5 +1,3 @@
-# Warm LibreOffice worker for ConversionReport: one soffice kept running, driven over UNO, one job per stdin line:
-# convert <conversion> <in> <outdir> <timeout> <result>. Writes: status, level, note, ms, cpuMs, heapMB, rssMB.
 import os
 import re
 import subprocess
@@ -13,7 +11,6 @@ PROFILE = "/tmp/lo-profile"
 PIPE = "ocreport"
 EXPORT = 0x2
 PREFERRED = 0x10000000
-# Same filters as the command-line route in ConversionReport.command().
 FILTERS = {
     "docx": ("writer_pdf_import", "MS Word 2007 XML", "docx"),
     "pptx": ("impress_pdf_import", "Impress MS PowerPoint 2007 XML", "pptx"),
@@ -67,14 +64,16 @@ def cpu_ms(pid):
         fields = open(f"/proc/{pid}/stat").read().rsplit(")", 1)[1].split()
         return (int(fields[11]) + int(fields[12])) * 1000 // os.sysconf("SC_CLK_TCK")
     except (OSError, IndexError, ValueError, TypeError):
-        return 0
+        return None
 
 
 def reset_peak(pid):
     try:
-        open(f"/proc/{pid}/clear_refs", "w").write("5")
+        with open(f"/proc/{pid}/clear_refs", "w") as f:
+            f.write("5")
+        return True
     except (OSError, TypeError):
-        pass
+        return False
 
 
 def peak_mb(pid):
@@ -86,7 +85,6 @@ def peak_mb(pid):
 
 
 def export_filter(smgr, ctx, service, ext):
-    """The export filter LibreOffice itself would pick for this document type and extension, preferred first."""
     ff = smgr.createInstanceWithContext("com.sun.star.document.FilterFactory", ctx)
     td = smgr.createInstanceWithContext("com.sun.star.document.TypeDetection", ctx)
     found = []
@@ -154,7 +152,8 @@ def main():
     for line in sys.stdin:
         job = line.rstrip("\n").split("\t")
         conversion, src, out_dir, result = job[1], job[2], job[3], job[-1]
-        reset_peak(pid)
+        open(result + ".started", "w").close()
+        per_file = reset_peak(pid)
         cpu0, t0 = cpu_ms(pid), time.perf_counter()
         try:
             status, note = convert(desktop, smgr, ctx, conversion, src, out_dir)
@@ -165,8 +164,10 @@ def main():
             if "Disposed" in name or "RuntimeException" in name and not office_pid():
                 status = "crash"
         ms = round((time.perf_counter() - t0) * 1000)
-        cols = [status, "", (note or "").replace("\t", " ").replace("\n", " "), str(ms), str(cpu_ms(pid) - cpu0), "",
-                "" if peak_mb(pid) is None else str(peak_mb(pid))]
+        cpu1 = cpu_ms(pid)
+        peak = peak_mb(pid) if per_file else None
+        cols = [status, "", (note or "").replace("\t", " ").replace("\n", " "), str(ms),
+                "" if cpu0 is None or cpu1 is None else str(cpu1 - cpu0), "", "" if peak is None else str(peak)]
         with open(result + ".tmp", "w") as f:
             f.write("\t".join(cols))
         os.replace(result + ".tmp", result)

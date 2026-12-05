@@ -43,11 +43,15 @@ COLUMNS = ("| {first} | Engine | Files | Converted | Clean | Refused | Failed | 
 LEGEND = """**Converted**: produced output (clean or partial). **Clean**: no truncation, fallback or reduced level.
 **Refused**: declined with a reason (encrypted, unsupported, unreadable). **Failed**: crash, timeout, or PDF/A output
 that veraPDF rejects. **Text kept**: share of the source's words found in the output, averaged over files where it
-can be measured. **Time**, **CPU** and **Memory** are per file over converted files. Office Convert and LibreOffice
-run warm in one long-lived process each; the first file of each conversion after a start is not timed. Memory is the
-peak resident set size during the file; LibreOffice keeps memory between files, so its figure is closer to a
-running peak. Other tools start a fresh process per file. **Head to head**
-compares text kept on the files every engine converted, counting a win when one engine keeps at least 2 points more."""
+can be measured; text that does not print (hidden text, hidden sheets, rows, columns and slides, unused headers) is
+not counted. **Time**, **CPU** and **Memory** are per file over converted files. Office Convert and LibreOffice
+run warm in one long-lived process each; the first file of each conversion after a start is not timed. A crash, timeout
+or hang is run once more in a fresh process and only the second result is recorded. Memory is the peak resident set
+size of the engine's process while it converted the file, which includes what a warm process still held from earlier
+files; it is left empty when the peak cannot be reset for each file. Other tools start a fresh process per file, so
+their times include start-up. A PDF/A output that veraPDF could not check is counted as neither converted nor failed.
+**Head to head** compares text kept on the files every engine converted, counting a win when one engine keeps at least
+2 points more."""
 
 
 MAX_PAGES = 100_000
@@ -58,14 +62,17 @@ FIDELITY = [("valid", "Valid"), ("visual", "Visual"), ("layout", "Layout"), ("re
 FIDELITY_LEGEND = """Fidelity is scored on a sample of up to 30 files per corpus and conversion, the same files for every
 engine, with poppler, qpdf, Ghostscript and LibreOffice in the same locked-down container. Scores are 0 to 1, higher is
 better, averaged over the files where the measure applies. **Valid**: the output opens cleanly (zip test or qpdf check).
-**Visual**: page renders compared as ink on a 40 by 52 grid; a missing page scores 0. **Layout**: share of source words
-on the same page within 3% of their place. **Text recall** and **Text precision**: words of the source found in the
-output, and words of the output found in the source. **Order**: share of source words in the same order. **Pages**:
+**Visual**: where the ink falls, on a 40 by 52 grid per page, pooled over the first 20 pages: ink both renders
+share over ink either has, so a missing or extra page costs what it carries. **Layout**: share of source words on
+the paired page within 3% of their place. **Text recall** and **Text precision**: words of the source found in the
+output, and words of the output found in the source. **Order**: share of source words in the order poppler reads them. **Pages**:
 page counts agree. **Images**: images in the output against the source, capped at 1. **Links**: source web links kept.
-Word and PowerPoint output is rendered back to PDF with LibreOffice, which may favour LibreOffice's own files. For files
-converted to PDF the reference is LibreOffice's own PDF of the source, so those scores show agreement with LibreOffice,
-not correctness, and LibreOffice is not scored against itself. Layout is compared page by page, so one missing or extra
-page zeroes every page after it."""
+Outputs are compared with the source itself, never with another engine's output: Visual and Layout are scored only
+where the source is a PDF or PostScript file and the output is PDF, PDF/A or SVG, and for Office sources only the text
+read straight from the file and validity are scored. Pages are paired by their words, so an extra or missing page does
+not shift the rest. Visual and Layout are left empty when the source does not render or uses fonts it does not
+embed, since the reference would show a stand-in font. For SVG, Visual compares Chromium's render with poppler's, so
+it is agreement between two renderers."""
 
 
 def engine_name(e):
@@ -133,6 +140,19 @@ def load(run, overlays=()):
     return machines, rows, scores
 
 
+def mixed_versions(rows, fid):
+    mixed = []
+    for name, field, group in (("conversion rows", "measure", rows), ("fidelity rows", "scorer", fid)):
+        by_engine = defaultdict(Counter)
+        for r in group:
+            by_engine[r["engine"]][r.get(field) or "unversioned"] += 1
+        versions = {v for counts in by_engine.values() for v in counts}
+        if len(versions) > 1:
+            mixed.append(f"{name}: " + "; ".join(f"{e} " + ", ".join(f"{v} x{n}" for v, n in sorted(c.items()))
+                                                for e, c in sorted(by_engine.items())))
+    return mixed
+
+
 def load_fidelity(run):
     latest = {}
     if not run.is_dir():
@@ -196,7 +216,7 @@ def stats_row(first, engine, rows):
     failed = sum(r["status"] in FAILED for r in rows)
     good = [r for r in rows if r["status"] in OK]
     q, _ = mean_quality(good)
-    warm = [r for r in good if not r.get("cold")]  # first file per worker and conversion is not timed
+    warm = [r for r in good if not r.get("cold")]
     t = [r["ms"] for r in warm]
     cpu = [r.get("cpuMs") for r in warm]
     mem = [memory(r) for r in good]
@@ -597,9 +617,14 @@ def main():
     parser.add_argument("--baseline")
     parser.add_argument("--baseline-fidelity")
     parser.add_argument("--overlay", action="append", default=[])
+    parser.add_argument("--allow-mixed-versions", action="store_true")
     args = parser.parse_args()
     machines, rows, scores = load(HERE / "results" / args.label, [HERE / "results" / o for o in args.overlay])
     fid = load_fidelity(HERE / "results" / (args.fidelity or f"{args.label}-fid"))
+    mixed = mixed_versions(rows, fid)
+    if mixed and not args.allow_mixed_versions:
+        raise SystemExit("Rows were scored by different versions of the measures, so their numbers do not compare:\n  "
+                         + "\n  ".join(mixed) + "\nRerun the older rows, or pass --allow-mixed-versions.")
     engines = order_engines({r["engine"] for r in rows})
     info = corpora()
     public = {c for c, m in info.items() if m.get("visibility") == "public"}
@@ -613,6 +638,10 @@ def main():
     if args.baseline:
         _, base_rows, base_scores = load(HERE / "results" / args.baseline)
         base_fid = load_fidelity(HERE / "results" / (args.baseline_fidelity or f"{args.baseline}-fid"))
+        mixed = mixed_versions(rows + base_rows, fid + base_fid)
+        if mixed and not args.allow_mixed_versions:
+            raise SystemExit("The baseline was scored by different versions of the measures:\n  " + "\n  ".join(mixed)
+                             + "\nRerun the baseline, or pass --allow-mixed-versions.")
         changes = analysis.compare(REFERENCE, (rows, fid, scores), (base_rows, base_fid, base_scores))
     target = args.target
     target.mkdir(parents=True, exist_ok=True)

@@ -1,10 +1,7 @@
-pdfjs|pdfjs|
-pdf-sets|tables,olmocr,own-pdf,i18n,decks,unembedded,tex|
+pdfjs-0|pdfjs|--part=0/2
+pdfjs-1|pdfjs|--part=1/2
+pdf-sets-0|tables,olmocr,own-pdf,i18n,decks,unembedded,tex|--part=0/2
+pdf-sets-1|tables,olmocr,own-pdf,i18n,decks,unembedded,tex|--part=1/2
 to-pdf|pdfa-mix,office,office-lo,xps-wds,xps-tika,xps-gs,psd-tools,psd-12m,svg-resvg,svg-w3c,ofd,uof-real,wps,eml,msg,msg-omp,mhtml,markdown,epub,text|
-benchmarks|olmocr-bench,icdar2013,govdocs1-pdf,govdocs1|--keep=md,xlsx
-pdfjs-epub|pdfjs|--conversions=epub
-pdfjs-pdfa|pdfjs|--conversions=pdfa-2b
-pdfjs-svg|pdfjs|--conversions=svg
-pdfjs-epub-b|pdfjs|--conversions=epub --part=1/2
-pdfjs-pdfa-b|pdfjs|--conversions=pdfa-2b --part=1/2
-pdfjs-svg-b|pdfjs|--conversions=svg --part=1/2
+benchmarks-0|olmocr-bench,icdar2013,govdocs1-pdf,govdocs1|--keep=md,xlsx --part=0/2
+benchmarks-1|olmocr-bench,icdar2013,govdocs1-pdf,govdocs1|--keep=md,xlsx --part=1/2

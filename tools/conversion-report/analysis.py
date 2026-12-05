@@ -8,6 +8,7 @@ from collections import Counter, defaultdict
 OK = {"ok", "partial"}
 REFUSED = {"refused", "password", "unsupported"}
 FAILED = {"crash", "timeout", "stuck", "invalid"}
+UNMEASURED = {"unvalidated"}
 REFERENCE = "office-convert"
 LOW_TEXT = 0.8
 LOW_FIDELITY = 0.5
@@ -73,6 +74,8 @@ def problem_list(engine, rows, fid, scores):
         if r["engine"] != engine:
             continue
         problems = []
+        if r["status"] in UNMEASURED:
+            continue
         if r["status"] not in OK:
             problems.append("status:" + r["status"])
         elif r["status"] == "partial":
@@ -176,7 +179,7 @@ def failing_elsewhere(problem, key, others):
     verdicts = []
     for measures in others:
         m = measures.get(key)
-        if m is None or m.get("status") == "unsupported":
+        if m is None or m.get("status") == "unsupported" or m.get("status") in UNMEASURED:
             continue
         if problem.startswith("status:") or problem == "partial":
             verdicts.append(m.get("status") not in ("ok",))
@@ -184,8 +187,6 @@ def failing_elsewhere(problem, key, others):
             verdicts.append(m["text"] < LOW_TEXT)
         elif problem in ("visual", "layout") and m.get(problem) is not None:
             verdicts.append(m[problem] < LOW_FIDELITY)
-        elif problem.endswith("-below-peers") and m.get(problem[:-12]) is not None:
-            verdicts.append(m[problem[:-12]] < LOW_FIDELITY)
         elif problem == "recall" and m.get("recall") is not None:
             verdicts.append(m["recall"] < LOW_TEXT)
         elif problem.startswith("olmocr:") and m.get("olmocr") is not None:
@@ -241,7 +242,7 @@ def per_file_measures(engine, rows, fid, scores):
         if r["engine"] == engine:
             m = measures[(r["corpus"], r["conversion"], r["file"])]
             m["status"] = r["status"]
-            m["ms"] = None if r.get("cold") else r.get("ms")  # cold rows are not timed
+            m["ms"] = None if r.get("cold") else r.get("ms")
             if r.get("quality") is not None:
                 m["text"] = r["quality"]
     for f in fid:
@@ -264,6 +265,8 @@ def compare(engine, current, baseline):
     changes = []
     for key in sorted(cur.keys() & base.keys()):
         a, b = base[key], cur[key]
+        if a.get("status") in UNMEASURED or b.get("status") in UNMEASURED:
+            continue
         if "status" in a and "status" in b and (a["status"] in OK) != (b["status"] in OK):
             changes.append({"key": key, "change": "regression" if a["status"] in OK else "improvement",
                             "measure": "status", "before": a["status"], "after": b["status"]})

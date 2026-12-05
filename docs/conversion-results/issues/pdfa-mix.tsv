@@ -1,8 +1,0 @@
-corpus	conversion	file	problems	status	signature	textKept	visual	layout	recall	valid	benchmark	note
-pdfa-mix	pdfa-4	e4661ff197e03e16	status:invalid	invalid	no detail recorded	1.000						
-pdfa-mix	pdfa-2u	be55cc259e6e56f1	text	ok		0.604						
-pdfa-mix	pdfa-1b	7d39c9e04e72f5c2	text	ok		0.762						
-pdfa-mix	pdfa-2b	7d39c9e04e72f5c2	text	ok		0.762						
-pdfa-mix	pdfa-2u	7d39c9e04e72f5c2	text	ok		0.762						
-pdfa-mix	pdfa-3b	7d39c9e04e72f5c2	text	ok		0.762						
-pdfa-mix	pdfa-4	7d39c9e04e72f5c2	text	ok		0.762						

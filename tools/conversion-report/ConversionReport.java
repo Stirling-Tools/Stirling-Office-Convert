@@ -52,13 +52,22 @@ public final class ConversionReport {
 
     private static final Pattern TAG = Pattern.compile("<[^>]*>");
 
-    private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{N}]{2,}");
+    private static final String UNSPACED = "\\p{IsHan}\\p{IsHiragana}\\p{IsKatakana}\\p{IsThai}\\p{IsLao}\\p{IsKhmer}\\p{IsMyanmar}";
+
+    private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{N}&&[" + UNSPACED + "]]|[\\p{L}\\p{N}&&[^" + UNSPACED
+            + "]]{2,}");
+
+    private static final Pattern INVISIBLE = Pattern.compile("[\u00AD\u200B-\u200D\u2060\uFEFF]");
+
+    private static final Set<String> RETRIED = Set.of("crash", "timeout", "stuck");
 
     private static final Set<String> TEXT_INPUTS = Set.of("txt", "text", "log", "asc", "csv", "tsv", "tab", "md",
             "markdown", "html", "htm", "xhtml", "fodt", "fods", "fodp");
 
     private static final Set<String> ZIP_INPUTS = Set.of("docx", "docm", "dotx", "pptx", "pptm", "ppsx", "xlsx",
             "xlsm", "odt", "ott", "ods", "odp", "odg", "epub", "uot", "uos", "uop");
+
+    private static final String MEASURE_VERSION = "2026-12-05.2";
 
     private static final int MAX_WORDS = 200_000;
     private static final int TEXT_PAGES = 300;
@@ -75,7 +84,7 @@ public final class ConversionReport {
 
     private record Produced(String status, String level, String note) {}
 
-    private record Measured(long ms, long cpuMs, Double heapMB, Double rssMB) {}
+    private record Measured(long ms, Long cpuMs, Double heapMB, Double rssMB) {}
 
     private static final Set<String> LO_TO_PDF = Set.of("doc", "docx", "docm", "dot", "dotx", "odt", "ott", "fodt",
             "rtf", "txt", "text", "log", "tab", "csv", "tsv", "html", "htm", "xhtml", "md", "markdown", "xls", "xlsx",
@@ -122,7 +131,9 @@ public final class ConversionReport {
         ExecutorService pool = newPool();
         Set<String> finished = done(out.resolve("files.jsonl"));
         Path inflightFile = out.resolve("inflight");
-        String inflight = Files.exists(inflightFile) ? Files.readString(inflightFile) : null;
+        String[] inflight = Files.exists(inflightFile) ? Files.readString(inflightFile).split("\n") : new String[0];
+        String diedKey = inflight.length > 0 ? inflight[0] : null;
+        int diedRuns = inflight.length > 1 ? Integer.parseInt(inflight[1].strip()) : 1;
         try (PrintWriter files = new PrintWriter(Files.newBufferedWriter(out.resolve("files.jsonl"),
                 StandardOpenOption.CREATE, StandardOpenOption.APPEND))) {
             for (Corpus corpus : corpora) {
@@ -143,19 +154,27 @@ public final class ConversionReport {
                                 || onlyFiles != null && !onlyFiles.contains(key)) {
                             continue;
                         }
-                        if (key.equals(inflight)) {
-                            files.println(json(row(engine, corpus, conversion, in,
-                                    new Outcome("crash", 0, 0, null, "runner died on this file", 0),
-                                    new Measured(0, 0, null, null))));
+                        int runs = key.equals(diedKey) ? diedRuns : 0;
+                        if (runs >= 2) {
+                            Map<String, Object> died = row(engine, corpus, conversion, in,
+                                    new Outcome("crash", 0, 0, null, "runner died on this file twice", 0),
+                                    new Measured(0, null, null, null));
+                            died.put("retried", true);
+                            died.put("firstStatus", "crash");
+                            files.println(json(died));
                             files.flush();
                             continue;
                         }
-                        Files.writeString(inflightFile, key);
+                        Files.writeString(inflightFile, key + "\n" + (runs + 1));
                         Map<String, Object> row = engine.equals("office-convert-inprocess")
                                 ? runInProcess(pool, corpus, conversion, in, work, timeout)
                                 : WARM_ENGINES.contains(engine)
                                         ? runWarm(engine, corpus, conversion, in, work, timeout, opts)
                                         : runProcess(engine, corpus, conversion, in, work, timeout, opts);
+                        if (runs == 1 && !row.containsKey("retried")) {
+                            row.put("retried", true);
+                            row.put("firstStatus", "crash");
+                        }
                         if (keep.contains(conversion)) {
                             List<Path> made = outputs(work.resolve("out"), outputExtension(conversion));
                             if (!made.isEmpty()) {
@@ -280,7 +299,7 @@ public final class ConversionReport {
         List<String> command = command(engine, conversion, local, outDir, work, timeout, opts);
         if (command == null) {
             return row(engine, corpus, conversion, in,
-                    new Outcome("unsupported", 0, 0, null, "not supported by " + engine), new Measured(0, 0, null, null));
+                    new Outcome("unsupported", 0, 0, null, "not supported by " + engine), new Measured(0, null, null, null));
         }
         Path report = work.resolve("measure.json");
         List<String> full = new ArrayList<>(List.of("python3", "-I", script(opts, "measure.py"), String.valueOf(timeout),
@@ -318,21 +337,19 @@ public final class ConversionReport {
         return row(engine, corpus, conversion, in, outcome, measured);
     }
 
-    // Engines run in one long-lived worker, so times are warm; cold rows are flagged and left out of timing.
     private static final Set<String> WARM_ENGINES = Set.of("office-convert", "libreoffice");
 
     private record Worker(Process process, java.io.Writer jobs, Set<String> warmed) {}
 
     private static Worker worker;
 
-    private static Worker startWorker(String engine, Map<String, String> opts) throws IOException {
+    private static Worker startWorker(String engine, Map<String, String> opts, String ram) throws IOException {
         Path tmp = Path.of("/tmp/worker-tmp");
         Files.createDirectories(tmp);
         List<String> cmd = engine.equals("libreoffice")
                 ? List.of("python3", "-I", script(opts, "lo_worker.py"))
-                // Heap is a share of the container limit and shrinks after each file's GC, so peak RSS stays per file.
                 : List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-                        "-XX:MaxRAMPercentage=" + System.getenv().getOrDefault("CHILD_RAM", "55"),
+                        "-XX:MaxRAMPercentage=" + ram,
                         "-XX:MinHeapFreeRatio=5", "-XX:MaxHeapFreeRatio=10", "-Djava.awt.headless=true",
                         "-Djava.io.tmpdir=" + tmp, "-cp", System.getProperty("java.class.path"), "ConversionReport", "--worker=1");
         Process p = new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
@@ -358,6 +375,27 @@ public final class ConversionReport {
 
     private static Map<String, Object> runWarm(String engine, Corpus corpus, String conversion, Path in, Path work,
             int timeout, Map<String, String> opts) throws Exception {
+        boolean fresh = worker == null || !worker.process().isAlive();
+        Map<String, Object> row = attemptWarm(engine, corpus, conversion, in, work, timeout, opts);
+        String first = (String) row.get("status");
+        if (!RETRIED.contains(first)) {
+            return row;
+        }
+        stopWorker(engine);
+        if (fresh) {
+            return row;
+        }
+        row = attemptWarm(engine, corpus, conversion, in, work, timeout, opts);
+        row.put("retried", true);
+        row.put("firstStatus", first);
+        if (RETRIED.contains(row.get("status"))) {
+            stopWorker(engine);
+        }
+        return row;
+    }
+
+    private static Map<String, Object> attemptWarm(String engine, Corpus corpus, String conversion, Path in, Path work,
+            int timeout, Map<String, String> opts) throws Exception {
         deleteTree(work);
         Path inDir = work.resolve("in");
         Path outDir = work.resolve("out");
@@ -367,16 +405,16 @@ public final class ConversionReport {
         Files.copy(in, local);
         if (engine.equals("libreoffice") && command(engine, conversion, local, outDir, work, timeout, opts) == null) {
             return row(engine, corpus, conversion, in,
-                    new Outcome("unsupported", 0, 0, null, "not supported by " + engine), new Measured(0, 0, null, null));
+                    new Outcome("unsupported", 0, 0, null, "not supported by " + engine), new Measured(0, null, null, null));
         }
         boolean fresh = worker == null || !worker.process().isAlive();
-        // Office Convert enforces the timeout itself, so silence past it means stuck; LibreOffice has none of its own.
         boolean ownTimeout = !engine.equals("libreoffice");
+        Path result = work.resolve("result.tsv");
         String[] f = call(engine, opts, String.join("\t", "convert", conversion, local.toString(), outDir.toString(),
-                String.valueOf(timeout)), work.resolve("result.tsv"), ownTimeout ? timeout + 30 : timeout);
-        // First file after a worker start, or first of its conversion in this worker: not warm, so not timed.
+                String.valueOf(timeout)), result, ownTimeout ? timeout + 30 : timeout,
+                ownTimeout ? null : result.resolveSibling(result.getFileName() + ".started"));
         boolean cold = (worker != null && worker.warmed().add(conversion)) || fresh;
-        Measured measured = new Measured(0, 0, null, null);
+        Measured measured = new Measured(0, null, null, null);
         Outcome outcome;
         if (f == null || f.length < 7) {
             boolean died = f != null && f.length == 1;
@@ -385,14 +423,11 @@ public final class ConversionReport {
                     : new Produced("timeout", null, "killed after " + timeout + " s");
             outcome = safeAssess(conversion, local, outDir, produced);
         } else {
-            measured = new Measured(Long.parseLong(f[3]), Long.parseLong(f[4]),
+            measured = new Measured(Long.parseLong(f[3]), f[4].isEmpty() ? null : Long.valueOf(f[4]),
                     f[5].isEmpty() ? null : Double.valueOf(f[5]), f[6].isEmpty() ? null : Double.valueOf(f[6]));
-            if (f[0].equals("crash")) {
-                stopWorker(engine); // a crashed or out-of-memory worker is replaced so it cannot taint later files
-            }
-            // The Office Convert worker scores its own output after timing; LibreOffice's is scored by a Java helper.
             String[] a = f.length >= 10 ? f : assessIn(opts, conversion, local, outDir, work, f);
-            outcome = a == null ? new Outcome(f[0], 0, 0, null, "assessment did not finish", treeSize(outDir))
+            outcome = a == null ? new Outcome(unassessed(conversion, f[0]), 0, 0, null, "assessment did not finish",
+                    treeSize(outDir))
                     : new Outcome(a[0], Integer.parseInt(a[7]), 0, a[8].isEmpty() ? null : Double.valueOf(a[8]),
                             a[2].isEmpty() ? null : a[2], Long.parseLong(a[9]));
         }
@@ -401,18 +436,22 @@ public final class ConversionReport {
         return row;
     }
 
+    private static String unassessed(String conversion, String status) {
+        return conversion.startsWith("pdfa-") && (status.equals("ok") || status.equals("partial")) ? "unvalidated" : status;
+    }
+
     private static Worker assessor;
 
     private static String[] assessIn(Map<String, String> opts, String conversion, Path local, Path outDir, Path work,
             String[] produced) throws Exception {
         if (assessor == null || !assessor.process().isAlive()) {
-            assessor = startWorker("office-convert", opts);
+            assessor = startWorker("office-convert", opts, System.getenv().getOrDefault("ASSESS_RAM", "25"));
         }
         Worker engineWorker = worker;
         worker = assessor;
         try {
             String[] a = call("office-convert", opts, String.join("\t", "assess", conversion, local.toString(),
-                    outDir.toString(), produced[0], produced[1], produced[2]), work.resolve("assess.tsv"), 600);
+                    outDir.toString(), produced[0], produced[1], produced[2]), work.resolve("assess.tsv"), 600, null);
             assessor = worker;
             return a != null && a.length >= 10 ? a : null;
         } finally {
@@ -420,15 +459,16 @@ public final class ConversionReport {
         }
     }
 
-    // Sends one job to the current worker and waits for its result file; null if no answer in time, a one-element
-    // array with the reason if the worker died.
-    private static String[] call(String engine, Map<String, String> opts, String job, Path result, int waitSeconds)
-            throws Exception {
+    private static String[] call(String engine, Map<String, String> opts, String job, Path result, int waitSeconds,
+            Path started) throws Exception {
         Files.deleteIfExists(result);
+        if (started != null) {
+            Files.deleteIfExists(started);
+        }
         for (int attempt = 0; ; attempt++) {
             if (worker == null || !worker.process().isAlive()) {
                 stopWorker(engine);
-                worker = startWorker(engine, opts);
+                worker = startWorker(engine, opts, System.getenv().getOrDefault("CHILD_RAM", "55"));
             }
             try {
                 worker.jobs().write(job + "\t" + result + "\n");
@@ -440,6 +480,11 @@ public final class ConversionReport {
                     throw e;
                 }
             }
+        }
+        long startBy = System.nanoTime() + 120_000_000_000L;
+        while (started != null && !Files.exists(started) && !Files.exists(result) && worker.process().isAlive()
+                && System.nanoTime() < startBy) {
+            Thread.sleep(5);
         }
         long deadline = System.nanoTime() + waitSeconds * 1_000_000_000L;
         while (!Files.exists(result) && worker.process().isAlive() && System.nanoTime() < deadline) {
@@ -454,9 +499,6 @@ public final class ConversionReport {
         return reason;
     }
 
-    // Child side of runWarm, one tab-separated job per stdin line, result written atomically to the job's last field:
-    // convert <conversion> <in> <out> <timeout> <result>  or  assess <conversion> <in> <out> <status> <level> <note> <result>.
-    // Columns: status, level, note, ms, cpuMs, heapMB, rssMB, pages, quality, outputBytes.
     private static void worker() throws IOException {
         List<MemoryPoolMXBean> heap = ManagementFactory.getMemoryPoolMXBeans().stream()
                 .filter(p -> p.getType() == MemoryType.HEAP).toList();
@@ -475,7 +517,7 @@ public final class ConversionReport {
             } else {
                 System.gc();
                 heap.forEach(MemoryPoolMXBean::resetPeakUsage);
-                resetPeakRss();
+                boolean perFile = resetPeakRss();
                 long cpuStart = os.getProcessCpuTime();
                 long start = System.nanoTime();
                 try {
@@ -488,7 +530,7 @@ public final class ConversionReport {
                 cpuMs = (os.getProcessCpuTime() - cpuStart) / 1_000_000;
                 heapMB = String.valueOf(Math.round(heap.stream().mapToLong(m -> m.getPeakUsage().getUsed()).sum()
                         / 104857.6) / 10.0);
-                Double rss = peakRssMB();
+                Double rss = perFile ? peakRssMB() : null;
                 rssMB = rss == null ? "" : String.valueOf(rss);
             }
             Outcome o = safeAssess(job[1], inPath, outDir, p);
@@ -501,12 +543,12 @@ public final class ConversionReport {
         }
     }
 
-    // Linux: writing 5 to clear_refs resets the process's peak resident set size (VmHWM).
-    private static void resetPeakRss() {
+    private static boolean resetPeakRss() {
         try {
             Files.writeString(Path.of("/proc/self/clear_refs"), "5");
+            return true;
         } catch (IOException | RuntimeException e) {
-            // not Linux or not allowed: peak RSS then covers the worker's lifetime
+            return false;
         }
     }
 
@@ -574,8 +616,8 @@ public final class ConversionReport {
         try {
             return assess(conversion, in, outDir, p);
         } catch (Throwable t) {
-            return new Outcome(p.status(), 0, 0, null, "assessment failed: " + t.getClass().getSimpleName(),
-                    treeSize(outDir));
+            return new Outcome(unassessed(conversion, p.status()), 0, 0, null,
+                    "assessment failed: " + t.getClass().getSimpleName(), treeSize(outDir));
         }
     }
 
@@ -616,11 +658,15 @@ public final class ConversionReport {
             pages = pageCount(in);
         } else if (conversion.startsWith("pdfa-")) {
             String flavour = p.level() != null ? p.level() : conversion.substring(5);
-            if (!compliant(main, flavour)) {
-                status = "invalid";
-            }
+            Boolean compliant = compliant(main, flavour);
             q = textRecall(pdfText(in), pdfText(main));
             pages = pageCount(main);
+            if (compliant == null) {
+                return new Outcome("unvalidated", pages, 0, q, "veraPDF could not validate the output", bytes);
+            }
+            if (!compliant) {
+                status = "invalid";
+            }
         } else {
             q = textRecall(pdfText(in), outputText(main));
             pages = pageCount(in);
@@ -628,14 +674,14 @@ public final class ConversionReport {
         return new Outcome(status, pages, 0, q, p.note(), bytes);
     }
 
-    private static boolean compliant(Path pdf, String flavour) {
+    private static Boolean compliant(Path pdf, String flavour) {
         PDFAFlavour f = PDFAFlavour.fromString(flavour);
         try (InputStream s = Files.newInputStream(pdf);
                 PDFAParser parser = Foundries.defaultInstance().createParser(s, f)) {
             ValidationResult v = Foundries.defaultInstance().createValidator(f, false).validate(parser);
             return v.isCompliant();
         } catch (Exception e) {
-            return false;
+            return null;
         }
     }
 
@@ -655,6 +701,7 @@ public final class ConversionReport {
         row.put("outputBytes", outcome.outputBytes() < 0 ? 0 : outcome.outputBytes());
         row.put("pages", outcome.pages());
         row.put("quality", outcome.quality());
+        row.put("measure", MEASURE_VERSION);
         if (outcome.note() != null && corpus.visibility().equals("public")) {
             row.put("note", outcome.note());
         }
@@ -820,7 +867,8 @@ public final class ConversionReport {
         String status;
         if (name.contains("TimedOut") || e instanceof java.io.InterruptedIOException && name.contains("Time")) {
             status = "timeout";
-        } else if (name.equals("UnsupportedFormatException") || e instanceof IllegalArgumentException) {
+        } else if (name.equals("UnsupportedFormatException") || e instanceof IllegalArgumentException
+                && String.valueOf(e.getMessage()).startsWith("No output format")) {
             status = "unsupported";
         } else if (name.contains("Encrypted") || name.contains("Password") || String.valueOf(e.getMessage())
                 .toLowerCase(Locale.ROOT).contains("password")) {
@@ -853,7 +901,8 @@ public final class ConversionReport {
 
     private static Map<String, Integer> words(String text) {
         Map<String, Integer> words = new HashMap<>();
-        var m = WORD.matcher(java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFKC).toLowerCase(Locale.ROOT));
+        var m = WORD.matcher(INVISIBLE.matcher(java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFKC))
+                .replaceAll("").toLowerCase(Locale.ROOT));
         int n = 0;
         while (m.find() && n++ < MAX_WORDS) {
             words.merge(m.group(), 1, Integer::sum);
@@ -885,94 +934,322 @@ public final class ConversionReport {
         }
     }
 
+    private static final Set<String> PLAIN_INPUTS = Set.of("txt", "text", "log", "asc", "csv", "tsv", "tab");
+
+    private static String decoded(Path in) throws IOException {
+        byte[] bytes = Files.readAllBytes(in);
+        try {
+            return StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString();
+        } catch (java.nio.charset.CharacterCodingException e) {
+            return new String(bytes, java.nio.charset.Charset.forName("windows-1252"));
+        }
+    }
+
     private static String sourceText(Path in) throws IOException {
         String ext = extension(in.getFileName().toString());
         if (TEXT_INPUTS.contains(ext) && Files.size(in) < 64L << 20) {
-            String raw = Files.readString(in, StandardCharsets.ISO_8859_1);
-            if (ext.equals("md") || ext.equals("markdown")) {
-                String md = new String(Files.readAllBytes(in), StandardCharsets.UTF_8);
-                md = md.replaceAll("\\]\\([^)\\s]*(\\s+\"[^\"]*\")?\\)", "]").replaceAll("(?m)^\\s*\\[[^\\]]+\\]:.*$", "")
-                        .replaceAll("<https?://[^>]+>", " ");
-                return markupText(md);
+            String raw = decoded(in);
+            if (PLAIN_INPUTS.contains(ext)) {
+                return raw;
             }
-            return ext.equals("txt") || ext.equals("csv")
-                    || ext.equals("tsv") ? new String(Files.readAllBytes(in), StandardCharsets.UTF_8)
-                    : markupText(raw.contains("charset=utf-8") || raw.contains("UTF-8")
-                            ? new String(Files.readAllBytes(in), StandardCharsets.UTF_8) : raw);
+            if (ext.equals("md") || ext.equals("markdown")) {
+                raw = raw.replaceAll("\\]\\([^)\\s]*(\\s+\"[^\"]*\")?\\)", "]").replaceAll("(?m)^\\s*\\[[^\\]]+\\]:.*$", "")
+                        .replaceAll("<https?://[^>]+>", " ");
+            }
+            return markupText(raw);
         }
         if (ZIP_INPUTS.contains(ext)) {
-            return sourceZipText(in, ext);
+            return zipText(in, ext, false);
         }
         return null;
     }
 
+    private static final long MAX_PACKAGE_CHARS = 128L << 20;
     private static final Pattern FALLBACK = Pattern.compile("(?s)<mc:Fallback>.*?</mc:Fallback>");
-    private static final Pattern WORD_PARAGRAPH = Pattern.compile("(?s)<w:p[ >].*?</w:p>");
-    private static final Pattern WORD_PIECE = Pattern.compile("<w:t(?: [^>]*)?>([^<]*)</w:t>|<w:(tab|br|cr)\\b[^>]*/>");
+    private static final Pattern WORD_TOKEN = Pattern.compile("<w:r(?: [^>]*)?>|</w:r>|<w:pPr(?: [^>]*)?>|</w:pPr>"
+            + "|<w:vanish(?: [^>]*)?/>|<w:t(?: [^>]*)?>([^<]*)</w:t>|<w:(?:tab|br|cr)\\b[^>]*/>|</w:p>");
+    private static final Pattern SWITCHED_OFF = Pattern.compile("w:val=\"(?:0|false|off)\"");
+    private static final Pattern SECTION = Pattern.compile("(?s)<w:sectPr(?: [^>/]*)?>.*?</w:sectPr>");
+    private static final Pattern HEADER_REF = Pattern.compile("<w:(header|footer)Reference\\b[^>]*>");
+    private static final Pattern RELATIONSHIP = Pattern.compile("<Relationship\\b[^>]*>");
     private static final Pattern DRAWING_PARAGRAPH = Pattern.compile("(?s)<a:p>.*?</a:p>");
     private static final Pattern DRAWING_PIECE = Pattern.compile("<a:t>([^<]*)</a:t>|<a:br\\b[^>]*/>");
-    private static final Pattern SHARED_STRING = Pattern.compile("(?s)<si>.*?</si>");
+    private static final Pattern HIDDEN_SLIDE = Pattern.compile("<p:sld\\b[^>]*\\bshow=\"(?:0|false)\"");
+    private static final Pattern SHARED_STRING = Pattern.compile("(?s)<si/>|<si>.*?</si>");
+    private static final Pattern PHONETIC = Pattern.compile("(?s)<rPh\\b.*?</rPh>");
     private static final Pattern SHARED_PIECE = Pattern.compile("<t(?: [^>]*)?>([^<]*)</t>");
+    private static final Pattern SHEET = Pattern.compile("<sheet\\b[^>]*>");
+    private static final Pattern SHEET_ID = Pattern.compile("\\b\\w+:id=\"([^\"]*)\"");
+    private static final Pattern COLUMN = Pattern.compile("<col\\b[^>]*>");
+    private static final Pattern ROW = Pattern.compile("(?s)<row\\b([^>/]*)(?:/>|>(.*?)</row>)");
+    private static final Pattern CELL = Pattern.compile("(?s)<c\\b([^>/]*)(?:/>|>(.*?)</c>)");
+    private static final Pattern CELL_VALUE = Pattern.compile("<v>([^<]*)</v>");
     private static final Pattern INLINE_STRING = Pattern.compile("(?s)<is>(.*?)</is>");
     private static final Pattern ODF_INLINE = Pattern.compile("</?text:(span|a|soft-page-break|bookmark[^ >]*)\\b[^>]*>");
     private static final Pattern ODF_HEADER = Pattern.compile("(?s)<style:(header|footer)(-left|-first)?>.*?</style:\\1\\2>");
     private static final Pattern ODF_SPACE = Pattern.compile("<text:(s|tab|line-break)\\b[^>]*/>");
 
-    private static String sourceZipText(Path zip, String ext) {
-        StringBuilder text = new StringBuilder();
+    private static String packageKind(String ext) {
+        return switch (ext) {
+            case "docx", "docm", "dotx" -> "word";
+            case "pptx", "pptm", "ppsx" -> "slides";
+            case "xlsx", "xlsm" -> "sheets";
+            case "odt", "ott", "ods", "odp", "odg" -> "odf";
+            case "epub" -> "epub";
+            default -> "markup";
+        };
+    }
+
+    private static boolean packagePart(String name, String kind) {
+        return switch (kind) {
+            case "word" -> name.matches("word/(document|settings|footnotes|endnotes|header\\d*|footer\\d*)\\.xml"
+                    + "|word/_rels/document\\.xml\\.rels");
+            case "slides" -> name.matches("ppt/slides/slide\\d+\\.xml");
+            case "sheets" -> name.matches("xl/workbook\\.xml|xl/_rels/workbook\\.xml\\.rels|xl/sharedStrings\\.xml"
+                    + "|xl/worksheets/[^/]+\\.xml");
+            case "odf" -> name.equals("content.xml") || name.equals("styles.xml");
+            case "epub" -> name.endsWith(".xhtml") || name.endsWith(".html") || name.endsWith(".htm");
+            default -> name.endsWith(".xml") && !name.startsWith("META-INF");
+        };
+    }
+
+    private static String zipText(Path zip, String ext, boolean values) {
+        String kind = packageKind(ext);
+        Map<String, String> parts = new java.util.TreeMap<>();
+        long size = 0;
         try (ZipInputStream z = new ZipInputStream(Files.newInputStream(zip))) {
             ZipEntry e;
-            while ((e = z.getNextEntry()) != null && text.length() < 32 << 20) {
-                String name = e.getName();
-                String part = sourcePart(name, ext);
-                if (part == null) {
+            while ((e = z.getNextEntry()) != null) {
+                if (!packagePart(e.getName(), kind)) {
                     continue;
                 }
                 ByteArrayOutputStream bytes = new ByteArrayOutputStream();
                 z.transferTo(bytes);
-                String xml = bytes.toString(StandardCharsets.UTF_8);
-                switch (part) {
-                    case "word" -> joined(FALLBACK.matcher(xml).replaceAll(""), WORD_PARAGRAPH, WORD_PIECE, text);
-                    case "drawing" -> joined(FALLBACK.matcher(xml).replaceAll(""), DRAWING_PARAGRAPH, DRAWING_PIECE, text);
-                    case "shared" -> joined(xml, SHARED_STRING, SHARED_PIECE, text);
-                    case "sheet" -> {
-                        var m = INLINE_STRING.matcher(xml);
-                        while (m.find()) {
-                            var piece = SHARED_PIECE.matcher(m.group(1));
-                            while (piece.find()) {
-                                text.append(unescape(piece.group(1)));
-                            }
-                            text.append(' ');
-                        }
-                    }
-                    case "odf" -> text.append(odfText(xml)).append(' ');
-                    case "odf-styles" -> {
-                        var m = ODF_HEADER.matcher(xml);
-                        while (m.find()) {
-                            text.append(odfText(m.group())).append(' ');
-                        }
-                    }
-                    default -> text.append(markupText(xml)).append(' ');
+                size += bytes.size();
+                if (size > MAX_PACKAGE_CHARS) {
+                    return null;
                 }
+                parts.put(e.getName(), bytes.toString(StandardCharsets.UTF_8));
             }
         } catch (IOException | RuntimeException e) {
             return null;
         }
+        StringBuilder text = new StringBuilder();
+        switch (kind) {
+            case "word" -> {
+                Set<String> used = usedHeaders(parts);
+                for (Map.Entry<String, String> part : parts.entrySet()) {
+                    String name = part.getKey();
+                    if (name.matches("word/(document|footnotes|endnotes)\\.xml") || used.contains(name)) {
+                        wordText(part.getValue(), text);
+                    }
+                }
+            }
+            case "slides" -> {
+                for (String xml : parts.values()) {
+                    if (!HIDDEN_SLIDE.matcher(xml).find()) {
+                        joined(FALLBACK.matcher(xml).replaceAll(""), DRAWING_PARAGRAPH, DRAWING_PIECE, text);
+                    }
+                }
+            }
+            case "sheets" -> sheetText(parts, values, text);
+            case "odf" -> {
+                text.append(odfText(parts.getOrDefault("content.xml", ""))).append(' ');
+                var m = ODF_HEADER.matcher(parts.getOrDefault("styles.xml", ""));
+                while (m.find()) {
+                    text.append(odfText(m.group())).append(' ');
+                }
+            }
+            default -> parts.values().forEach(xml -> text.append(markupText(xml)).append(' '));
+        }
         return text.toString();
     }
 
-    private static String sourcePart(String name, String ext) {
-        return switch (ext) {
-            case "docx", "docm", "dotx" -> name.matches("word/(document|footnotes|endnotes|header\\d*|footer\\d*)\\.xml")
-                    ? "word" : null;
-            case "pptx", "pptm", "ppsx" -> name.matches("ppt/slides/slide\\d+\\.xml") ? "drawing" : null;
-            case "xlsx", "xlsm" -> name.equals("xl/sharedStrings.xml") ? "shared"
-                    : name.matches("xl/worksheets/sheet\\d+\\.xml") ? "sheet" : null;
-            case "odt", "ott", "ods", "odp", "odg" -> name.equals("content.xml") ? "odf"
-                    : name.equals("styles.xml") ? "odf-styles" : null;
-            case "epub" -> name.endsWith(".xhtml") || name.endsWith(".html") || name.endsWith(".htm") ? "markup" : null;
-            default -> name.endsWith(".xml") && !name.startsWith("META-INF") ? "markup" : null;
-        };
+    private static void wordText(String part, StringBuilder text) {
+        var m = WORD_TOKEN.matcher(FALLBACK.matcher(part).replaceAll(""));
+        java.util.ArrayDeque<Boolean> runs = new java.util.ArrayDeque<>();
+        int hidden = 0;
+        boolean paragraphProperties = false;
+        while (m.find()) {
+            String token = m.group();
+            if (m.group(1) != null) {
+                if (hidden == 0) {
+                    text.append(unescape(m.group(1)));
+                }
+            } else if (token.startsWith("<w:r")) {
+                if (!token.endsWith("/>")) {
+                    runs.push(false);
+                }
+            } else if (token.equals("</w:r>")) {
+                if (!runs.isEmpty() && runs.pop()) {
+                    hidden--;
+                }
+            } else if (token.startsWith("<w:pPr")) {
+                paragraphProperties = true;
+            } else if (token.equals("</w:pPr>")) {
+                paragraphProperties = false;
+            } else if (token.startsWith("<w:vanish")) {
+                if (!paragraphProperties && !runs.isEmpty() && !runs.peek() && !SWITCHED_OFF.matcher(token).find()) {
+                    runs.pop();
+                    runs.push(true);
+                    hidden++;
+                }
+            } else {
+                text.append(' ');
+            }
+        }
+        text.append(' ');
+    }
+
+    private static boolean switchedOn(String xml, String element) {
+        var m = Pattern.compile("<" + element + "(?: [^>]*)?/?>").matcher(xml);
+        return m.find() && !SWITCHED_OFF.matcher(m.group()).find();
+    }
+
+    private static String attribute(String tag, String name) {
+        var m = Pattern.compile("\\b" + name + "=\"([^\"]*)\"").matcher(tag);
+        return m.find() ? m.group(1) : null;
+    }
+
+    private static Map<String, String> relationships(String rels, String folder) {
+        Map<String, String> targets = new HashMap<>();
+        var m = RELATIONSHIP.matcher(rels);
+        while (m.find()) {
+            String id = attribute(m.group(), "Id");
+            String target = attribute(m.group(), "Target");
+            if (id != null && target != null && !m.group().contains("TargetMode=\"External\"")) {
+                targets.put(id, target.startsWith("/") ? target.substring(1) : folder + target);
+            }
+        }
+        return targets;
+    }
+
+    private static Set<String> usedHeaders(Map<String, String> parts) {
+        Set<String> used = new HashSet<>();
+        String document = parts.get("word/document.xml");
+        String rels = parts.get("word/_rels/document.xml.rels");
+        if (document == null || rels == null) {
+            return used;
+        }
+        Map<String, String> targets = relationships(rels, "word/");
+        boolean evenAndOdd = switchedOn(parts.getOrDefault("word/settings.xml", ""), "w:evenAndOddHeaders");
+        Map<String, String> current = new HashMap<>();
+        var section = SECTION.matcher(document);
+        while (section.find()) {
+            var ref = HEADER_REF.matcher(section.group());
+            while (ref.find()) {
+                current.put(ref.group(1) + " " + attribute(ref.group(), "w:type"), attribute(ref.group(), "r:id"));
+            }
+            boolean titlePage = switchedOn(section.group(), "w:titlePg");
+            for (Map.Entry<String, String> e : current.entrySet()) {
+                String type = e.getKey().substring(e.getKey().indexOf(' ') + 1);
+                boolean shown = type.equals("default") || type.equals("first") && titlePage
+                        || type.equals("even") && evenAndOdd;
+                if (shown && targets.containsKey(e.getValue())) {
+                    used.add(targets.get(e.getValue()));
+                }
+            }
+        }
+        return used;
+    }
+
+    private static boolean flagged(String attributes, String name) {
+        String v = attribute(attributes, name);
+        return v != null && (v.equals("1") || v.equals("true"));
+    }
+
+    private static int columnOf(String reference) {
+        int column = 0;
+        for (int i = 0; i < reference.length() && Character.isLetter(reference.charAt(i)); i++) {
+            column = column * 26 + Character.toUpperCase(reference.charAt(i)) - 'A' + 1;
+        }
+        return column;
+    }
+
+    private static String stringItem(String xml) {
+        StringBuilder b = new StringBuilder();
+        var piece = SHARED_PIECE.matcher(PHONETIC.matcher(xml).replaceAll(""));
+        while (piece.find()) {
+            b.append(unescape(piece.group(1)));
+        }
+        return b.toString();
+    }
+
+    private static List<String> visibleSheets(Map<String, String> parts) {
+        String workbook = parts.get("xl/workbook.xml");
+        String rels = parts.get("xl/_rels/workbook.xml.rels");
+        List<String> sheets = new ArrayList<>();
+        if (workbook == null || rels == null) {
+            parts.keySet().stream().filter(n -> n.matches("xl/worksheets/sheet\\d+\\.xml")).forEach(sheets::add);
+            return sheets;
+        }
+        Map<String, String> targets = relationships(rels, "xl/");
+        var sheet = SHEET.matcher(workbook);
+        while (sheet.find()) {
+            String state = attribute(sheet.group(), "state");
+            var id = SHEET_ID.matcher(sheet.group());
+            if ((state == null || state.equals("visible")) && id.find() && parts.containsKey(targets.get(id.group(1)))) {
+                sheets.add(targets.get(id.group(1)));
+            }
+        }
+        return sheets;
+    }
+
+    private static void sheetText(Map<String, String> parts, boolean values, StringBuilder text) {
+        List<String> shared = new ArrayList<>();
+        var item = SHARED_STRING.matcher(parts.getOrDefault("xl/sharedStrings.xml", ""));
+        while (item.find()) {
+            shared.add(stringItem(item.group()));
+        }
+        Set<Integer> referenced = new java.util.TreeSet<>();
+        for (String name : visibleSheets(parts)) {
+            String xml = parts.get(name);
+            List<int[]> hiddenColumns = new ArrayList<>();
+            var column = COLUMN.matcher(xml);
+            while (column.find()) {
+                String min = attribute(column.group(), "min");
+                String max = attribute(column.group(), "max");
+                if (flagged(column.group(), "hidden") && min != null && max != null) {
+                    hiddenColumns.add(new int[] {Integer.parseInt(min), Integer.parseInt(max)});
+                }
+            }
+            var row = ROW.matcher(xml);
+            while (row.find()) {
+                if (row.group(2) == null || flagged(row.group(1), "hidden")) {
+                    continue;
+                }
+                var cell = CELL.matcher(row.group(2));
+                while (cell.find()) {
+                    if (cell.group(2) == null) {
+                        continue;
+                    }
+                    String reference = attribute(cell.group(1), "r");
+                    int at = reference == null ? 0 : columnOf(reference);
+                    if (hiddenColumns.stream().anyMatch(c -> at >= c[0] && at <= c[1])) {
+                        continue;
+                    }
+                    String type = attribute(cell.group(1), "t");
+                    var value = CELL_VALUE.matcher(cell.group(2));
+                    if ("s".equals(type)) {
+                        if (value.find() && value.group(1).strip().matches("\\d{1,9}")) {
+                            referenced.add(Integer.parseInt(value.group(1).strip()));
+                        }
+                    } else if ("inlineStr".equals(type)) {
+                        var inline = INLINE_STRING.matcher(cell.group(2));
+                        while (inline.find()) {
+                            text.append(stringItem(inline.group(1))).append(' ');
+                        }
+                    } else if (values && value.find()) {
+                        text.append(unescape(value.group(1))).append(' ');
+                    }
+                }
+            }
+        }
+        for (int index : referenced) {
+            if (index < shared.size()) {
+                text.append(shared.get(index)).append(' ');
+            }
+        }
     }
 
     private static boolean selftest() throws IOException {
@@ -992,13 +1269,17 @@ public final class ConversionReport {
                 .append("</w:body></w:document>");
         Path docx = zip(dir.resolve("t.docx"), Map.of("word/document.xml", runs.toString()));
         StringBuilder shared = new StringBuilder("<sst>");
-        for (String w : words) {
+        StringBuilder cells = new StringBuilder("<sheetData><row><c><v>0.333333333</v></c><c><f>SUM(A1:B2)</f><v>42</v></c>"
+                + "<c t=\"inlineStr\"><is><t>boxed</t></is></c>");
+        for (int i = 0; i < words.length; i++) {
+            String w = words[i];
             shared.append("<si><r><t>").append(w, 0, 1).append("</t></r><r><t>").append(w.substring(1)).append("</t></r></si>");
+            cells.append("<c t=\"s\"><v>").append(i).append("</v></c>");
         }
         shared.append("</sst>");
+        cells.append("</row></sheetData>");
         Path xlsx = zip(dir.resolve("t.xlsx"), Map.of("xl/sharedStrings.xml", shared.toString(),
-                "xl/worksheets/sheet1.xml", "<sheetData><row><c><v>0.333333333</v></c><c><f>SUM(A1:B2)</f><v>42</v></c>"
-                        + "<c t=\"inlineStr\"><is><t>boxed</t></is></c></row></sheetData>"));
+                "xl/worksheets/sheet1.xml", cells.toString()));
         StringBuilder odf = new StringBuilder("<office:text><text:p>");
         for (String w : words) {
             odf.append("<text:span>").append(w, 0, 2).append("</text:span>").append(w.substring(2)).append("<text:s/>");
@@ -1019,12 +1300,77 @@ public final class ConversionReport {
             ok &= pass;
             System.out.printf(Locale.ROOT, "measure  %-34s %s (kept %s)%n", p.getFileName(), pass ? "PASS" : "FAIL", kept);
         }
+        ok &= printedOnly(dir);
         String pdfWords = "The ﬁnance ofﬁce";
         Double ligatureKept = textRecall("the finance office " + visible, pdfWords + " " + visible);
         boolean ligatures = ligatureKept != null && ligatureKept == 1.0;
         ok &= ligatures;
         System.out.printf(Locale.ROOT, "measure  %-34s %s%n", "ligatures normalised", ligatures ? "PASS" : "FAIL");
         deleteTree(dir);
+        return ok;
+    }
+
+    private static boolean printedOnly(Path dir) throws IOException {
+        String header = "<w:hdr><w:p><w:r><w:t>%s</w:t></w:r></w:p></w:hdr>";
+        String rels = "<Relationships><Relationship Id=\"rId1\" Target=\"header1.xml\"/><Relationship Id=\"rId2\" "
+                + "Target=\"header2.xml\"/><Relationship Id=\"rId3\" Target=\"/word/header3.xml\"/></Relationships>";
+        String body = "<w:document><w:body><w:p><w:pPr><w:rPr><w:vanish/></w:rPr></w:pPr><w:r><w:t>shownword </w:t></w:r>"
+                + "<w:r><w:rPr><w:b/><w:vanish/></w:rPr><w:t>hiddenword </w:t></w:r><w:r><w:rPr><w:vanish w:val=\"0\"/>"
+                + "</w:rPr><w:t>unhiddenword </w:t></w:r><w:r><w:rPr><w:vanish w:val=\"true\"/></w:rPr><w:t>hiddentoo </w:t>"
+                + "</w:r><w:r><w:t>afterword</w:t></w:r></w:p><w:sectPr><w:headerReference w:type=\"default\" "
+                + "r:id=\"rId1\"/><w:headerReference w:type=\"first\" r:id=\"rId2\"/><w:headerReference w:type=\"even\" "
+                + "r:id=\"rId3\"/>%s</w:sectPr></w:body></w:document>";
+        Map<String, String> word = new HashMap<>(Map.of("word/_rels/document.xml.rels", rels,
+                "word/header1.xml", header.formatted("defaulthead"), "word/header2.xml", header.formatted("firsthead"),
+                "word/header3.xml", header.formatted("evenhead"), "word/header4.xml", header.formatted("orphanhead")));
+        word.put("word/document.xml", body.formatted(""));
+        word.put("word/settings.xml", "<w:settings><w:evenAndOddHeaders w:val=\"false\"/></w:settings>");
+        Map<String, Integer> plain = words(sourceText(zip(dir.resolve("plain.docx"), word)));
+        word.put("word/document.xml", body.formatted("<w:titlePg/>"));
+        word.put("word/settings.xml", "<w:settings><w:evenAndOddHeaders/></w:settings>");
+        Map<String, Integer> both = words(sourceText(zip(dir.resolve("both.docx"), word)));
+        String sheet = "<worksheet><cols><col min=\"3\" max=\"4\" hidden=\"1\"/></cols><sheetData><row r=\"1\">"
+                + "<c r=\"A1\" t=\"s\"><v>%d</v></c><c r=\"B1\" s=\"2\"/><c r=\"C1\" t=\"s\"><v>5</v></c></row>"
+                + "<row r=\"2\" hidden=\"1\"><c r=\"A2\" t=\"s\"><v>2</v></c></row><row r=\"3\"/></sheetData></worksheet>";
+        Map<String, Integer> sheets = words(sourceText(zip(dir.resolve("hidden.xlsx"), Map.of(
+                "xl/workbook.xml", "<workbook><sheets><sheet name=\"a\" sheetId=\"1\" r:id=\"rId1\"/><sheet name=\"b\" "
+                        + "sheetId=\"2\" state=\"hidden\" r:id=\"rId2\"/><sheet name=\"c\" sheetId=\"3\" "
+                        + "state=\"veryHidden\" r:id=\"rId3\"/></sheets></workbook>",
+                "xl/_rels/workbook.xml.rels", "<Relationships><Relationship Id=\"rId1\" Target=\"worksheets/sheet1.xml\"/>"
+                        + "<Relationship Id=\"rId2\" Target=\"worksheets/sheet2.xml\"/><Relationship Id=\"rId3\" "
+                        + "Target=\"worksheets/sheet3.xml\"/></Relationships>",
+                "xl/sharedStrings.xml", "<sst><si/><si><t>shownvalue</t><rPh><t>phoneticvalue</t></rPh></si><si><t>"
+                        + "hiddenrowvalue</t></si><si><t>hiddensheetvalue</t></si><si><t>veryhiddenvalue</t></si><si><t>"
+                        + "hiddencolumnvalue</t></si><si><t>unusedvalue</t></si></sst>",
+                "xl/worksheets/sheet1.xml", sheet.formatted(1), "xl/worksheets/sheet2.xml", sheet.formatted(3),
+                "xl/worksheets/sheet3.xml", sheet.formatted(4)))));
+        String slide = "<p:sld%s><a:p><a:r><a:t>%s</a:t></a:r></a:p></p:sld>";
+        Map<String, Integer> slides = words(sourceText(zip(dir.resolve("hidden.pptx"), Map.of(
+                "ppt/slides/slide1.xml", slide.formatted("", "shownslide"),
+                "ppt/slides/slide2.xml", slide.formatted(" show=\"0\"", "hiddenslide")))));
+        Map<String, Integer> wrapped = words("第一章 概要\nこの文書は変換の\n試験です ภาษาไทย");
+        Map<String, Integer> unwrapped = words("第一章 概要 この文書は変換の試験です ภาษาไทย");
+        Map<String, Boolean> checks = new LinkedHashMap<>();
+        checks.put("word hidden text left out", plain.keySet().containsAll(Set.of("shownword", "unhiddenword", "afterword"))
+                && !plain.containsKey("hiddenword") && !plain.containsKey("hiddentoo"));
+        checks.put("word unused headers left out", plain.containsKey("defaulthead") && !plain.containsKey("firsthead")
+                && !plain.containsKey("evenhead") && !plain.containsKey("orphanhead"));
+        checks.put("word first and even headers used", both.keySet().containsAll(Set.of("defaulthead", "firsthead",
+                "evenhead")) && !both.containsKey("orphanhead"));
+        checks.put("excel hidden cells left out", sheets.keySet().equals(Set.of("shownvalue")));
+        checks.put("powerpoint hidden slide left out", slides.keySet().equals(Set.of("shownslide")));
+        checks.put("unspaced scripts per character", wrapped.equals(unwrapped) && wrapped.getOrDefault("第", 0) == 1);
+        checks.put("soft hyphen joined", words("con\u00ADversion").containsKey("conversion"));
+        checks.put("html entities decoded", words(markupText("<p>caf&eacute; na&#239;ve &#x4e2d; &yuml;x &bogus; fin</p>"))
+                .keySet().equals(Set.of("café", "naïve", "中", "ÿx", "fin")));
+        checks.put("unsupported only when declared", classify(new IllegalArgumentException("too deep")).status()
+                .equals("crash") && classify(new IllegalArgumentException("No output format for x")).status()
+                        .equals("unsupported"));
+        boolean ok = true;
+        for (Map.Entry<String, Boolean> check : checks.entrySet()) {
+            ok &= check.getValue();
+            System.out.printf(Locale.ROOT, "measure  %-34s %s%n", check.getKey(), check.getValue() ? "PASS" : "FAIL");
+        }
         return ok;
     }
 
@@ -1054,55 +1400,58 @@ public final class ConversionReport {
         }
     }
 
+    private static final String[] LATIN1 = ("nbsp iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg "
+            + "macr deg plusmn sup2 sup3 acute micro para middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest Agrave "
+            + "Aacute Acirc Atilde Auml Aring AElig Ccedil Egrave Eacute Ecirc Euml Igrave Iacute Icirc Iuml ETH Ntilde "
+            + "Ograve Oacute Ocirc Otilde Ouml times Oslash Ugrave Uacute Ucirc Uuml Yacute THORN szlig agrave aacute acirc "
+            + "atilde auml aring aelig ccedil egrave eacute ecirc euml igrave iacute icirc iuml eth ntilde ograve oacute "
+            + "ocirc otilde ouml divide oslash ugrave uacute ucirc uuml yacute thorn yuml").split(" ");
+    private static final String[] OTHER_ENTITIES = ("amp 38 lt 60 gt 62 quot 34 apos 39 OElig 338 oelig 339 Scaron 352 "
+            + "scaron 353 Yuml 376 ndash 8211 mdash 8212 lsquo 8216 rsquo 8217 sbquo 8218 ldquo 8220 rdquo 8221 bdquo 8222 "
+            + "dagger 8224 bull 8226 hellip 8230 euro 8364 trade 8482 minus 8722").split(" ");
+    private static final Map<String, Integer> ENTITIES = entityTable();
+    private static final Pattern ENTITY = Pattern.compile("&(#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});");
+
+    private static Map<String, Integer> entityTable() {
+        Map<String, Integer> table = new HashMap<>();
+        for (int i = 0; i < LATIN1.length; i++) {
+            table.put(LATIN1[i], 160 + i);
+        }
+        for (int i = 0; i < OTHER_ENTITIES.length; i += 2) {
+            table.put(OTHER_ENTITIES[i], Integer.parseInt(OTHER_ENTITIES[i + 1]));
+        }
+        return table;
+    }
+
     private static String unescape(String s) {
-        return s.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"")
-                .replace("&apos;", "'").replace("&#39;", "'");
+        if (s.indexOf('&') < 0) {
+            return s;
+        }
+        return ENTITY.matcher(s).replaceAll(m -> {
+            String name = m.group(1);
+            Integer code = name.charAt(0) != '#' ? ENTITIES.get(name)
+                    : name.charAt(1) == 'x' || name.charAt(1) == 'X' ? Integer.valueOf(name.substring(2), 16)
+                    : Integer.valueOf(name.substring(1));
+            return code == null || !Character.isValidCodePoint(code) ? " "
+                    : java.util.regex.Matcher.quoteReplacement(Character.toString(code));
+        });
     }
 
     private static String outputText(Path out) throws IOException {
         String ext = extension(out.getFileName().toString());
         if (Set.of("docx", "pptx", "xlsx", "odt", "odp", "ods", "epub").contains(ext)) {
-            return zipText(out, ext);
+            return zipText(out, ext, true);
         }
         if (ext.equals("azw3")) {
             return null;
         }
-        return markupText(Files.readString(out, StandardCharsets.UTF_8));
-    }
-
-    private static String zipText(Path zip, String ext) throws IOException {
-        StringBuilder text = new StringBuilder();
-        try (ZipInputStream z = new ZipInputStream(Files.newInputStream(zip))) {
-            ZipEntry e;
-            while ((e = z.getNextEntry()) != null && text.length() < 32 << 20) {
-                String name = e.getName();
-                if (content(name, ext)) {
-                    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-                    z.transferTo(bytes);
-                    text.append(markupText(bytes.toString(StandardCharsets.UTF_8))).append(' ');
-                }
-            }
-        } catch (IOException | RuntimeException e) {
-            return null;
-        }
-        return text.toString();
-    }
-
-    private static boolean content(String name, String ext) {
-        return switch (ext) {
-            case "docx", "docm", "dotx" -> name.matches("word/(document|footnotes|endnotes|header\\d*|footer\\d*)\\.xml");
-            case "pptx", "pptm", "ppsx" -> name.matches("ppt/slides/slide\\d+\\.xml");
-            case "xlsx", "xlsm" -> name.equals("xl/sharedStrings.xml") || name.matches("xl/worksheets/sheet\\d+\\.xml");
-            case "epub" -> name.endsWith(".xhtml") || name.endsWith(".html") || name.endsWith(".htm");
-            default -> name.equals("content.xml") || name.endsWith(".xml") && !name.startsWith("META-INF");
-        };
+        String raw = decoded(out);
+        return PLAIN_INPUTS.contains(ext) ? raw : markupText(raw);
     }
 
     private static String markupText(String markup) {
         String s = markup.replaceAll("(?is)<(script|style)[^>]*>.*?</\\1>", " ");
-        s = TAG.matcher(s).replaceAll(" ");
-        return s.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"")
-                .replace("&#39;", "'").replace("&nbsp;", " ");
+        return unescape(TAG.matcher(s).replaceAll(" "));
     }
 
     private static Set<String> worklist(Path tsv) throws IOException {

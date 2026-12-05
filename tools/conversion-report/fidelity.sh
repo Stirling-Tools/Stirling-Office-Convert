@@ -1,5 +1,4 @@
 #!/bin/sh
-# Usage: fidelity.sh <shard-dir> <result.jsonl> [--limit=N] [--workers=N]   or   fidelity.sh --selftest
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 image=${IMAGE:-stirlingtools/stirling-pdf:3.5.0}

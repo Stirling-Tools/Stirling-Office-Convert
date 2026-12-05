@@ -1,8 +1,13 @@
 import os
+import pathlib
 import sys
+import tempfile
+import zipfile
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # runs under python3 -I, which drops the script folder
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import analysis
+import report
+import score_fidelity as fidelity
 import score_olmocr as olm
 
 TABLE_MD = "| Name | Score |\n| --- | --- |\n| Ann | 3 |\n| Bob | 5 |\n"
@@ -68,7 +73,86 @@ def analysis_cases():
     results.append(("change under threshold ignored", not any(c[0] == "b" for c in changes)))
     results.append(("status regression", ("c", "regression", "status") in changes))
     results.append(("slower flagged", ("d", "slower", "time") in changes))
+    unchecked = [{"engine": "e", "corpus": "c", "conversion": "pdfa-2b", "file": "u", "status": "unvalidated"}]
+    results.append(("unvalidated is not a problem", analysis.problem_list("e", unchecked, [], {}) == []))
     return results
+
+
+def package(folder, name, parts):
+    path = pathlib.Path(folder) / name
+    with zipfile.ZipFile(path, "w") as z:
+        for part, xml in parts.items():
+            z.writestr(part, xml)
+    return path
+
+
+def source_words(folder, name, parts):
+    path = package(folder, name, parts)
+    return set(fidelity.words(fidelity.source_text(path, path.suffix.lstrip("."))))
+
+
+def printed_text_cases():
+    header = "<w:hdr><w:p><w:r><w:t>{}</w:t></w:r></w:p></w:hdr>"
+    body = ('<w:document><w:body><w:p><w:pPr><w:rPr><w:vanish/></w:rPr></w:pPr><w:r><w:t>shownword </w:t></w:r>'
+            '<w:r><w:rPr><w:b/><w:vanish/></w:rPr><w:t>hiddenword </w:t></w:r><w:r><w:rPr><w:vanish w:val="0"/></w:rPr>'
+            '<w:t>unhiddenword </w:t></w:r><w:r><w:rPr><w:vanish w:val="true"/></w:rPr><w:t>hiddentoo </w:t></w:r>'
+            '<w:r><w:t>afterword</w:t></w:r></w:p><w:sectPr><w:headerReference w:type="default" r:id="rId1"/>'
+            '<w:headerReference w:type="first" r:id="rId2"/><w:headerReference w:type="even" r:id="rId3"/>{}'
+            '</w:sectPr></w:body></w:document>')
+    word = {"word/_rels/document.xml.rels": '<Relationships><Relationship Id="rId1" Target="header1.xml"/>'
+                                            '<Relationship Id="rId2" Target="header2.xml"/>'
+                                            '<Relationship Id="rId3" Target="/word/header3.xml"/></Relationships>',
+            "word/header1.xml": header.format("defaulthead"), "word/header2.xml": header.format("firsthead"),
+            "word/header3.xml": header.format("evenhead"), "word/header4.xml": header.format("orphanhead")}
+    sheet = ('<worksheet><cols><col min="3" max="4" hidden="1"/></cols><sheetData><row r="1"><c r="A1" t="s"><v>{}</v></c>'
+             '<c r="B1" s="2"/><c r="C1" t="s"><v>5</v></c></row><row r="2" hidden="1"><c r="A2" t="s"><v>2</v></c></row>'
+             '<row r="3"/></sheetData></worksheet>')
+    excel = {"xl/workbook.xml": '<workbook><sheets><sheet name="a" sheetId="1" r:id="rId1"/><sheet name="b" sheetId="2" '
+                                'state="hidden" r:id="rId2"/><sheet name="c" sheetId="3" state="veryHidden" r:id="rId3"/>'
+                                '</sheets></workbook>',
+             "xl/_rels/workbook.xml.rels": '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/>'
+                                           '<Relationship Id="rId2" Target="worksheets/sheet2.xml"/>'
+                                           '<Relationship Id="rId3" Target="worksheets/sheet3.xml"/></Relationships>',
+             "xl/sharedStrings.xml": '<sst><si/><si><t>shownvalue</t><rPh><t>phoneticvalue</t></rPh></si>'
+                                     '<si><t>hiddenrowvalue</t></si><si><t>hiddensheetvalue</t></si>'
+                                     '<si><t>veryhiddenvalue</t></si><si><t>hiddencolumnvalue</t></si>'
+                                     '<si><t>unusedvalue</t></si></sst>',
+             "xl/worksheets/sheet1.xml": sheet.format(1), "xl/worksheets/sheet2.xml": sheet.format(3),
+             "xl/worksheets/sheet3.xml": sheet.format(4)}
+    slide = "<p:sld{}><a:p><a:r><a:t>{}</a:t></a:r></a:p></p:sld>"
+    with tempfile.TemporaryDirectory() as folder:
+        plain = source_words(folder, "plain.docx", {
+            **word, "word/document.xml": body.format(""),
+            "word/settings.xml": '<w:settings><w:evenAndOddHeaders w:val="false"/></w:settings>'})
+        both = source_words(folder, "both.docx", {
+            **word, "word/document.xml": body.format("<w:titlePg/>"),
+            "word/settings.xml": "<w:settings><w:evenAndOddHeaders/></w:settings>"})
+        sheets = source_words(folder, "hidden.xlsx", excel)
+        slides = source_words(folder, "hidden.pptx", {"ppt/slides/slide1.xml": slide.format("", "shownslide"),
+                                                      "ppt/slides/slide2.xml": slide.format(' show="0"', "hiddenslide")})
+    body_words = {"shownword", "unhiddenword", "afterword"}
+    wrapped = fidelity.words("第一章 概要\nこの文書は変換の\n試験です ภาษาไทย")
+    return [
+        ("word hidden text left out", plain == body_words | {"defaulthead"}),
+        ("word unused headers left out", not plain & {"firsthead", "evenhead", "orphanhead"}),
+        ("word first and even headers used", both == body_words | {"defaulthead", "firsthead", "evenhead"}),
+        ("excel hidden cells left out", sheets == {"shownvalue"}),
+        ("powerpoint hidden slide left out", slides == {"shownslide"}),
+        ("unspaced scripts per character", wrapped == fidelity.words("第一章 概要 この文書は変換の試験です ภาษาไทย")
+         and wrapped.count("第") == 1),
+        ("soft hyphen joined", fidelity.words("con\u00adversion") == ["conversion"]),
+    ]
+
+
+def version_cases():
+    row = {"engine": "e", "measure": "1"}
+    return [
+        ("one measure version accepted", report.mixed_versions([row, dict(row)], []) == []),
+        ("mixed measure versions refused", len(report.mixed_versions([row, {"engine": "e", "measure": "2"}], [])) == 1),
+        ("unversioned rows refused", len(report.mixed_versions([row, {"engine": "e"}], [])) == 1),
+        ("mixed scorer versions refused",
+         len(report.mixed_versions([], [{"engine": "e", "scorer": "1"}, {"engine": "f", "scorer": "2"}])) == 1),
+    ]
 
 
 def main():
@@ -77,9 +161,11 @@ def main():
         got = bool(olm.RUNNERS[test["type"]](test, md))
         ok &= got == want
         print(f"olmocr   {name:32s} {'PASS' if got == want else 'FAIL'}")
-    for name, passed in analysis_cases():
-        ok &= passed
-        print(f"analysis {name:32s} {'PASS' if passed else 'FAIL'}")
+    for group, cases in (("analysis", analysis_cases()), ("measure", printed_text_cases()),
+                         ("report", version_cases())):
+        for name, passed in cases:
+            ok &= passed
+            print(f"{group:8s} {name:32s} {'PASS' if passed else 'FAIL'}")
     sys.exit(0 if ok else 1)
 
 

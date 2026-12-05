@@ -1,6 +1,4 @@
 #!/bin/sh
-# Renders kept SVG pages with headless Chromium for score_fidelity.py: svg_chromium.sh <shard-dir>
-# Chromium runs with --network=none; the scorer joins that same namespace (loopback only) to drive it over DevTools.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 image=${IMAGE:-stirlingtools/stirling-pdf:3.5.0}
@@ -9,7 +7,6 @@ fonts=${FONTS:-$HOME/.cache/oc-fonts}
 shard=$(cd "$1" && pwd)
 [ -d "$shard/keep" ] || { echo "no keep/ in $shard"; exit 1; }
 if [ ! -d "$fonts" ]; then
-  # Same fonts as the sandbox image, so both renderers substitute missing fonts the same way.
   mkdir -p "$fonts"
   docker run --rm --network=none --entrypoint tar "$image" -chf - -C /usr/share/fonts truetype opentype | tar -xf - -C "$fonts"
 fi

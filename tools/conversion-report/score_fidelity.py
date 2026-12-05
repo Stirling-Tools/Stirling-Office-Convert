@@ -1,22 +1,21 @@
-# Fidelity scorer: pixels, layout, text order/precision, pages, images, links, validity per kept output.
-# Runs only inside fidelity.sh's sandbox. LibreOffice is never a reference: outputs are compared with the source itself.
 import concurrent.futures, difflib, hashlib, html, json, os, re, shutil, signal, subprocess, sys, tempfile, time, zipfile
 from collections import Counter
 from pathlib import Path
 
-SCORER_VERSION = "2026-12-05.1"  # bump when a measure changes, so existing rows are rescored
+SCORER_VERSION = "2026-12-05.3"
 MAX_PAGES = 20
 GRID_X, GRID_Y = 40, 52
-WORD = re.compile(r"[^\W_]{2,}")
+UNSPACED = "\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U0002fa1f"
+WORD = re.compile(f"(?=[^\\W_])[{UNSPACED}]|(?:(?![{UNSPACED}])[^\\W_]){{2,}}")
+INVISIBLE = re.compile("[\u00ad\u200b-\u200d\u2060\ufeff]")
 TAG = re.compile(r"<[^>]*>")
 TEXT_SOURCES = {"txt", "text", "csv", "tsv", "html", "htm", "xhtml", "md", "markdown"}
 XML_SOURCES = {"docx", "docm", "dotx", "pptx", "pptm", "ppsx", "xlsx", "xlsm", "odt", "ods", "odp"}
 
 
 def sh(cmd, timeout=120, cwd=None):
-    """Runs a tool in its own process group and kills the whole group on timeout."""
     p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=cwd, start_new_session=True,
-                         env={**os.environ, "HOME": os.environ.get("HOME", "/tmp"), "TMPDIR": "/tmp"})  # image TMPDIR may not exist
+                         env={**os.environ, "HOME": os.environ.get("HOME", "/tmp"), "TMPDIR": "/tmp"})
     try:
         out, err = p.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
@@ -46,7 +45,6 @@ def render(pdf, prefix):
 
 
 def ink_map(data):
-    """Reads a binary PGM and returns a blurred GRID_Y x GRID_X map of mean darkness (robust to anti-aliasing)."""
     tokens, pos = [], 0
     while len(tokens) < 4:
         while data[pos:pos + 1].isspace():
@@ -77,19 +75,54 @@ def grid(w, h, px):
              for x in range(GRID_X)] for y in range(GRID_Y)]
 
 
-def visual(a_maps, b_maps, a_pages, b_pages):
-    """Weighted Jaccard of ink per aligned page; missing pages score 0."""
-    n = min(max(a_pages or 0, b_pages or 0), MAX_PAGES)
-    if n == 0:
+def visual(a_maps, b_maps, a_pages, b_pages, pairs=None):
+    if not a_pages or len(a_maps) < min(a_pages, MAX_PAGES) or not b_maps and b_pages:
         return None, None, None
-    sims, mins, sa, sb = [], 0.0, 0.0, 0.0
-    for i in range(min(len(a_maps), len(b_maps))):
-        a, b = a_maps[i], b_maps[i]
-        lo = sum(min(x, y) for ra, rb in zip(a, b) for x, y in zip(ra, rb))
-        hi = sum(max(x, y) for ra, rb in zip(a, b) for x, y in zip(ra, rb))
-        sims.append(1.0 if hi < 1e-6 else lo / hi)
-        mins += lo; sa += sum(map(sum, a)); sb += sum(map(sum, b))
-    return (round(sum(sims) / n, 4), None if sa < 1e-6 else round(mins / sa, 4), None if sb < 1e-6 else round(mins / sb, 4))
+    if pairs is not None:
+        pairs = [(i, j) for i, j in pairs if i < len(a_maps) and j < len(b_maps)]
+    if pairs is None or 2 * len(pairs) < min(len(a_maps), len(b_maps)):
+        pairs = index_pairs(len(a_maps), len(b_maps))
+    ink = lambda m: sum(map(sum, m))
+    sa, sb = sum(ink(m) for m in a_maps), sum(ink(m) for m in b_maps)
+    lo = sum(sum(min(x, y) for ra, rb in zip(a_maps[i], b_maps[j]) for x, y in zip(ra, rb)) for i, j in pairs)
+    hi = sa + sb - lo
+    if hi < 1e-6:
+        return 1.0, None, None
+    return round(lo / hi, 4), None if sa < 1e-6 else round(lo / sa, 4), None if sb < 1e-6 else round(lo / sb, 4)
+
+
+def index_pairs(n_a, n_b):
+    return [(i, i) for i in range(min(n_a, n_b))]
+
+
+def page_similarity(a, b):
+    if len(a) < 5 or len(b) < 5:
+        return None
+    ca, cb = Counter(t for t, _, _ in a), Counter(t for t, _, _ in b)
+    return sum((ca & cb).values()) / sum((ca | cb).values())
+
+
+def pair_pages(a_pages, b_pages, threshold=0.3):
+    n, m = len(a_pages), len(b_pages)
+    sims = [[page_similarity(a, b) for b in b_pages] for a in a_pages]
+    if not any(s is not None for row in sims for s in row):
+        return index_pairs(n, m)
+    gain = [[(s if s is not None and s >= threshold else (threshold if s is None and i == j else 0.0)) for j, s in enumerate(row)]
+            for i, row in enumerate(sims)]
+    best = [[0.0] * (m + 1) for _ in range(n + 1)]
+    for i in range(n - 1, -1, -1):
+        for j in range(m - 1, -1, -1):
+            take = best[i + 1][j + 1] + gain[i][j] if gain[i][j] > 0 else -1.0
+            best[i][j] = max(take, best[i + 1][j], best[i][j + 1])
+    pairs, i, j = [], 0, 0
+    while i < n and j < m:
+        if gain[i][j] > 0 and best[i][j] == best[i + 1][j + 1] + gain[i][j]:
+            pairs.append((i, j)); i += 1; j += 1
+        elif best[i][j] == best[i + 1][j]:
+            i += 1
+        else:
+            j += 1
+    return pairs
 
 
 def word_boxes(pdf, d):
@@ -97,7 +130,6 @@ def word_boxes(pdf, d):
     sh(["pdftotext", "-bbox", "-f", "1", "-l", str(MAX_PAGES), str(pdf), str(out)], timeout=180)
     if not out.exists():
         return []
-    # pdftotext gives word boxes in the displayed (rotated) frame but page sizes unrotated, so swap for 90/270.
     rc, info, _ = sh(["pdfinfo", "-f", "1", "-l", str(MAX_PAGES), str(pdf)], timeout=60)
     rot = {int(n): int(r) for n, r in re.findall(rb"Page\s+(\d+) rot:\s+(\d+)", info)}
     result = []
@@ -108,14 +140,13 @@ def word_boxes(pdf, d):
         words = []
         for m in re.finditer(r'<word xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yMax="([\d.]+)">(.*?)</word>', page.group(3)):
             x0, y0, x1, y1 = map(float, m.group(1, 2, 3, 4))
-            for t in WORD.findall(html.unescape(m.group(5)).lower()):
+            for t in WORD.findall(INVISIBLE.sub("", html.unescape(m.group(5))).lower()):
                 words.append((t, (x0 + x1) / 2 / w, (y0 + y1) / 2 / h))
         result.append(words[:3000])
     return result
 
 
 def page_shift(src, out):
-    """Median offset of words that occur once on both pages, so a page drawn uniformly shifted keeps its layout."""
     a, b = Counter(t for t, _, _ in src), Counter(t for t, _, _ in out)
     pos = {t: (x, y) for t, x, y in out if b[t] == 1}
     pairs = [(pos[t][0] - x, pos[t][1] - y) for t, x, y in src if a[t] == 1 and t in pos]
@@ -125,17 +156,14 @@ def page_shift(src, out):
     return xs[len(xs) // 2], ys[len(ys) // 2]
 
 
-def layout(a_pages, b_pages, n_a, n_b, tol=0.03):
-    """Share of source words found on the same page within tol of their position (page-normalised), after removing
-    one page-wide shift; the visual score is what penalises the shift itself."""
-    total = placed = 0
-    for i, src in enumerate(a_pages):
-        total += len(src)
-        if i >= len(b_pages):
-            continue
-        dx, dy = page_shift(src, b_pages[i])
+def layout(a_pages, b_pages, n_a, n_b, tol=0.03, pairs=None):
+    total = sum(len(src) for src in a_pages)
+    placed = 0
+    for i, j in (pair_pages(a_pages, b_pages) if pairs is None else pairs):
+        src, out = a_pages[i], b_pages[j]
+        dx, dy = page_shift(src, out)
         pool = {}
-        for t, x, y in b_pages[i]:
+        for t, x, y in out:
             pool.setdefault(t, []).append([x - dx, y - dy, False])
         for t, x, y in src:
             best, bd = None, tol
@@ -149,6 +177,12 @@ def layout(a_pages, b_pages, n_a, n_b, tol=0.03):
     return None if total < 20 else round(placed / total, 4)
 
 
+def unembedded_fonts(pdf):
+    rc, out, _ = sh(["pdffonts", "-l", str(MAX_PAGES), str(pdf)], timeout=60)
+    rows = out.decode("utf-8", "replace").splitlines()[2:]
+    return any(len(r.split()) >= 5 and r.split()[-5] == "no" and "Type 3" not in r for r in rows)
+
+
 def pdf_text(pdf):
     rc, out, _ = sh(["pdftotext", "-l", "300", "-enc", "UTF-8", str(pdf), "-"], timeout=180)
     return out.decode("utf-8", "replace")
@@ -159,33 +193,183 @@ def markup_text(s):
     return html.unescape(TAG.sub(" ", s))
 
 
-ZIP_PARTS = {
-    "docx": re.compile(r"word/(document|footnotes|endnotes|header\d*|footer\d*)\.xml"),
-    "pptx": re.compile(r"ppt/slides/slide\d+\.xml"),
-    "xlsx": re.compile(r"xl/sharedStrings\.xml|xl/worksheets/sheet\d+\.xml"),
-    "epub": re.compile(r".*\.(xhtml|html|htm)"),
-}
-RUNS = {"docx": (r"<w:t(?:\s[^>]*)?>([^<]*)</w:t>", "</w:p>"), "pptx": (r"<a:t(?:\s[^>]*)?>([^<]*)</a:t>", "</a:p>")}
+EPUB_PART = re.compile(r".*\.(xhtml|html|htm)")
+FALLBACK = re.compile(r"(?s)<mc:Fallback>.*?</mc:Fallback>")
+WORD_TOKEN = re.compile(r"<w:r(?: [^>]*)?>|</w:r>|<w:pPr(?: [^>]*)?>|</w:pPr>|<w:vanish(?: [^>]*)?/>"
+                        r"|<w:t(?: [^>]*)?>([^<]*)</w:t>|<w:(?:tab|br|cr)\b[^>]*/>|</w:p>")
+SWITCHED_OFF = re.compile(r'w:val="(?:0|false|off)"')
+SECTION = re.compile(r"(?s)<w:sectPr(?: [^>/]*)?>.*?</w:sectPr>")
+HEADER_REF = re.compile(r"<w:(header|footer)Reference\b[^>]*>")
+ALWAYS_PRINTED = re.compile(r"word/(document|footnotes|endnotes)\.xml")
+HIDDEN_SLIDE = re.compile(r'<p:sld\b[^>]*\bshow="(?:0|false)"')
+DRAWING_RUN = re.compile(r"<a:t(?:\s[^>]*)?>([^<]*)</a:t>")
+SHARED_STRING = re.compile(r"(?s)<si/>|<si>.*?</si>")
+PHONETIC = re.compile(r"(?s)<rPh\b.*?</rPh>")
+STRING_PIECE = re.compile(r"<t(?: [^>]*)?>([^<]*)</t>")
+ROW = re.compile(r"(?s)<row\b([^>/]*)(?:/>|>(.*?)</row>)")
+CELL = re.compile(r"(?s)<c\b([^>/]*)(?:/>|>(.*?)</c>)")
 
 
-def runs_text(z, kind):
-    """Text runs (w:t / a:t) joined within each paragraph: no mc:Fallback copies, no XML values such as offsets."""
-    run, para = RUNS[kind]
-    xml = " ".join(re.sub(r"(?s)<mc:Fallback>.*?</mc:Fallback>", " ", z.read(n).decode("utf-8", "replace"))
-                   for n in z.namelist() if ZIP_PARTS[kind].fullmatch(n))
-    return html.unescape(" ".join("".join(re.findall(run, p)) for p in xml.split(para)))
+def attribute(tag, name):
+    m = re.search(rf'\b{name}="([^"]*)"', tag)
+    return m.group(1) if m else None
+
+
+def switched_on(xml, element):
+    m = re.search(rf"<{element}(?: [^>]*)?/?>", xml)
+    return bool(m) and not SWITCHED_OFF.search(m.group())
+
+
+def read_part(z, name):
+    return z.read(name).decode("utf-8", "replace") if name in z.namelist() else None
+
+
+def relationships(rels, folder):
+    targets = {}
+    for rel in re.findall(r"<Relationship\b[^>]*>", rels):
+        rid, target = attribute(rel, "Id"), attribute(rel, "Target")
+        if rid and target and 'TargetMode="External"' not in rel:
+            targets[rid] = target[1:] if target.startswith("/") else folder + target
+    return targets
+
+
+def word_part_text(xml):
+    out, runs, hidden, paragraph_properties = [], [], 0, False
+    for m in WORD_TOKEN.finditer(FALLBACK.sub("", xml)):
+        token = m.group()
+        if m.group(1) is not None:
+            if not hidden:
+                out.append(m.group(1))
+        elif token.startswith("<w:r"):
+            if not token.endswith("/>"):
+                runs.append(False)
+        elif token == "</w:r>":
+            if runs and runs.pop():
+                hidden -= 1
+        elif token.startswith("<w:pPr"):
+            paragraph_properties = True
+        elif token == "</w:pPr>":
+            paragraph_properties = False
+        elif token.startswith("<w:vanish"):
+            if not paragraph_properties and runs and not runs[-1] and not SWITCHED_OFF.search(token):
+                runs[-1] = True
+                hidden += 1
+        else:
+            out.append(" ")
+    return html.unescape("".join(out))
+
+
+def used_headers(z):
+    document, rels = read_part(z, "word/document.xml"), read_part(z, "word/_rels/document.xml.rels")
+    if document is None or rels is None:
+        return set()
+    targets = relationships(rels, "word/")
+    even_and_odd = switched_on(read_part(z, "word/settings.xml") or "", "w:evenAndOddHeaders")
+    used, current = set(), {}
+    for section in SECTION.findall(document):
+        for ref in HEADER_REF.finditer(section):
+            current[(ref.group(1), attribute(ref.group(), "w:type"))] = attribute(ref.group(), "r:id")
+        title_page = switched_on(section, "w:titlePg")
+        for (_, kind), rid in current.items():
+            if (kind == "default" or kind == "first" and title_page or kind == "even" and even_and_odd) and rid in targets:
+                used.add(targets[rid])
+    return used
+
+
+def word_text(z):
+    used = used_headers(z)
+    return " ".join(word_part_text(z.read(n).decode("utf-8", "replace")) for n in sorted(z.namelist())
+                    if ALWAYS_PRINTED.fullmatch(n) or n in used)
+
+
+def slides_text(z):
+    out = []
+    for n in sorted(z.namelist()):
+        if re.fullmatch(r"ppt/slides/slide\d+\.xml", n):
+            xml = z.read(n).decode("utf-8", "replace")
+            if not HIDDEN_SLIDE.search(xml):
+                out += ["".join(DRAWING_RUN.findall(p)) for p in FALLBACK.sub(" ", xml).split("</a:p>")]
+    return html.unescape(" ".join(out))
+
+
+def string_item(xml):
+    return html.unescape("".join(STRING_PIECE.findall(PHONETIC.sub("", xml))))
+
+
+def column_of(reference):
+    column = 0
+    for ch in reference:
+        if not ch.isalpha():
+            break
+        column = column * 26 + ord(ch.upper()) - 64
+    return column
+
+
+def visible_sheets(z):
+    names = z.namelist()
+    workbook, rels = read_part(z, "xl/workbook.xml"), read_part(z, "xl/_rels/workbook.xml.rels")
+    if workbook is None or rels is None:
+        return sorted(n for n in names if re.fullmatch(r"xl/worksheets/sheet\d+\.xml", n))
+    targets = relationships(rels, "xl/")
+    sheets = []
+    for sheet in re.findall(r"<sheet\b[^>]*>", workbook):
+        rid = re.search(r'\b\w+:id="([^"]*)"', sheet)
+        if attribute(sheet, "state") in (None, "visible") and rid and targets.get(rid.group(1)) in names:
+            sheets.append(targets[rid.group(1)])
+    return sheets
+
+
+def sheets_text(z, values):
+    shared = [string_item(m) for m in SHARED_STRING.findall(read_part(z, "xl/sharedStrings.xml") or "")]
+    out, referenced = [], set()
+    for name in visible_sheets(z):
+        xml = z.read(name).decode("utf-8", "replace")
+        hidden_columns = [(int(attribute(c, "min")), int(attribute(c, "max"))) for c in re.findall(r"<col\b[^>]*>", xml)
+                          if attribute(c, "hidden") in ("1", "true") and attribute(c, "min") and attribute(c, "max")]
+        for row_attributes, cells in ROW.findall(xml):
+            if attribute(row_attributes, "hidden") in ("1", "true"):
+                continue
+            for cell_attributes, content in CELL.findall(cells):
+                at = column_of(attribute(cell_attributes, "r") or "")
+                if not content or any(lo <= at <= hi for lo, hi in hidden_columns):
+                    continue
+                kind, value = attribute(cell_attributes, "t"), re.search(r"<v>([^<]*)</v>", content)
+                if kind == "s":
+                    if value and re.fullmatch(r"\d{1,9}", value.group(1).strip()):
+                        referenced.add(int(value.group(1)))
+                elif kind == "inlineStr":
+                    out += [string_item(inline) for inline in re.findall(r"(?s)<is>(.*?)</is>", content)]
+                elif values and value:
+                    out.append(html.unescape(value.group(1)))
+    return " ".join(out + [shared[i] for i in sorted(referenced) if i < len(shared)])
+
+
+def office_text(z, kind, values=False):
+    if kind == "docx":
+        return word_text(z)
+    if kind == "pptx":
+        return slides_text(z)
+    return sheets_text(z, values)
+
+
+def decoded(path):
+    data = path.read_bytes()
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        return data.decode("cp1252", "replace")
 
 
 def output_text(path, conv, pdf=None):
     if pdf is not None:
         return pdf_text(pdf)
-    if conv in RUNS:
+    if conv in ("docx", "pptx", "xlsx"):
         with zipfile.ZipFile(path) as z:
-            return runs_text(z, conv)
-    if conv in ZIP_PARTS:
+            return office_text(z, conv, values=True)
+    if conv == "epub":
         with zipfile.ZipFile(path) as z:
-            return " ".join(markup_text(z.read(n).decode("utf-8", "replace")) for n in z.namelist() if ZIP_PARTS[conv].fullmatch(n))
-    raw = path.read_text("utf-8", errors="replace")
+            return " ".join(markup_text(z.read(n).decode("utf-8", "replace")) for n in z.namelist() if EPUB_PART.fullmatch(n))
+    raw = decoded(path)
     if conv == "md":
         raw = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", raw)
         return markup_text(raw)
@@ -193,31 +377,28 @@ def output_text(path, conv, pdf=None):
 
 
 def source_text(src, ext):
-    """Text of a non-PDF source read straight from the file, or None when it needs another converter (doc, xls, ppt)."""
     if ext in ("txt", "text", "csv", "tsv"):
-        return src.read_text("utf-8", errors="replace")
+        return decoded(src)
     if ext in ("html", "htm", "xhtml"):
-        return markup_text(src.read_text("utf-8", errors="replace"))
+        return markup_text(decoded(src))
     if ext in ("md", "markdown"):
         return output_text(src, "md")
     if ext in XML_SOURCES:
         with zipfile.ZipFile(src) as z:
-            names = set(z.namelist())
             if ext.startswith("doc"):
-                return runs_text(z, "docx")
+                return office_text(z, "docx")
             if ext.startswith("pp"):
-                return runs_text(z, "pptx")
+                return office_text(z, "pptx")
             if ext.startswith("xls"):
-                return " ".join(" ".join(re.findall(r"<t(?:\s[^>]*)?>([^<]*)</t>", z.read(n).decode("utf-8", "replace")))
-                                for n in names if n == "xl/sharedStrings.xml" or re.fullmatch(r"xl/worksheets/sheet\d+\.xml", n))
-            if "content.xml" in names:
+                return office_text(z, "xlsx")
+            if "content.xml" in z.namelist():
                 return markup_text(re.sub(r"(?s)<office:(meta|settings|styles)>.*?</office:\1>", " ",
                                           z.read("content.xml").decode("utf-8", "replace")))
     return None
 
 
 def words(text, cap=200_000):
-    return [m.group().lower() for _, m in zip(range(cap), WORD.finditer(text))]
+    return [m.group().lower() for _, m in zip(range(cap), WORD.finditer(INVISIBLE.sub("", text)))]
 
 
 def text_scores(src, out):
@@ -238,7 +419,6 @@ MD_LINK = re.compile(r"\]\(\s*<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\s*\)|<((?:https?:
 
 
 def norm_links(urls):
-    """Keeps http(s) and mailto targets; mailto compared case-insensitively, trailing slash and punctuation ignored."""
     out = set()
     for u in urls:
         u = html.unescape(u).strip().rstrip("/.,;")
@@ -256,7 +436,6 @@ def pdf_objects(pdf, d):
 
 
 def zip_objects(z):
-    """Image count and hyperlink targets of an Office or EPUB package: external relationships and hrefs only."""
     names = z.namelist()
     imgs = sum(1 for n in names if re.search(r"(^|/)media/|\.(png|jpe?g|gif|bmp|tiff?|emf|wmf|svg)$", n, re.I) and not n.endswith("/"))
     targets = []
@@ -272,7 +451,6 @@ def zip_objects(z):
 
 
 def output_objects(path, conv, d):
-    """Image count and hyperlink targets (not namespace or schema URLs) of an output."""
     if conv == "pdf" or conv.startswith("pdfa-"):
         return pdf_objects(path, d)
     if conv in ("docx", "pptx", "xlsx", "epub"):
@@ -295,7 +473,6 @@ UNITS = {"px": 1, "pt": 4 / 3, "pc": 16, "mm": 96 / 25.4, "cm": 96 / 2.54, "in":
 
 
 def svg_size(f):
-    """CSS pixel size of an SVG from its root width/height, falling back to the viewBox."""
     head = f.read_bytes()[:4096].decode("utf-8", "replace")
     root = re.search(r"<svg\b[^>]*>", head, re.S)
     attrs = dict(re.findall(r'([\w:-]+)="([^"]*)"', root.group(0))) if root else {}
@@ -313,7 +490,6 @@ def svg_pages(svg_dir):
 
 
 def svg_jobs(keep, out):
-    """Lists SVG pages for svg_chromium.sh: relative path, CSS width, height, and scale to a 300 px long side."""
     lines = []
     for d in sorted(keep.glob("**/*.svg")):
         if d.is_dir():
@@ -325,7 +501,6 @@ def svg_jobs(keep, out):
 
 
 class Cdp:
-    """Minimal DevTools-protocol client over a stdlib WebSocket (client frames masked, no extensions)."""
 
     def __init__(self, ws_url, timeout=60):
         import base64, socket, urllib.parse
@@ -388,7 +563,6 @@ class Cdp:
 
 
 def cdp_render(jobs, keep_url_root, out_dir, port=9222):
-    """Screenshots each SVG page listed in jobs.tsv through Chromium's DevTools port."""
     import base64, urllib.request
     for _ in range(30):
         try:
@@ -424,7 +598,6 @@ def cdp_render(jobs, keep_url_root, out_dir, port=9222):
 
 
 def chromium_maps(svg_dir, png_root, keep_root):
-    """Ink maps from Chromium screenshots made by svg_chromium.sh, or None if any page is missing."""
     pgs = svg_pages(svg_dir)
     maps = []
     for f in pgs[:MAX_PAGES]:
@@ -453,7 +626,6 @@ def score(job):
         elif ext == "ps":
             ref, row["kind"] = gs_pdf(src, d / "ref.pdf"), "reference-gs"
         else:
-            # No independent renderer for Office sources: only text read straight from the file is compared.
             ref, src_text = None, source_text(src, ext)
             row["kind"] = "source-text" if src_text is not None else "no-reference"
         if ref is None:
@@ -476,7 +648,7 @@ def score(job):
         if conv == "pptx" and row.get("pagesOut") is not None:
             row["pages"] = ratio(min(row["pagesIn"] or 0, row["pagesOut"]), max(row["pagesIn"] or 0, row["pagesOut"]))
         if conv == "svg":
-            keep_root = out.parents[len(Path(key[2]).parts)]  # <shard>/keep
+            keep_root = out.parents[len(Path(key[2]).parts)]
             chromium = chromium_maps(out, keep_root.parent / "svgpng", keep_root)
             maps, row["pagesOut"] = chromium if chromium else (None, len(svg_pages(out)))
             row["pages"] = ratio(min(row["pagesIn"] or 0, row["pagesOut"]), max(row["pagesIn"] or 0, row["pagesOut"]))
@@ -488,13 +660,18 @@ def score(job):
         if out_pdf is not None:
             row["pagesOut"] = pages(out_pdf)
             row["pages"] = ratio(min(row["pagesIn"] or 0, row["pagesOut"] or 0), max(row["pagesIn"] or 0, row["pagesOut"] or 0))
-            row["visual"], row["inkRecall"], row["inkPrecision"] = visual(render(ref, d / "a"), render(out_pdf, d / "b"), row["pagesIn"], row["pagesOut"])
-            row["layout"] = layout(word_boxes(ref, d), word_boxes(out_pdf, d), row["pagesIn"], row["pagesOut"])
+            if unembedded_fonts(ref):
+                row["fontsUnembedded"] = True
+            else:
+                words_in, words_out = word_boxes(ref, d), word_boxes(out_pdf, d)
+                pairs = pair_pages(words_in, words_out)
+                row["visual"], row["inkRecall"], row["inkPrecision"] = visual(render(ref, d / "a"), render(out_pdf, d / "b"), row["pagesIn"], row["pagesOut"], pairs)
+                row["layout"] = layout(words_in, words_out, row["pagesIn"], row["pagesOut"], pairs=pairs)
         if conv != "svg":
             row["recall"], row["precision"], row["order"] = text_scores(pdf_text(ref), output_text(out, conv, out_pdf))
         imgs_in, links_in = pdf_objects(ref, d)
         imgs_out, links_out = output_objects(out, conv, d)
-        if conv in ("txt", "csv", "xlsx"):  # formats that do not carry pictures or links
+        if conv in ("txt", "csv", "xlsx"):
             imgs_in, links_in = 0, set()
         row.update(imagesIn=imgs_in, imagesOut=imgs_out, images=ratio(imgs_out, imgs_in),
                    linksIn=len(links_in), linksOut=len(links_out), links=ratio(len(links_in & links_out), len(links_in)))
@@ -507,8 +684,6 @@ def score(job):
 
 
 def make_pdf(path, pages_, size=(612, 792), rotate=0):
-    """Minimal Helvetica PDF for self-tests: pages_ is a list of [(x, y, text, upright)] where upright=False draws the
-    text turned 90 degrees, as a landscape page stored portrait with /Rotate 90 does."""
     objs = [b"<< /Type /Catalog /Pages 2 0 R >>", None, b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
     kids = []
     for items in pages_:
@@ -541,7 +716,6 @@ def text_doc(path, seed, per_line, lines, per_page=50):
 
 
 def selftest(workdir):
-    """Synthetic checks with expected ranges per metric; exits non-zero if any fails."""
     d = Path(tempfile.mkdtemp(dir=workdir))
     a = text_doc(d / "a.pdf", 1, 9, 220)
     same_layout = text_doc(d / "b.pdf", 2, 9, 220)
@@ -551,10 +725,11 @@ def selftest(workdir):
     sh(["qpdf", str(a), "--pages", str(a), "z-1", "--", str(rev)])
     n = pages(a)
     blank = make_pdf(d / "blank.pdf", [[] for _ in range(n)])
+    inserted = d / "inserted.pdf"
+    sh(["qpdf", "--empty", "--pages", str(make_pdf(d / "one.pdf", [[]])), str(a), "--", str(inserted)])
     shifted = d / "shifted.pdf"
     sh(["gs", "-q", "-dSAFER", "-dBATCH", "-dNOPAUSE", "-sDEVICE=pdfwrite", f"-sOutputFile={shifted}",
         "-c", "<</PageOffset [28 -28]>> setpagedevice", "-f", str(a)], timeout=180)
-    # The same landscape page twice: stored portrait with /Rotate 90 and text turned, and stored landscape upright.
     lines = [" ".join(f"r{i}x{j}" for j in range(8)) for i in range(30)]
     rotated = make_pdf(d / "rot.pdf", [[(80 + 15 * i, 60, t, False) for i, t in enumerate(lines)]], rotate=90)
     upright = make_pdf(d / "up.pdf", [[(60, 612 - 80 - 15 * i, t, True) for i, t in enumerate(lines)]], size=(792, 612))
@@ -563,7 +738,7 @@ def selftest(workdir):
         "same layout, other words": (a, same_layout, {"visual": (0.7, 1), "layout": (0, 0.05), "recall": (0, 0.05)}),
         "other layout": (a, other_layout, {"visual": (0, 0.6), "layout": (0, 0.05), "recall": (0, 0.05)}),
         "dropped page": (a, drop, {"visual": (0, 1 - 0.9 / n), "layout": (0, 1 - 0.9 / n), "precision": (0.99, 1)}),
-        # uniform text pages look alike as ink, so reordering must show in layout and order
+        "blank page inserted first": (a, inserted, {"visual": (0.95, 1), "layout": (0.95, 1), "recall": (0.99, 1)}),
         "reversed pages": (a, rev, {"layout": (0, 0.6), "recall": (0.99, 1), "order": (0, 0.6)}),
         "shifted 28pt": (a, shifted, {"visual": (0, 0.9), "layout": (0.95, 1), "recall": (0.99, 1)}),
         "blank": (a, blank, {"visual": (0, 0.05), "layout": (0, 0.05), "recall": (0, 0.05)}),
@@ -572,8 +747,10 @@ def selftest(workdir):
     ok = True
     print(f"reference pages: {n}")
     for i, (name, (ref, other, want)) in enumerate(cases.items()):
-        got = {"visual": visual(render(ref, d / f"ra{i}"), render(other, d / f"rb{i}"), pages(ref), pages(other))[0],
-               "layout": layout(word_boxes(ref, d), word_boxes(other, d), pages(ref), pages(other))}
+        words_in, words_out = word_boxes(ref, d), word_boxes(other, d)
+        pairs = pair_pages(words_in, words_out)
+        got = {"visual": visual(render(ref, d / f"ra{i}"), render(other, d / f"rb{i}"), pages(ref), pages(other), pairs)[0],
+               "layout": layout(words_in, words_out, pages(ref), pages(other), pairs=pairs)}
         got["recall"], got["precision"], got["order"] = text_scores(pdf_text(ref), pdf_text(other))
         bad = [k for k, (lo, hi) in want.items() if got[k] is None or not lo <= got[k] <= hi]
         ok &= not bad
@@ -584,7 +761,6 @@ def selftest(workdir):
 
 
 def package_selftest(d):
-    """Office text runs and link extraction on hand-built packages."""
     doc = ('<w:document><w:body><w:p><w:r><w:t>Hel</w:t></w:r><w:proofErr/><w:r><w:t xml:space="preserve">lo </w:t></w:r>'
            '<w:r><w:t>world</w:t></w:r></w:p><w:p><w:r><w:drawing><wp:posOffset>914400</wp:posOffset></w:drawing></w:r>'
            '<mc:AlternateContent><mc:Choice><w:txbxContent><w:p><w:r><w:t>boxed</w:t></w:r></w:p></w:txbxContent></mc:Choice>'
@@ -664,7 +840,6 @@ def main():
         items.sort(key=lambda it: hashlib.sha1(it[0].encode()).hexdigest())
         for f, kept in items[:limit] if limit > 0 else items:
             previous = done.get((corpus, conv, f))
-            # Rescore when the output changed or the scorer did; readers take the last row per file.
             if previous is None or previous[1] != SCORER_VERSION or previous[0] != output_digest(kept):
                 if corpus in private and corpus not in sources:
                     sources[corpus] = {hashlib.sha256(str(p).encode()).hexdigest()[:16]: p

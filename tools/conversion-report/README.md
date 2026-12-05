@@ -48,10 +48,23 @@ Then, to fix something:
 ## Rules that keep it honest
 
 - A score that cannot be measured is left empty, never zero: an encrypted source, fewer than 20 words, or a PDF longer
-  than the 300 pages the text measure reads.
+  than the 300 pages the text measure reads, a memory peak that could not be reset for the file, or a PDF/A output
+  veraPDF could not check (status `unvalidated`, counted as neither converted nor failed).
 - Text kept counts only text a correct output would show. For Office sources that means the text runs of each
   paragraph, shared strings and inline strings, ODF content plus page headers and footers; not raw cell values,
-  formulas, field codes, deleted text, fallback copies of text boxes, settings or metadata.
+  formulas, field codes, deleted text, fallback copies of text boxes, settings or metadata; and not text that does not
+  print: Word hidden text, headers and footers no section uses (first-page ones need a title page, even ones need
+  even-and-odd headers switched on), hidden sheets, rows, columns and slides, and shared strings no visible cell uses.
+  Hidden text set through a style, and hidden content in OpenDocument files, is still counted.
+- Words are runs of two or more letters or digits; scripts written without spaces (Chinese, Japanese, Thai, Lao, Khmer,
+  Myanmar) count one character at a time, so a line break in a different place does not change the score.
+- A crash, timeout or hang in a warm worker is run once more in a fresh worker, and the worker is replaced after any of
+  them, so one file cannot spoil the next. The row records `retried` and `firstStatus`. The same goes for a file the
+  whole runner died on.
+- Every row carries the version of the measure that scored it (`measure`, and `scorer` for fidelity). `report.py`
+  refuses to build a report, or compare with a baseline, from rows of different versions unless told to with
+  `--allow-mixed-versions`. Bump `MEASURE_VERSION` or `SCORER_VERSION` with any change to a measure.
+- Only an error Office Convert itself calls unsupported counts as unsupported; any other unexpected error is a crash.
 - A cause is a deterministic group: status plus the error with numbers, paths and quoted text removed, or conversion
   plus problem. Shared features are counted, never inferred, and are labelled as features the files have in common.
 - Every cause shows whether other engines fail the same files, and how often they fail overall. A high share far
@@ -60,6 +73,15 @@ Then, to fix something:
   reported separately because they depend on machine load.
 - `expectations.tsv` is the only way to call a problem expected, and every entry needs a reason. Waived problems stay
   listed with that reason.
+
+## Office references
+
+`python3 office_reference.py powerpoint` exports every PowerPoint source in the corpora to PDF with PowerPoint for Mac,
+into `results/office-ref/powerpoint/`, one PDF per source digest and an `index.jsonl` with the app build, status and
+page count. It resumes, and a file that hangs the app is killed after `--timeout` seconds and recorded as a timeout.
+It runs on the host, not in the container: macros are turned off in Office's settings first, and each file is copied
+into the app's own sandbox folder. Word for Mac rejects AppleScript `save as` from 16.70 on, so Word sources need
+another route; Excel is not wired in yet.
 
 ## Adding a corpus
 
@@ -92,6 +114,7 @@ per-file failures into worklist rows. Add known-good and known-bad cases to `sel
 | `svg_chromium.sh` | Renders kept SVG pages with headless Chromium for the fidelity scorer (run before `fidelity.sh`) |
 | `measure.py` | Wraps a tool's process for time, CPU and memory |
 | `run.sh`, `run-shard.sh`, `run-all.sh`, `status.sh` | Container launch, shard supervisor with stall recovery, progress |
+| `office_reference.py` | Reference PDFs of Office sources from Microsoft Office for Mac, stored by digest and app build |
 | `score_fidelity.py`, `fidelity.sh`, `fid-chain.sh` | Render, layout, text order, page, image and link fidelity of kept outputs |
 | `score_olmocr.py`, `score_icdar.py`, `score.sh` | Benchmark scorers |
 | `features.py`, `features.sh` | Source-file feature tags |
