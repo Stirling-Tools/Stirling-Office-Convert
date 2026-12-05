@@ -3,6 +3,7 @@ package stirling.software.officeconvert.topdf.io;
 import java.awt.Dimension;
 import java.awt.Graphics2D;
 import java.awt.Insets;
+import java.awt.Paint;
 import java.awt.RenderingHints;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Dimension2D;
@@ -20,11 +21,14 @@ import java.util.function.Consumer;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.graphics.form.PDFormXObject;
 import org.apache.poi.hemf.draw.HemfImageRenderer;
+import org.apache.poi.hslf.usermodel.HSLFShape;
 import org.apache.poi.hwmf.draw.HwmfImageRenderer;
 import org.apache.poi.sl.draw.BitmapImageRenderer;
+import org.apache.poi.sl.draw.DrawBackground;
 import org.apache.poi.sl.draw.DrawConnectorShape;
 import org.apache.poi.sl.draw.DrawFactory;
 import org.apache.poi.sl.draw.DrawFreeformShape;
+import org.apache.poi.sl.draw.DrawPaint;
 import org.apache.poi.sl.draw.DrawShape;
 import org.apache.poi.sl.draw.DrawTextBox;
 import org.apache.poi.sl.draw.DrawTextShape;
@@ -35,8 +39,11 @@ import org.apache.poi.sl.draw.geom.CustomGeometry;
 import org.apache.poi.sl.draw.geom.IAdjustableShape;
 import org.apache.poi.sl.draw.geom.Outline;
 import org.apache.poi.sl.draw.geom.PathIf;
+import org.apache.poi.sl.usermodel.Background;
 import org.apache.poi.sl.usermodel.ConnectorShape;
 import org.apache.poi.sl.usermodel.FreeformShape;
+import org.apache.poi.sl.usermodel.PaintStyle;
+import org.apache.poi.sl.usermodel.PlaceableShape;
 import org.apache.poi.sl.usermodel.Shape;
 import org.apache.poi.sl.usermodel.Sheet;
 import org.apache.poi.sl.usermodel.SimpleShape;
@@ -398,7 +405,65 @@ public final class SafeImageRenderer implements ImageRenderer {
 
         private static final LiteralShapes INSTANCE = new LiteralShapes();
 
+        private static final int PICTURE_FILL = 3;
+
+        private static final long MAX_FILL_PIXELS = 40_000_000L;
+
+        private static final int MAX_FILL_BYTES = 64 << 20;
+
         private LiteralShapes() {}
+
+        @Override
+        public DrawPaint getPaint(PlaceableShape<?, ?> shape) {
+            return new DrawPaint(shape) {
+                @Override
+                protected Paint getTexturePaint(PaintStyle.TexturePaint fill, Graphics2D graphics) {
+                    Paint whole = pictureFill(shape) ? stretched(fill, DrawShape.getAnchor(graphics, shape)) : null;
+                    return whole != null ? whole : super.getTexturePaint(fill, graphics);
+                }
+            };
+        }
+
+        @Override
+        public DrawBackground getDrawable(Background<?, ?> shape) {
+            return new DrawBackground(shape) {
+                @Override
+                public void draw(Graphics2D graphics) {
+                    Dimension2D size = pictureFill(shape) ? shape.getSheet().getSlideShow().getPageSize() : null;
+                    Paint whole = size == null || !(((HSLFShape) shape).getFill().getFillStyle().getPaint() instanceof PaintStyle.TexturePaint t)
+                            ? null : stretched(t, new Rectangle2D.Double(0, 0, size.getWidth(), size.getHeight()));
+                    if (whole == null) {
+                        super.draw(graphics);
+                        return;
+                    }
+                    graphics.setPaint(whole);
+                    graphics.fill(new Rectangle2D.Double(0, 0, size.getWidth(), size.getHeight()));
+                }
+            };
+        }
+
+        private static boolean pictureFill(Object shape) {
+            try {
+                return shape instanceof HSLFShape s && s.getFill().getFillType() == PICTURE_FILL;
+            } catch (RuntimeException e) {
+                return false;
+            }
+        }
+
+        private static Paint stretched(PaintStyle.TexturePaint fill, Rectangle2D anchor) {
+            if (anchor == null || anchor.isEmpty()) {
+                return null;
+            }
+            try (InputStream in = fill.getImageData()) {
+                byte[] data = in == null ? null : in.readNBytes(MAX_FILL_BYTES + 1);
+                if (data == null || data.length == 0 || data.length > MAX_FILL_BYTES) {
+                    return null;
+                }
+                return new java.awt.TexturePaint(PictureDecoder.readRaster(data, MAX_FILL_PIXELS), anchor);
+            } catch (IOException | RuntimeException e) {
+                return null;
+            }
+        }
 
         @Override
         public DrawTextBox getDrawable(TextBox<?, ?> shape) {
