@@ -251,6 +251,15 @@ final class PageSvg extends PDFGraphicsStreamEngine {
     }
 
     @Override
+    protected void operatorException(Operator operator, List<COSBase> operands, IOException e) throws IOException {
+        if ("Tf".equals(operator.getName()) && !(e instanceof java.io.InterruptedIOException)) {
+            getGraphicsState().getTextState().setFont(null);
+            return;
+        }
+        super.operatorException(operator, operands, e);
+    }
+
+    @Override
     public void showForm(PDFormXObject form) throws IOException {
         if (budget.form() && !hidden.hidden(form) && depth < 64) {
             depth++;
