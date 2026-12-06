@@ -29,7 +29,8 @@ final class Inline {
         CharSequence src = c.src.text;
         NavigableMap<Integer, StringBuilder> marks = story.kind == Story.Kind.MAIN ? c.marks().within(start,
                 paragraphEnd) : null;
-        for (Source.Segment seg : c.src.segments(start, end, istd)) {
+        for (Source.Segment found : c.src.segments(start, end, istd)) {
+            Source.Segment seg = fields.inTocResult() ? c.src.withoutLinkStyle(found, istd) : found;
             CharacterProperties chp = seg.chp();
             String rPr = c.src.runs.props(chp, seg.sprms());
             boolean special = chp.isFSpec();
