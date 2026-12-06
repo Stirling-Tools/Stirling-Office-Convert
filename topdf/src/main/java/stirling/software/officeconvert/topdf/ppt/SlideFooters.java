@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.apache.poi.hslf.model.HeadersFooters;
 import org.apache.poi.hslf.record.SlideAtomLayout;
 import org.apache.poi.hslf.usermodel.HSLFMasterSheet;
 import org.apache.poi.hslf.usermodel.HSLFShape;
@@ -24,7 +25,11 @@ final class SlideFooters {
     private final Map<HSLFTextRun, String> footerRuns = new IdentityHashMap<>();
 
     void writeFooter(HSLFSlide slide) {
-        String footer = slide.getHeadersFooters().getFooterText();
+        HeadersFooters hf = slide.getHeadersFooters();
+        if (hf.isFooterVisible() && hf.getFooterText() == null) {
+            hf.setFootersText("");
+        }
+        String footer = hf.getFooterText();
         for (HSLFTextShape shape : placeholders(slide.getMasterSheet(), Placeholder.FOOTER)) {
             for (HSLFTextParagraph p : shape.getTextParagraphs()) {
                 for (HSLFTextRun run : p.getTextRuns()) {

@@ -197,6 +197,20 @@ class PptSlideFixesTest {
     }
 
     @Test
+    void aVisibleFooterWithoutFooterTextShowsTheMasterPlaceholdersOwnText() throws IOException {
+        byte[] ppt = deck(p -> {
+            text(p.createSlide(), "Body", 60, 60, 400, 60);
+            p.getSlideHeadersFooters().setFooterVisible(true);
+            for (HSLFShape shape : p.getSlides().get(0).getMasterSheet().getShapes()) {
+                if (shape instanceof HSLFTextShape t && t.getPlaceholder() == Placeholder.FOOTER) {
+                    t.setText("www.example.org");
+                }
+            }
+        });
+        assertTrue(pageText(convert("masterfooter.ppt", ppt), 1).contains("www.example.org"));
+    }
+
+    @Test
     void footerPlaceholdersShowTheFooterTextAndSlideNumber() throws IOException {
         byte[] ppt = deck(p -> {
             for (int i = 0; i < 2; i++) {
