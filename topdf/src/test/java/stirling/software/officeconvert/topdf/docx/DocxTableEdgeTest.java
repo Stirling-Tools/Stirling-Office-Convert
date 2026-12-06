@@ -460,6 +460,17 @@ class DocxTableEdgeTest {
     }
 
     @Test
+    void thePageColourIsPaintedWithoutTheBackgroundShapeSetting() throws IOException {
+        DocxDoc doc = new DocxDoc().styles(DEFAULTS).body(DocxDoc.p("Red"));
+        doc.bytes();
+        doc.zip().put("word/document.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:document "
+                + DocxDoc.NS + "><w:background w:color=\"FF0000\"/><w:body>" + DocxDoc.p("Red") + DocxDoc.LETTER
+                + "</w:body></w:document>");
+        DocxDoc.Rendered r = DocxDoc.render(dir, "pagecolour-plain", doc.zip().bytes());
+        assertEquals(Color.RED, new Color(DocxPaginationTest.page(r, 0).getRGB(5, 5)));
+    }
+
+    @Test
     void anObjectLaidOutInACellIsKeptOnThePage() throws IOException {
         long size = 72 * 12700L;
         String picture = "<w:p><w:r><w:drawing><wp:anchor distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\""
