@@ -59,13 +59,16 @@ final class FrameFlow {
         float x = (page ? 0 : stack.pageLeft()) + align(f.attr("xAlign"), area - width, f.attr("x"));
         String vAnchor = f.attr("vAnchor", "text");
         if (!vAnchor.equals("text")) {
-            if (f.attr("xAlign") == null && f.attr("x") != null) {
-                x = Ooxml.twips(f.attr("x"), 0);
-            }
             boolean onPage = vAnchor.equals("page");
-            float top = onPage || f.attr("yAlign") == null ? 0 : s.top;
+            float top = onPage ? 0 : s.top;
             float areaH = onPage ? s.pageH : s.pageH - s.top - s.bottom;
             float y = top + align(f.attr("yAlign"), areaH - height, f.attr("y"));
+            if (!onPage && f.attr("yAlign") == null && y + height > s.pageH) {
+                y -= top;
+                if (f.attr("xAlign") == null && f.attr("x") != null) {
+                    x = Ooxml.twips(f.attr("x"), 0);
+                }
+            }
             stack.placeOnPage(r.ops(), x, y);
             stack.anchorOnPage(r.anchors(), x, y);
             return i;
