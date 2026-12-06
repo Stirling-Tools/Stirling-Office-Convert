@@ -44,6 +44,7 @@ import org.apache.poi.hwmf.draw.HwmfGraphicsState;
 import org.apache.poi.hwmf.record.HwmfBrushStyle;
 import org.apache.poi.hwmf.record.HwmfColorRef;
 import org.apache.poi.hwmf.record.HwmfFill;
+import org.apache.poi.hwmf.record.HwmfMisc;
 import org.apache.poi.hwmf.record.HwmfPenStyle;
 import org.apache.poi.hwmf.record.HwmfRecord;
 import org.apache.poi.hwmf.record.HwmfTernaryRasterOp;
@@ -195,7 +196,7 @@ final class Metafiles {
     }
 
     // POI's own WMF drawing, except that a pattern copy fills its rectangle with the brush as Windows does
-    private static void drawWmf(HwmfPicture wmf, Graphics2D g, Rectangle2D target) {
+    static void drawWmf(HwmfPicture wmf, Graphics2D g, Rectangle2D target) {
         HwmfGraphicsState state = new HwmfGraphicsState();
         state.backup(g);
         try {
@@ -210,9 +211,16 @@ final class Metafiles {
             HwmfDrawProperties props = ctx.getProperties();
             props.setViewportOrg(inner.getX(), inner.getY());
             props.setViewportExt(inner.getWidth(), inner.getHeight());
-            for (HwmfRecord r : wmf.getRecords()) {
+            List<HwmfRecord> records = wmf.getRecords();
+            for (int i = 0; i < records.size(); i++) {
+                HwmfRecord r = records.get(i);
                 if (r instanceof HwmfFill.WmfPatBlt blt && blt.getRasterOperation() == HwmfTernaryRasterOp.PATCOPY) {
                     fillWith(ctx, blt.getBounds(), null);
+                    continue;
+                }
+                if (i + 1 < records.size() && r instanceof HwmfFill.WmfStretchDib mask
+                        && records.get(i + 1) instanceof HwmfFill.WmfStretchDib paint && masked(ctx, mask, paint)) {
+                    i++;
                     continue;
                 }
                 if (r instanceof HwmfText.WmfExtTextOut text && text.getOptions().isOpaque()
@@ -224,6 +232,80 @@ final class Metafiles {
         } finally {
             state.restore(g);
         }
+    }
+
+    static boolean hasMaskedBitmaps(HwmfPicture wmf) {
+        List<HwmfRecord> records = wmf.getRecords();
+        for (int i = 0; i + 1 < records.size(); i++) {
+            if (records.get(i) instanceof HwmfFill.WmfStretchDib mask
+                    && records.get(i + 1) instanceof HwmfFill.WmfStretchDib paint && pair(mask, paint)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean pair(HwmfFill.WmfStretchDib mask, HwmfFill.WmfStretchDib paint) {
+        return mask.getRasterOperation() == HwmfTernaryRasterOp.SRCAND
+                && paint.getRasterOperation() == HwmfTernaryRasterOp.SRCPAINT
+                && mask.getDstBounds().equals(paint.getDstBounds())
+                && mask.getSrcBounds().equals(paint.getSrcBounds());
+    }
+
+    private static boolean masked(HwmfGraphics ctx, HwmfFill.WmfStretchDib mask, HwmfFill.WmfStretchDib paint) {
+        if (!pair(mask, paint)) {
+            return false;
+        }
+        BufferedImage m = image(mask);
+        BufferedImage p = image(paint);
+        if (m == null || p == null || m.getWidth() != p.getWidth() || m.getHeight() != p.getHeight()) {
+            return false;
+        }
+        BufferedImage out = new BufferedImage(p.getWidth(), p.getHeight(), BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < p.getHeight(); y++) {
+            for (int x = 0; x < p.getWidth(); x++) {
+                if ((m.getRGB(x, y) & 0xFFFFFF) != 0xFFFFFF) {
+                    out.setRGB(x, y, 0xFF000000 | p.getRGB(x, y));
+                }
+            }
+        }
+        HwmfDrawProperties props = ctx.getProperties();
+        HwmfMisc.WmfSetBkMode.HwmfBkMode mode = props.getBkMode();
+        props.setRasterOp3(HwmfTernaryRasterOp.SRCCOPY);
+        props.setBkMode(HwmfMisc.WmfSetBkMode.HwmfBkMode.TRANSPARENT);
+        ctx.drawImage(out, paint.getSrcBounds(), paint.getDstBounds());
+        props.setBkMode(mode);
+        return true;
+    }
+
+    private static BufferedImage image(HwmfFill.WmfStretchDib dib) {
+        byte[] b = dib.getBitmap().getBMPData();
+        if (b == null || b.length < 54) {
+            return null;
+        }
+        ByteBuffer in = ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN);
+        int header = in.getInt(14);
+        int w = in.getInt(18);
+        int h = in.getInt(22);
+        if (in.getShort(28) != 1) {
+            return dib.getImage(Color.BLACK, Color.WHITE, false);
+        }
+        int bits = in.getInt(10);
+        int stride = (w + 31) / 32 * 4;
+        int rows = Math.abs(h);
+        if (in.getInt(30) != 0 || header < 40 || w <= 0 || rows == 0 || 14 + header + 8 > b.length
+                || (long) stride * rows > b.length - (long) bits || bits < 0) {
+            return null;
+        }
+        int[] palette = {in.getInt(14 + header) & 0xFFFFFF, in.getInt(14 + header + 4) & 0xFFFFFF};
+        BufferedImage out = new BufferedImage(w, rows, BufferedImage.TYPE_INT_RGB);
+        for (int y = 0; y < rows; y++) {
+            int row = bits + (h > 0 ? rows - 1 - y : y) * stride;
+            for (int x = 0; x < w; x++) {
+                out.setRGB(x, y, palette[b[row + (x >> 3)] >> (7 - (x & 7)) & 1]);
+            }
+        }
+        return out;
     }
 
     // A rectangle filled without its outline, with the current brush or else a solid colour
