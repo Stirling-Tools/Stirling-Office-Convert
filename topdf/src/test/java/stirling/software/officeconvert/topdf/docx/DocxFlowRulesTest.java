@@ -47,6 +47,18 @@ class DocxFlowRulesTest {
     }
 
     @Test
+    void aDocumentWhoseFirstSectionStartsOnAnEvenPageIsNumberedFromTwo() throws IOException {
+        String field = "<w:p><w:r><w:t xml:space=\"preserve\">Folio </w:t></w:r><w:r><w:fldChar w:fldCharType=\"begin\"/>"
+                + "</w:r><w:r><w:instrText> PAGE </w:instrText></w:r><w:r><w:fldChar w:fldCharType=\"separate\"/></w:r>"
+                + "<w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType=\"end\"/></w:r></w:p>";
+        String sect = "<w:sectPr><w:footerReference w:type=\"default\" r:id=\"rIdf1xml\"/><w:type w:val=\"evenPage\"/>"
+                + LETTER + "</w:sectPr>";
+        DocxDoc.Rendered r = DocxDoc.render(dir, "evenfirst", new DocxDoc().styles(DEFAULTS).footer("f1.xml", field)
+                .body(DocxDoc.p("Body")).section(sect).bytes());
+        assertTrue(r.text().contains("Folio 2"), r.text());
+    }
+
+    @Test
     void aPageBreakJustBeforeANextPageSectionBreakLeavesNoEmptyPage() throws IOException {
         String body = DocxDoc.p("One") + "<w:p><w:r><w:br w:type=\"page\"/></w:r></w:p>"
                 + para("<w:sectPr>" + LETTER + "</w:sectPr>", "") + DocxDoc.p("Two");
