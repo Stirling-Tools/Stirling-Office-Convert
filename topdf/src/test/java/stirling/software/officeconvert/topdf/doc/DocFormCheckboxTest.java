@@ -50,7 +50,8 @@ class DocFormCheckboxTest {
     void aSeparatedCheckBoxWithAnEmptyResultShowsItsState() throws IOException {
         byte[] doc = new WordFixture().data(formData(true)).para(List.of(WordFixture.run("Agree "),
                 WordFixture.run("\u0013", Sprms.special(), Sprms.u32(0x6A03, 0)), WordFixture.run(" FORMCHECKBOX "),
-                WordFixture.run("\u0014", Sprms.special()), WordFixture.run("\u0015", Sprms.special()),
+                WordFixture.run("\u0014", Sprms.special()), WordFixture.run("\u0005"),
+                WordFixture.run("\u0015", Sprms.special()),
                 WordFixture.run(" end")), 0).build();
         String xml = DocTest.body(doc);
         assertTrue(xml.contains("☒"), xml);

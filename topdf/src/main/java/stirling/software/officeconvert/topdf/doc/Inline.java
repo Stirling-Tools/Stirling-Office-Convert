@@ -78,7 +78,6 @@ final class Inline {
     }
 
     private void character(char ch, int cp, boolean special, CharacterProperties chp, String rPr) throws IOException {
-        fields.shown();
         Fields.Frame l = fields.link();
         if (l != link) {
             flush();
@@ -100,6 +99,7 @@ final class Inline {
                         flush();
                         props = rPr;
                     }
+                    fields.shown();
                     text.append(ch);
                 }
             }
@@ -153,6 +153,7 @@ final class Inline {
             flush();
             props = rPr;
         }
+        fields.shown();
         text.append(ch);
     }
 
@@ -200,6 +201,7 @@ final class Inline {
     }
 
     private void element(String rPr, String xml) {
+        fields.shown();
         flush();
         out.append("<w:r>");
         if (!rPr.isEmpty()) {
