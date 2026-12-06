@@ -139,6 +139,27 @@ class DocTest {
     }
 
     @Test
+    void aDropDownFormFieldWithoutAResultShowsItsChosenEntry() throws IOException {
+        java.nio.ByteBuffer b = java.nio.ByteBuffer.allocate(200).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        b.putInt(200).putShort((short) 0x44).position(0x44);
+        b.putInt(-1).putShort((short) (2 | 1 << 2)).putShort((short) 0).putShort((short) 0);
+        b.putShort((short) 4).put("City".getBytes(java.nio.charset.StandardCharsets.UTF_16LE)).putShort((short) 0);
+        b.putShort((short) 0);
+        for (int i = 0; i < 5; i++) {
+            b.putShort((short) 0).putShort((short) 0);
+        }
+        b.putShort((short) 0xFFFF).putShort((short) 2).putShort((short) 0);
+        for (String e : new String[] {"Lyon", "Paris"}) {
+            b.putShort((short) e.length()).put(e.getBytes(java.nio.charset.StandardCharsets.UTF_16LE));
+        }
+        byte[] doc = new WordFixture().data(b.array()).para(List.of(WordFixture.run("City: "),
+                WordFixture.run("\u0013", Sprms.special(), Sprms.u32(0x6A03, 0)), WordFixture.run(" FORMDROPDOWN "),
+                WordFixture.run("\u0015", Sprms.special()), WordFixture.run(" end")), 0).build();
+        String text = pdfText(doc, "dropdown.doc");
+        assertTrue(text.contains("City: Paris end"), text);
+    }
+
+    @Test
     void fieldsWithoutAResultShowTheStoredProperties() throws IOException {
         byte[] doc = new WordFixture().title("Plan B").saved(java.util.Date.from(java.time.Instant.parse(
                 "2021-03-04T13:05:00Z"))).para(List.of(WordFixture.run("By "),

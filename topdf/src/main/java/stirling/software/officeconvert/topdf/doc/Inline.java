@@ -44,7 +44,7 @@ final class Inline {
                 }
                 char ch = src.charAt(cp);
                 switch (ch) {
-                    case '\u0013' -> fields.begin();
+                    case '\u0013' -> fields.begin(chp.getFcPic());
                     case '\u0014' -> separate(rPr);
                     case '\u0015' -> end(rPr);
                     default -> {
@@ -172,6 +172,11 @@ final class Inline {
         if (f != null && f.open) {
             element(rPr, "<w:fldChar w:fldCharType=\"end\"/>");
             f.open = false;
+        }
+        String choice = f != null && !f.separated && fields.visible()
+                ? Fields.dropDownChoice(f, story.c.formData()) : null;
+        if (choice != null) {
+            element(rPr, "<w:t xml:space=\"preserve\">" + Xml.esc(choice) + "</w:t>");
         }
         if (f != null && !f.separated && fields.visible() && Fields.drawnWithoutResult(f)) {
             element(rPr, "<w:fldChar w:fldCharType=\"begin\"/>");
