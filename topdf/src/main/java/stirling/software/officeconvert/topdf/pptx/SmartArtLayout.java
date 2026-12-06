@@ -624,14 +624,20 @@ final class SmartArtLayout {
         nodes(points, boxes, false);
     }
 
-    private static float slot(Point p, int depth, List<Point> points, Map<Point, float[]> slots, int[] counts) {
+    static float slot(Point p, int depth, List<Point> points, Map<Point, float[]> slots, int[] counts) {
         counts[1] = Math.max(counts[1], depth);
         List<Point> regular = new ArrayList<>();
         List<Point> assistants = new ArrayList<>();
-        for (Point c : depth >= 16 ? List.<Point>of() : p.children) {
-            (c.assistant ? assistants : regular).add(c);
+        List<Point> managing = new ArrayList<>();
+        for (Point c : depth > 2 * MAX_NODES ? List.<Point>of() : p.children) {
+            (!c.assistant ? regular : c.children.isEmpty() ? assistants : managing).add(c);
         }
-        int below = depth + (assistants.isEmpty() ? 1 : 2);
+        int below = depth + (assistants.isEmpty() && managing.isEmpty() ? 1 : 2);
+        for (Point a : managing) {
+            slot(a, depth + 1, points, slots, counts);
+        }
+        int from = points.size();
+        int start = counts[0];
         float centre;
         if (regular.isEmpty()) {
             centre = counts[0]++;
@@ -644,6 +650,14 @@ final class SmartArtLayout {
                 last = c;
             }
             centre = (first + last) / 2;
+        }
+        float shift = start - (centre - assistants.size());
+        if (shift > 0) {
+            for (int i = from; i < points.size(); i++) {
+                slots.get(points.get(i))[0] += shift;
+            }
+            centre += shift;
+            counts[0] += (int) Math.ceil(shift);
         }
         for (int i = 0; i < assistants.size(); i++) {
             Point a = assistants.get(i);
@@ -864,6 +878,11 @@ final class SmartArtLayout {
     static float[] inner(Box b, float size) {
         if (b.form() == Form.ROUNDED) {
             return new float[] {b.x() + b.w() * 0.05f, b.y() + b.h() * 0.05f, b.w() * 0.9f, b.h() * 0.9f};
+        }
+        if (b.form() == Form.CHEVRON) {
+            float d = Math.min(b.h() / 2, b.w() / 3);
+            float m = Math.min(0.3f * size, Math.min(b.w() - 2 * d, b.h()) / 4);
+            return new float[] {b.x() + d + m, b.y() + m, b.w() - 2 * d - 2 * m, b.h() - 2 * m};
         }
         float k = b.form() == Form.ELLIPSE ? (float) Math.sqrt(0.5) : 1;
         float x = b.x() + b.w() * (1 - k) / 2;

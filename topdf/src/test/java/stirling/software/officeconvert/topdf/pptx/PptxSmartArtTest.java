@@ -211,7 +211,7 @@ class PptxSmartArtTest {
         }
         java.awt.image.BufferedImage img = c.render(0, 72);
         assertTrue((img.getRGB(72 + 216, 72 + 70) & 0xFFFFFF) != 0xFFFFFF, "the chief sits top centre");
-        assertTrue(inked(img, 72, 72 + 150, 72 + 200, 72 + 288), "the left report sits below on the left");
+        assertTrue(ink(img, 72, 72 + 150, 72 + 200, 72 + 288) > 2000, "the left report sits below on the left");
         assertTrue((img.getRGB(72 + 90, 72 + 70) & 0xFFFFFF) == 0xFFFFFF, "nothing beside the chief");
     }
 
@@ -228,6 +228,66 @@ class PptxSmartArtTest {
                 + link(1, 2, 0) + link(2, 3, 0) + link(2, 4, 1) + link(2, 5, 2) + "</dgm:cxnLst></dgm:dataModel>");
         Decks.Converted c = Decks.convert(dir, "assistant.pptx", z.bytes());
         assertTrue(c.text().contains("Helper"), c.text());
+        java.awt.image.BufferedImage img = c.render(0, 72);
+        assertTrue(ink(img, 80, 185, 190, 245) > 4000, "the assistant sits left, between the chief and the reports");
+        assertEquals(0, ink(img, 80, 80, 190, 135), "nothing beside the chief");
+    }
+
+    @Test
+    void anAssistantTakesItsOwnColumnBesideANeighbouringSubtree() {
+        SmartArtLayout.Point root = new SmartArtLayout.Point("r");
+        SmartArtLayout.Point a = new SmartArtLayout.Point("a");
+        SmartArtLayout.Point b = new SmartArtLayout.Point("b");
+        SmartArtLayout.Point aa = new SmartArtLayout.Point("aa");
+        SmartArtLayout.Point bb = new SmartArtLayout.Point("bb");
+        SmartArtLayout.Point helper = new SmartArtLayout.Point("h");
+        helper.assistant = true;
+        root.children.addAll(List.of(a, b));
+        a.children.add(aa);
+        b.children.addAll(List.of(bb, helper));
+        List<SmartArtLayout.Point> points = new ArrayList<>();
+        java.util.Map<SmartArtLayout.Point, float[]> slots = new java.util.IdentityHashMap<>();
+        SmartArtLayout.slot(root, 0, points, slots, new int[2]);
+        assertEquals(6, points.size());
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (float[] s : slots.values()) {
+            assertTrue(seen.add(s[0] + "," + s[1]), "two nodes share a slot at " + s[0] + "," + s[1]);
+        }
+    }
+
+    @Test
+    void anAssistantsOwnReportsAndDeepChainsAreAllLaidOut() {
+        SmartArtLayout.Point root = new SmartArtLayout.Point("r");
+        SmartArtLayout.Point helper = new SmartArtLayout.Point("h");
+        helper.assistant = true;
+        SmartArtLayout.Point report = new SmartArtLayout.Point("e");
+        SmartArtLayout.Point regular = new SmartArtLayout.Point("x");
+        root.children.addAll(List.of(helper, regular));
+        helper.children.add(report);
+        SmartArtLayout.Point at = regular;
+        for (int i = 0; i < 30; i++) {
+            SmartArtLayout.Point next = new SmartArtLayout.Point("c" + i);
+            at.children.add(next);
+            at = next;
+        }
+        List<SmartArtLayout.Point> points = new ArrayList<>();
+        java.util.Map<SmartArtLayout.Point, float[]> slots = new java.util.IdentityHashMap<>();
+        SmartArtLayout.slot(root, 0, points, slots, new int[2]);
+        assertEquals(34, points.size());
+        assertTrue(slots.containsKey(report) && slots.containsKey(at));
+        assertTrue(slots.get(helper)[0] < slots.get(root)[0], "the assistant stays left of its manager");
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (float[] s : slots.values()) {
+            assertTrue(seen.add(s[0] + "," + s[1]), "two nodes share a slot at " + s[0] + "," + s[1]);
+        }
+    }
+
+    @Test
+    void chevronTextStartsAfterTheNotchAndEndsBeforeTheTip() {
+        SmartArtLayout.Box chevron = new SmartArtLayout.Box(0, 0, 200, 80, SmartArtLayout.Form.CHEVRON);
+        float[] in = SmartArtLayout.inner(chevron, 10);
+        assertTrue(in[0] >= 40, "starts after the notch: " + in[0]);
+        assertTrue(in[0] + in[2] <= 160, "ends before the tip: " + (in[0] + in[2]));
     }
 
     @Test
@@ -352,14 +412,13 @@ class PptxSmartArtTest {
         assertTrue(top != bottom, "the theme's third fill style is a gradient");
     }
 
-    private static boolean inked(java.awt.image.BufferedImage img, int x0, int y0, int x1, int y1) {
+    private static int ink(java.awt.image.BufferedImage img, int x0, int y0, int x1, int y1) {
+        int n = 0;
         for (int y = y0; y < y1; y++) {
             for (int x = x0; x < x1; x++) {
-                if ((img.getRGB(x, y) & 0xFFFFFF) != 0xFFFFFF) {
-                    return true;
-                }
+                n += (img.getRGB(x, y) & 0xFFFFFF) != 0xFFFFFF ? 1 : 0;
             }
         }
-        return false;
+        return n;
     }
 }
