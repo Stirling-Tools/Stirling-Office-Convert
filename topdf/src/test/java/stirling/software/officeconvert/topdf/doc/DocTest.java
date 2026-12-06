@@ -1,6 +1,7 @@
 package stirling.software.officeconvert.topdf.doc;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayInputStream;
@@ -379,6 +380,20 @@ class DocTest {
             String numbering = part(doc, "word/numbering.xml");
             assertTrue(numbering.contains("<w:numFmt w:val=\"" + c[1] + "\"/>"), c[0] + ": " + numbering);
         }
+    }
+
+    @Test
+    void aStartOverrideOutsideTheValidRangeIsIgnored() throws IOException {
+        byte[][] list = Sprms.simpleList(1, "\u0000.", new byte[0], new byte[0]);
+        java.nio.ByteBuffer lfo = java.nio.ByteBuffer.allocate(4 + 16 + 4 + 8).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        lfo.putInt(1).putInt(1).putInt(0).putInt(0).put((byte) 1).put((byte) 0).put((byte) 0).put((byte) 0);
+        lfo.putInt(0).putInt(79_254_748).putInt(0x10);
+        byte[] doc = new WordFixture().lists(list[0], lfo.array())
+                .para("Introduction", Sprms.u16(0x460B, 1), Sprms.u8(0x260A, 0)).build();
+        String numbering = part(doc, "word/numbering.xml");
+        assertFalse(numbering.contains("79254748"), numbering);
+        String text = pdfText(doc, "start.doc");
+        assertTrue(text.contains("I.") && text.contains("Introduction"), text);
     }
 
     @Test
