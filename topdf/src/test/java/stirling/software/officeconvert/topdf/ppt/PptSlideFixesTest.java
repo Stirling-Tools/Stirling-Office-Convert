@@ -307,6 +307,60 @@ class PptSlideFixesTest {
     }
 
     @Test
+    void aClockwiseGuideArcTurnsClockwiseOnThePage() throws IOException {
+        byte[] ppt = deck(p -> {
+            HSLFSlide slide = p.createSlide();
+            HSLFAutoShape shape = new HSLFAutoShape(ShapeType.NOTCHED_CIRCULAR_ARROW);
+            shape.setAnchor(new Rectangle2D.Double(100, 100, 400, 100));
+            shape.setFillColor(Color.RED);
+            shape.setLineColor(null);
+            slide.addShape(shape);
+            AbstractEscherOptRecord opt = shape.getEscherOptRecord();
+            shape.setEscherProperty(EscherPropertyTypes.GEOMETRY__RIGHT, 1000);
+            shape.setEscherProperty(EscherPropertyTypes.GEOMETRY__BOTTOM, 1000);
+            byte[] guides = new byte[6 + 8];
+            LittleEndian.putUShort(guides, 0, 1);
+            LittleEndian.putUShort(guides, 2, 1);
+            LittleEndian.putUShort(guides, 4, 8);
+            LittleEndian.putShort(guides, 8, (short) 500);
+            EscherComplexProperty table = new EscherComplexProperty(EscherPropertyTypes.GEOMETRY__PGUIDES, false,
+                    guides.length);
+            table.setComplexData(guides);
+            int[][] points = {{0, 0}, {0, 0}, {1000, 1000}, {0x80000000, 0}, {0x80000000, 1000}, {0, 1000}};
+            EscherArrayProperty vertices = new EscherArrayProperty(EscherPropertyTypes.GEOMETRY__VERTICES, false, 0);
+            vertices.setNumberOfElementsInArray(points.length);
+            vertices.setNumberOfElementsInMemory(points.length);
+            vertices.setSizeOfElements(8);
+            for (int i = 0; i < points.length; i++) {
+                byte[] e = new byte[8];
+                LittleEndian.putInt(e, 0, points[i][0]);
+                LittleEndian.putInt(e, 4, points[i][1]);
+                vertices.setElement(i, e);
+            }
+            int[] path = {0x4000, 0xA504, 0x0001, 0x6001, 0x8000};
+            EscherArrayProperty segments = new EscherArrayProperty(EscherPropertyTypes.GEOMETRY__SEGMENTINFO, false, 0);
+            segments.setNumberOfElementsInArray(path.length);
+            segments.setNumberOfElementsInMemory(path.length);
+            segments.setSizeOfElements(2);
+            for (int i = 0; i < path.length; i++) {
+                byte[] e = new byte[2];
+                LittleEndian.putUShort(e, 0, path[i]);
+                segments.setElement(i, e);
+            }
+            opt.addEscherProperty(table);
+            opt.addEscherProperty(vertices);
+            opt.addEscherProperty(segments);
+            opt.sortProperties();
+        });
+        Path pdf = convert("guide-arc.ppt", ppt);
+        try (PDDocument d = Loader.loadPDF(pdf.toFile())) {
+            java.awt.image.BufferedImage img = new org.apache.pdfbox.rendering.PDFRenderer(d).renderImageWithDPI(0, 72);
+            assertEquals(0xFF0000, img.getRGB(460, 150) & 0xFFFFFF);
+            assertEquals(0xFF0000, img.getRGB(140, 150) & 0xFFFFFF);
+        }
+    }
+
+    @Test
     void aFreeformWithNoGeometryBoxAndCountedSegmentsIsDrawn() throws IOException {
         byte[] ppt = deck(p -> {
             HSLFSlide slide = p.createSlide();

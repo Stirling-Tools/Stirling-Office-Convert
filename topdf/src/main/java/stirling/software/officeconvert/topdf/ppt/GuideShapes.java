@@ -357,7 +357,7 @@ final class GuideShapes {
         double start = Math.atan2((q.get(2)[1] - cy) / Math.max(ry, 1e-9), (q.get(2)[0] - cx) / Math.max(rx, 1e-9));
         double end = Math.atan2((q.get(3)[1] - cy) / Math.max(ry, 1e-9), (q.get(3)[0] - cx) / Math.max(rx, 1e-9));
         double sweep = end - start;
-        if (!clockwise) {
+        if (clockwise) {
             while (sweep <= 0) {
                 sweep += 2 * Math.PI;
             }
