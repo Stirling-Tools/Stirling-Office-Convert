@@ -6,6 +6,9 @@ import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
 
+import org.apache.poi.hwpf.model.FFData;
+import org.apache.poi.util.LittleEndian;
+
 import stirling.software.officeconvert.topdf.field.StoredFields;
 
 final class Fields {
@@ -27,18 +30,22 @@ final class Fields {
         String complex;
 
         boolean open;
+
+        int formData = -1;
     }
 
     private final Deque<Frame> stack = new ArrayDeque<>();
 
     private int overflow;
 
-    void begin() {
+    void begin(int formData) {
         if (stack.size() >= MAX_DEPTH) {
             overflow++;
             return;
         }
-        stack.push(new Frame());
+        Frame f = new Frame();
+        f.formData = formData;
+        stack.push(f);
     }
 
     Frame separate() {
@@ -102,6 +109,34 @@ final class Fields {
             }
         }
         return out;
+    }
+
+    static String checkBox(Frame f, byte[] data) {
+        List<String> t = tokens(f.code.toString());
+        int at = f.formData;
+        if (t.isEmpty() || !t.get(0).equalsIgnoreCase("FORMCHECKBOX") || data == null || at < 0
+                || at > data.length - 14) {
+            return null;
+        }
+        if (LittleEndian.getInt(data, at) != -1) {
+            at += LittleEndian.getUShort(data, at + 4);
+        }
+        if (at > data.length - 10 || LittleEndian.getInt(data, at) != -1) {
+            return null;
+        }
+        int bits = LittleEndian.getUShort(data, at + 4);
+        if ((bits & 3) != 1) {
+            return null;
+        }
+        int state = (bits >> 2) & 0x1F;
+        if (state == 25) {
+            try {
+                state = new FFData(data, at).getDefaultDropDownItemIndex();
+            } catch (RuntimeException e) {
+                return null;
+            }
+        }
+        return state == 1 ? "\u2612" : "\u2610";
     }
 
     static boolean drawnWithoutResult(Frame f) {
