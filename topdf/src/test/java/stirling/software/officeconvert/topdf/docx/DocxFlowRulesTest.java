@@ -59,6 +59,17 @@ class DocxFlowRulesTest {
     }
 
     @Test
+    void aFooterFrameAtMarginOffsetsIsPlacedFromThePageEdge() throws IOException {
+        String frame = "<w:p><w:pPr><w:framePr w:w=\"1335\" w:hAnchor=\"text\" w:vAnchor=\"margin\" w:x=\"9000\""
+                + " w:y=\"13000\"/></w:pPr><w:r><w:t>Folio</w:t></w:r></w:p>";
+        String sect = "<w:sectPr><w:footerReference w:type=\"default\" r:id=\"rIdf1xml\"/>" + LETTER + "</w:sectPr>";
+        DocxDoc.Rendered r = DocxDoc.render(dir, "footframe", new DocxDoc().styles(DEFAULTS).footer("f1.xml", frame)
+                .body(DocxDoc.p("Body")).section(sect).bytes());
+        assertEquals(450, r.word("Folio").x(), 1, "x from the page edge");
+        assertTrue(r.word("Folio").y() > 645 && r.word("Folio").y() < 665, "y from the page edge: " + r.word("Folio"));
+    }
+
+    @Test
     void aPageBreakJustBeforeANextPageSectionBreakLeavesNoEmptyPage() throws IOException {
         String body = DocxDoc.p("One") + "<w:p><w:r><w:br w:type=\"page\"/></w:r></w:p>"
                 + para("<w:sectPr>" + LETTER + "</w:sectPr>", "") + DocxDoc.p("Two");
