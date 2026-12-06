@@ -448,10 +448,10 @@ class PptSlideFixesTest {
             f.setBackgroundColor(Color.BLUE);
             r.setEscherProperty(EscherPropertyTypes.FILL__FOCUS, 100);
             EscherArrayProperty table = new EscherArrayProperty(EscherPropertyTypes.FILL__SHADECOLORS, true, 0);
-            table.setNumberOfElementsInArray(2);
-            table.setNumberOfElementsInMemory(2);
+            table.setNumberOfElementsInArray(3);
+            table.setNumberOfElementsInMemory(3);
             table.setSizeOfElements(8);
-            int[][] entries = {{0x0000FF, 0}, {0xFF0000, 0x10000}};
+            int[][] entries = {{0x0000FF, 0}, {0x00FF00, 0x4000}, {0xFF0000, 0x10000}};
             for (int i = 0; i < entries.length; i++) {
                 byte[] e = new byte[8];
                 LittleEndian.putInt(e, 0, entries[i][0]);
@@ -466,8 +466,9 @@ class PptSlideFixesTest {
         try (PDDocument d = Loader.loadPDF(pdf.toFile())) {
             java.awt.image.BufferedImage img = new org.apache.pdfbox.rendering.PDFRenderer(d).renderImageWithDPI(0, 72);
             Color top = new Color(img.getRGB(300, 110));
-            Color bottom = new Color(img.getRGB(300, 290));
-            assertTrue(top.getRed() > top.getBlue() && bottom.getBlue() > bottom.getRed(), top + " " + bottom);
+            Color bottom = new Color(img.getRGB(300, 294));
+            assertTrue(top.getRed() > 120 && top.getRed() > top.getGreen(), "top " + top);
+            assertTrue(bottom.getGreen() > 200 && bottom.getRed() < 40 && bottom.getBlue() < 40, "bottom " + bottom);
         }
     }
 
