@@ -396,10 +396,15 @@ class DocxGraphicsTest {
                 + "</pic:blipFill><pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"" + emu(100) + "\" cy=\""
                 + emu(100) + "\"/></a:xfrm><a:prstGeom prst=\"rect\"/></pic:spPr></pic:pic></a:graphicData></a:graphic>"
                 + "</wp:inline></w:drawing></w:r></w:p>";
-        DocxDoc doc = doc().body(pic);
-        doc.zip().relationship("/word/document.xml", "rIdGone", stirling.software.officeconvert.topdf.testing.Fixtures.REL
-                + "image", "file:///C:/missing/picture.gif", true);
-        BufferedImage page = raster(DocxDoc.render(dir, "gone", doc.bytes()));
+        for (boolean external : new boolean[] {true, false}) {
+            DocxDoc doc = doc().body(pic);
+            doc.zip().relationship("/word/document.xml", "rIdGone", stirling.software.officeconvert.topdf.testing
+                    .Fixtures.REL + "image", external ? "file:///C:/missing/picture.gif" : "media/absent.png", external);
+            frameDrawn(raster(DocxDoc.render(dir, "gone" + external, doc.bytes())));
+        }
+    }
+
+    private static void frameDrawn(BufferedImage page) {
         int dark = 0;
         for (int y = 80; y < 160; y++) {
             for (int x = 68; x < 78; x++) {
