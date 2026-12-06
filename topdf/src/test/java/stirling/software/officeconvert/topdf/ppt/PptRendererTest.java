@@ -39,7 +39,9 @@ import org.apache.pdfbox.text.PDFTextStripper;
 import org.apache.pdfbox.text.TextPosition;
 import org.apache.poi.ddf.EscherComplexProperty;
 import org.apache.poi.ddf.EscherPropertyTypes;
+import org.apache.poi.ddf.EscherSimpleProperty;
 import org.apache.poi.hslf.usermodel.HSLFAutoShape;
+import org.apache.poi.hslf.usermodel.HSLFLine;
 import org.apache.poi.hslf.usermodel.HSLFObjectShape;
 import org.apache.poi.hslf.usermodel.HSLFPictureData;
 import org.apache.poi.hslf.usermodel.HSLFPictureShape;
@@ -245,6 +247,43 @@ class PptRendererTest {
         for (int i = 1; i < glyphs.size(); i++) {
             assertTrue(glyphs.get(i).getX() > glyphs.get(i - 1).getX(), "glyphs run left to right");
         }
+    }
+
+    @Test
+    void aPatternFilledLineIsStrokedWithItsPattern() throws IOException {
+        BufferedImage checker = new BufferedImage(8, 8, BufferedImage.TYPE_BYTE_BINARY);
+        for (int y = 0; y < 8; y++) {
+            for (int x = 0; x < 8; x++) {
+                checker.setRGB(x, y, (x + y) % 2 == 0 ? 0xFFFFFF : 0);
+            }
+        }
+        ByteArrayOutputStream bmp = new ByteArrayOutputStream();
+        ImageIO.write(checker, "bmp", bmp);
+        Converted c = convert("pattern.ppt", deck(p -> {
+            HSLFPictureData pattern = picture(p, bmp.toByteArray(), PictureType.DIB);
+            HSLFLine line = new HSLFLine();
+            line.setAnchor(new Rectangle2D.Double(100, 200, 400, 0));
+            line.setLineColor(Color.RED);
+            line.setLineBackgroundColor(Color.WHITE);
+            line.setLineWidth(12);
+            line.getEscherOptRecord().addEscherProperty(new EscherSimpleProperty(EscherPropertyTypes.LINESTYLE__LINETYPE, 1));
+            line.getEscherOptRecord().addEscherProperty(new EscherSimpleProperty(EscherPropertyTypes.LINESTYLE__FILLBLIP,
+                    pattern.getIndex()));
+            line.getEscherOptRecord().sortProperties();
+            p.createSlide().addShape(line);
+        }));
+        BufferedImage page = c.render(0);
+        int red = 0;
+        int light = 0;
+        for (int x = 150; x < 450; x++) {
+            Color px = new Color(page.getRGB(x, 200));
+            if (px.getRed() > 200 && px.getGreen() < 80) {
+                red++;
+            } else if (px.getGreen() > 120) {
+                light++;
+            }
+        }
+        assertTrue(red > 30 && light > 30, red + " red, " + light + " light");
     }
 
     @Test
