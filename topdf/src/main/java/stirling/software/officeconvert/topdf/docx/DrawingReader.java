@@ -405,7 +405,8 @@ final class DrawingReader {
             fh = Ooxml.flag(xfrm.attr("flipH"), false);
             fv = Ooxml.flag(xfrm.attr("flipV"), false);
         }
-        return new Drawing.WordArt(flat, f.family(rp, Fonts.Slot.ASCII), rp.isBold(), rp.isItalic(), c, rot, fh, fv);
+        return new Drawing.WordArt(flat, f.family(rp, Fonts.Slot.ASCII), rp.isBold(), rp.isItalic(), c, rot, fh, fv,
+                null);
     }
 
     private static XEl first(List<XEl> list) {
