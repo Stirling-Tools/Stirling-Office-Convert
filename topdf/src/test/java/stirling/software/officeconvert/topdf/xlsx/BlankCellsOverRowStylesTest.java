@@ -2,6 +2,7 @@ package stirling.software.officeconvert.topdf.xlsx;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.image.BufferedImage;
 import java.nio.file.Path;
@@ -50,5 +51,14 @@ class BlankCellsOverRowStylesTest {
                 + "<c r=\"B2\" s=\"2\"/></row>");
         assertFalse(Arrays.equals(bare, ruled));
         assertArrayEquals(bare, covered);
+    }
+
+    @Test
+    void aPlainBlankFarAlongARuledRowStillWidensThePrintedRange() throws Exception {
+        String row = "<row r=\"1\" s=\"1\" customFormat=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>Left</t></is></c>"
+                + "<c r=\"AD1\" s=\"2\"/></row>";
+        byte[] xlsx = new RawXlsx().styles(STYLES).sheet("S", "<sheetData>" + row + "</sheetData>").bytes();
+        int pages = XlsxTesting.convert(dir, "wide.xlsx", xlsx).pages().size();
+        assertTrue(pages >= 2, "pages " + pages);
     }
 }

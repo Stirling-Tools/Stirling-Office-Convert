@@ -85,6 +85,7 @@ public class GuardedRenderer extends PDFRenderer {
         private int type3;
         private int patterns;
         private boolean left;
+        private boolean warned;
         private final Map<COSDictionary, String[]> builtIn = new HashMap<>();
         private final PageTokens pageTokens;
         private Object[] replay;
@@ -192,14 +193,21 @@ public class GuardedRenderer extends PDFRenderer {
                 if (e.getClass() != IOException.class) {
                     throw e;
                 }
-                getLinePath().reset();
-                if (!left) {
+                dropPath(operator);
+                if (!warned) {
+                    warned = true;
                     Warnings.leftOut(LOG, "Part of a page drawing was left out: its data could not be read", e);
                 }
                 left = true;
             } catch (RuntimeException e) {
-                getLinePath().reset();
+                dropPath(operator);
                 left = true;
+            }
+        }
+
+        private void dropPath(Operator operator) {
+            if (!"sh".equals(operator.getName())) {
+                getLinePath().reset();
             }
         }
 

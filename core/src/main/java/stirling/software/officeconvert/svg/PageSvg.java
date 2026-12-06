@@ -258,7 +258,8 @@ final class PageSvg extends PDFGraphicsStreamEngine {
 
     @Override
     protected void operatorException(Operator operator, List<COSBase> operands, IOException e) throws IOException {
-        if ("Tf".equals(operator.getName()) && !(e instanceof java.io.InterruptedIOException)) {
+        if ("Tf".equals(operator.getName()) && !(e instanceof java.io.InterruptedIOException)
+                && !(e instanceof org.apache.pdfbox.contentstream.operator.MissingOperandException)) {
             getGraphicsState().getTextState().setFont(unloaded);
             if (!unloadedWarned) {
                 unloadedWarned = true;

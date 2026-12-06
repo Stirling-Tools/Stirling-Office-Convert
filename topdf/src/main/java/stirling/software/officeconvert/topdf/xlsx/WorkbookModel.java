@@ -207,7 +207,7 @@ final class WorkbookModel {
             "<([A-Za-z_][\\w.-]*:)?Fallback\\b[^>]*?(?:/>|>(.*?)</\\1?Fallback\\s*>)", Pattern.DOTALL);
 
     static byte[] withoutAlternateContent(byte[] xml) {
-        String text = new String(xml, StandardCharsets.UTF_8);
+        String text = new String(xml, StandardCharsets.ISO_8859_1);
         if (!text.contains("AlternateContent")) {
             return xml;
         }
@@ -219,7 +219,7 @@ final class WorkbookModel {
             m.appendReplacement(out, Matcher.quoteReplacement(kept));
         }
         m.appendTail(out);
-        return out.toString().getBytes(StandardCharsets.UTF_8);
+        return out.toString().getBytes(StandardCharsets.ISO_8859_1);
     }
 
     private static final int STRICT_SNIFF = 4096;

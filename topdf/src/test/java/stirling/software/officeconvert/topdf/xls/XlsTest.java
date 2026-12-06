@@ -878,15 +878,26 @@ class XlsTest {
             assertTrue(b[2] - b[0] > 150 && b[3] - b[1] > 50, b[0] + "," + b[1] + " " + b[2] + "," + b[3]);
             int midX = (b[0] + b[2]) / 2;
             int midY = (b[1] + b[3]) / 2;
-            boolean centre = false;
-            for (int y = midY - 3; y <= midY + 3; y++) {
-                for (int x = midX - 3; x <= midX + 3; x++) {
-                    centre |= red.test(img.getRGB(x, y) & 0xFFFFFF);
-                }
-            }
-            assertTrue(centre, "the two diagonals cross in the middle");
+            int w = b[2] - b[0];
+            int h = b[3] - b[1];
+            assertTrue(redNear(img, red, midX, midY), "the two diagonals cross in the middle");
+            assertTrue(redNear(img, red, b[0] + w / 4, b[1] + h / 4)
+                    && redNear(img, red, b[0] + 3 * w / 4, b[1] + 3 * h / 4), "the down diagonal");
+            assertTrue(redNear(img, red, b[0] + w / 4, b[1] + 3 * h / 4)
+                    && redNear(img, red, b[0] + 3 * w / 4, b[1] + h / 4), "the up diagonal");
             assertFalse(red.test(img.getRGB(midX, b[1] + 1) & 0xFFFFFF), "no top border");
         }
+    }
+
+    private static boolean redNear(BufferedImage img, java.util.function.IntPredicate red, int cx, int cy) {
+        for (int y = cy - 3; y <= cy + 3; y++) {
+            for (int x = cx - 3; x <= cx + 3; x++) {
+                if (red.test(img.getRGB(x, y) & 0xFFFFFF)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static int[] bounds(BufferedImage img, java.util.function.IntPredicate match) {

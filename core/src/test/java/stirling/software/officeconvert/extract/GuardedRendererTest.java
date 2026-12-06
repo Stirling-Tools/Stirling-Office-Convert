@@ -59,9 +59,37 @@ public class GuardedRendererTest {
 
     @Test
     void aShadingWithZeroBitWidthsIsLeftOutAndThePageStillDraws() throws Exception {
+        zeroBitShading("/Sh0 sh 1 0 0 rg 10 10 30 30 re f");
+    }
+
+    @Test
+    void aPathBuiltBeforeAShadingThatFailsIsStillFilled() throws Exception {
+        zeroBitShading("1 0 0 rg 10 10 30 30 re /Sh0 sh f");
+    }
+
+    @Test
+    void anUnreadableShadingIsReportedAfterAnEarlierShadingFailed() throws Exception {
+        try (Warnings.Sink sink = Warnings.open()) {
+            zeroBitShading("q 0 0 100 100 re W n /Sh sh Q /Sh0 sh 1 0 0 rg 10 10 30 30 re f");
+            assertTrue(sink.messages().stream().anyMatch(m -> m.contains("could not be read")),
+                    sink.messages().toString());
+        }
+    }
+
+    private void zeroBitShading(String drawing) throws Exception {
         try (PDDocument doc = new PDDocument()) {
             PDPage page = new PDPage(new PDRectangle(100, 100));
             doc.addPage(page);
+            COSStream function = doc.getDocument().createCOSStream();
+            function.setInt(COSName.FUNCTION_TYPE, 4);
+            function.setItem(COSName.DOMAIN, numbers(0, 1, 0, 1));
+            function.setItem(COSName.RANGE, numbers(0, 1, 0, 1, 0, 1));
+            write(function, "{ pop pop 2.5 2 mod dup dup }");
+            COSDictionary calculator = new COSDictionary();
+            calculator.setInt(COSName.SHADING_TYPE, 1);
+            calculator.setItem(COSName.COLORSPACE, COSName.DEVICERGB);
+            calculator.setItem(COSName.FUNCTION, function);
+            calculator.setItem(COSName.MATRIX, numbers(100, 0, 0, 100, 0, 0));
             COSStream shading = doc.getDocument().createCOSStream();
             shading.setInt(COSName.SHADING_TYPE, 4);
             shading.setItem(COSName.COLORSPACE, COSName.DEVICEGRAY);
@@ -78,12 +106,13 @@ public class GuardedRendererTest {
             }
             COSDictionary shadings = new COSDictionary();
             shadings.setItem(COSName.getPDFName("Sh0"), shading);
+            shadings.setItem(COSName.getPDFName("Sh"), calculator);
             PDResources res = new PDResources();
             res.getCOSObject().setItem(COSName.SHADING, shadings);
             page.setResources(res);
             PDStream content = new PDStream(doc);
             try (OutputStream o = content.createOutputStream()) {
-                o.write("/Sh0 sh 1 0 0 rg 10 10 30 30 re f".getBytes(StandardCharsets.US_ASCII));
+                o.write(drawing.getBytes(StandardCharsets.US_ASCII));
             }
             page.setContents(content);
             Watched r = new Watched(doc);

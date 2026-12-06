@@ -46,6 +46,41 @@ class UndefinedResourcesTest {
         }
     }
 
+    @Test
+    void formsSharingTheirResourcesEachGetTheirOwnPagesColourSpace() throws Exception {
+        RawPdf r = new RawPdf();
+        r.add("<</Type/Catalog/Pages 2 0 R>>");
+        r.add("<</Type/Pages/Kids[3 0 R 7 0 R]/Count 2>>");
+        r.add("<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</ColorSpace<</CS0[/CalGray"
+                + "<</WhitePoint[0.9505 1 1.089]>>]>>/XObject<</X0 5 0 R>>>>/Contents 4 0 R>>");
+        r.add(RawPdf.stream("", "q /X0 Do Q"));
+        r.add(RawPdf.stream("/Type/XObject/Subtype/Form/BBox[0 0 595 842]/Resources 6 0 R",
+                "/CS0 cs 0.5 sc 10 10 50 50 re f"));
+        r.add("<<>>");
+        r.add("<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</ColorSpace<</CS0[/CalRGB"
+                + "<</WhitePoint[0.9505 1 1.089]>>]>>/XObject<</X1 8 0 R>>>>/Contents 9 0 R>>");
+        r.add(RawPdf.stream("/Type/XObject/Subtype/Form/BBox[0 0 595 842]/Resources 6 0 R",
+                "/CS0 cs 0.5 0.5 0.5 sc 10 10 50 50 re f"));
+        r.add(RawPdf.stream("", "q /X1 Do Q"));
+        Path in = Hostile.write(dir, "shared-form-resources", r);
+        Path out = dir.resolve("shared-form-resources-out.pdf");
+        PdfToPdfA.convert(in, out, PdfToPdfA.Options.defaults());
+        VeraPdf.assertCompliant(out, PdfALevel.A2B);
+        try (PDDocument d = Loader.loadPDF(out.toFile())) {
+            String[] expected = {"CalGray", "CalRGB"};
+            for (int p = 0; p < 2; p++) {
+                COSDictionary xobjects = (COSDictionary) d.getPage(p).getResources().getCOSObject()
+                        .getDictionaryObject(COSName.XOBJECT);
+                COSStream form = (COSStream) xobjects.getDictionaryObject(COSName.getPDFName("X" + p));
+                COSDictionary res = (COSDictionary) form.getDictionaryObject(COSName.RESOURCES);
+                COSDictionary spaces = (COSDictionary) res.getDictionaryObject(COSName.COLORSPACE);
+                Object space = spaces == null ? null : spaces.getDictionaryObject(COSName.getPDFName("CS0"));
+                assertTrue(space instanceof org.apache.pdfbox.cos.COSArray a && expected[p].equals(a.getName(0)),
+                        p + ": " + res);
+            }
+        }
+    }
+
     private static RawPdf selfReferencingType3() {
         RawPdf r = RawPdf.page("/ExtGState<<>>/Font<</F0 5 0 R/F1<</Type/Font/Subtype/Type1/BaseFont/Helvetica"
                 + "/Encoding/WinAnsiEncoding>>>>",

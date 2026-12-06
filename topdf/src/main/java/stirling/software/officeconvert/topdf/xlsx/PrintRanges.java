@@ -103,10 +103,10 @@ final class PrintRanges {
     }
 
     private static CellRangeAddress edges(CellRangeAddress r, int lastRow, int lastCol) {
-        int row = r.getLastRow() >= XLS_LAST_ROW ? Math.max(r.getFirstRow(), Math.min(r.getLastRow(), lastRow))
-                : r.getLastRow();
-        int col = r.getLastColumn() >= XLS_LAST_COL ? Math.max(r.getFirstColumn(), Math.min(r.getLastColumn(), lastCol))
-                : r.getLastColumn();
+        int row = r.getLastRow() == XLS_LAST_ROW || r.getLastRow() == Grid.MAX_ROWS - 1
+                ? Math.max(r.getFirstRow(), Math.min(r.getLastRow(), lastRow)) : r.getLastRow();
+        int col = r.getLastColumn() == XLS_LAST_COL || r.getLastColumn() == Columns.MAX - 1
+                ? Math.max(r.getFirstColumn(), Math.min(r.getLastColumn(), lastCol)) : r.getLastColumn();
         return new CellRangeAddress(r.getFirstRow(), row, r.getFirstColumn(), col);
     }
 }

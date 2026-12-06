@@ -1,8 +1,11 @@
 package stirling.software.officeconvert.topdf.xlsx;
 
 import java.awt.Color;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InterruptedIOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -19,6 +22,7 @@ import stirling.software.officeconvert.topdf.io.Dom;
 import stirling.software.officeconvert.topdf.io.OfficeZip;
 import stirling.software.officeconvert.topdf.io.Relationship;
 import stirling.software.officeconvert.topdf.io.Relationships;
+import stirling.software.officeconvert.topdf.io.SecureXml;
 
 final class Drawings {
 
@@ -64,7 +68,7 @@ final class Drawings {
                 Relationships drels = zip.relationships(r.part());
                 new Reader(book, drels, items).root(doc.getDocumentElement());
             }
-            olePreviews(zip.xml(part).getDocumentElement(), rels, items);
+            olePreviews(oleSheet(zip, part), rels, items);
         } catch (InterruptedIOException e) {
             throw e;
         } catch (IOException | RuntimeException e) {
@@ -88,8 +92,19 @@ final class Drawings {
         return items.isEmpty() ? NONE : new Drawings(items, ends);
     }
 
+    private static Element oleSheet(OfficeZip zip, String part) throws IOException {
+        byte[] shell;
+        try (InputStream in = zip.open(part)) {
+            shell = WorksheetReader.withoutData(in);
+        }
+        if (shell == null || !new String(shell, StandardCharsets.ISO_8859_1).contains("oleObjects")) {
+            return null;
+        }
+        return SecureXml.parse(new ByteArrayInputStream(shell)).getDocumentElement();
+    }
+
     private static void olePreviews(Element sheet, Relationships rels, List<Item> out) {
-        Element objects = Dom.kid(sheet, "oleObjects");
+        Element objects = sheet == null ? null : Dom.kid(sheet, "oleObjects");
         if (objects == null) {
             return;
         }
@@ -99,7 +114,8 @@ final class Drawings {
             String id = Dml.attrNs(pr, "id");
             Relationship r = id == null ? null : rels.get(id);
             Element anchor = Dom.kid(pr, "anchor");
-            if (r == null || anchor == null || !ActiveContent.mayFollow(r) || out.size() >= 2000) {
+            String print = pr.getAttribute("print");
+            if (r == null || anchor == null || "0".equals(print) || "false".equals(print) || !ActiveContent.mayFollow(r) || out.size() >= 2000) {
                 continue;
             }
             Anchor from = Reader.anchor(Dom.kid(anchor, "from"));
@@ -323,7 +339,7 @@ final class Drawings {
             }
             Element xfrm = Dml.path(pic, "spPr", "xfrm");
             double rot = Dml.number(xfrm, "rot", 0) / 60000.0;
-            Element ln = Dml.path(pic, "spPr", "ln");
+            Element ln = owner == pic ? Dml.path(pic, "spPr", "ln") : null;
             Element lineFill = ln == null ? null : Dom.kid(ln, "solidFill");
             Color line = lineFill == null ? null : Dml.color(lineFill, book.colors(), null);
             double width = ln == null ? 0.75 : Dml.number(ln, "w", 9525) / Emu.PER_POINT;

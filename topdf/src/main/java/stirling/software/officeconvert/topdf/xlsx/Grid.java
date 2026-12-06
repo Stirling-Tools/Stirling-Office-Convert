@@ -326,8 +326,7 @@ final class Grid {
             if (text != null && text.isEmpty()) {
                 text = null;
             }
-            if (text == null && !format.visible() && format.hAlign() != CellFormat.HAlign.CENTER_CONTINUOUS
-                    && !fallbackVisible(style, col)) {
+            if (text == null && !format.visible() && format.hAlign() != CellFormat.HAlign.CENTER_CONTINUOUS) {
                 if (cell.style() > 0 && col > styledTo && columns.width(col) > 0 && !book.styles()
                         .sameRecord(cell.style(), columns.style(col) >= 0 ? columns.style(col) : Math.max(0, style))) {
                     styledTo = col;
@@ -336,15 +335,20 @@ final class Grid {
                     markFrom = markFrom < 0 ? col : markFrom;
                     markTo = col;
                 }
+                boolean merged = false;
                 if (fit && cell.style() != lastBlank && blanks.size() < MAX_BLANK_FONTS
                         && !format.font().equals(base)) {
-                    if (inTallMerge(index, col)) {
-                        continue;
+                    merged = inTallMerge(index, col);
+                    if (!merged) {
+                        blanks.add(format.font());
                     }
-                    blanks.add(format.font());
                 }
-                lastBlank = cell.style();
-                continue;
+                if (!merged) {
+                    lastBlank = cell.style();
+                }
+                if (!fallbackVisible(style, col)) {
+                    continue;
+                }
             }
             entries.add(new CellEntry(index, col, format, text));
             if (text != null) {

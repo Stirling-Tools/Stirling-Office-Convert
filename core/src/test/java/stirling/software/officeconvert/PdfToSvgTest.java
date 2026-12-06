@@ -180,6 +180,20 @@ class PdfToSvgTest {
 
     @Test
     void aFontThatCannotBeLoadedDoesNotStopThePage() throws Exception {
+        Document d = withFonts("1 0 0 rg 10 60 50 30 re f BT /F1 12 Tf 10 40 Td (Lost) Tj ET "
+                + "BT /F2 12 Tf 10 20 Td (Kept) Tj ET");
+        assertTrue(all(d, "text").stream().anyMatch(t -> t.getTextContent().contains("Kept")), "later text drawn");
+        assertTrue(all(d, "text").stream().noneMatch(t -> t.getTextContent().contains("Lost")), "unloadable text left out");
+        assertTrue(all(d, "path").stream().anyMatch(p -> "#ff0000".equals(p.getAttribute("fill"))), "red fill");
+    }
+
+    @Test
+    void aFontChangeMissingItsOperandsKeepsTheCurrentFont() throws Exception {
+        Document d = withFonts("BT /F2 12 Tf 10 40 Td (Before) Tj /F2 Tf 0 -20 Td (After) Tj ET");
+        assertTrue(all(d, "text").stream().anyMatch(t -> t.getTextContent().contains("After")), "text kept");
+    }
+
+    private static Document withFonts(String drawing) throws Exception {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         try (PDDocument doc = new PDDocument()) {
             PDPage page = new PDPage(new PDRectangle(200, 100));
@@ -197,16 +211,12 @@ class PdfToSvgTest {
             page.getCOSObject().setItem(COSName.RESOURCES, res);
             org.apache.pdfbox.cos.COSStream content = doc.getDocument().createCOSStream();
             try (OutputStream o = content.createOutputStream()) {
-                o.write(("1 0 0 rg 10 60 50 30 re f BT /F1 12 Tf 10 40 Td (Lost) Tj ET "
-                        + "BT /F2 12 Tf 10 20 Td (Kept) Tj ET").getBytes(StandardCharsets.US_ASCII));
+                o.write(drawing.getBytes(StandardCharsets.US_ASCII));
             }
             page.getCOSObject().setItem(COSName.CONTENTS, content);
             PdfToSvg.writePage(doc, 0, out, PdfToSvg.Options.defaults());
         }
-        Document d = xml(out.toByteArray());
-        assertTrue(all(d, "text").stream().anyMatch(t -> t.getTextContent().contains("Kept")), "later text drawn");
-        assertTrue(all(d, "text").stream().noneMatch(t -> t.getTextContent().contains("Lost")), "unloadable text left out");
-        assertTrue(all(d, "path").stream().anyMatch(p -> "#ff0000".equals(p.getAttribute("fill"))), "red fill");
+        return xml(out.toByteArray());
     }
 
     @Test

@@ -4,6 +4,7 @@ import java.awt.geom.AffineTransform;
 import java.awt.geom.GeneralPath;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -17,6 +18,7 @@ import org.apache.pdfbox.cos.COSName;
 import org.apache.pdfbox.cos.COSStream;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.font.PDCIDFont;
+import org.apache.pdfbox.pdmodel.font.PDCIDFontType0;
 import org.apache.pdfbox.pdmodel.font.PDCIDFontType2;
 import org.apache.pdfbox.pdmodel.font.PDFont;
 import org.apache.pdfbox.pdmodel.font.PDFontDescriptor;
@@ -138,7 +140,7 @@ final class FontRebuild {
                 GeneralPath p = gid > 0 && gid < type1.count() ? type1.path(gid, type1Em) : null;
                 slot = p == null ? w.addEmpty(advance) : w.addOutline(p, advance);
             } else {
-                GeneralPath p = font instanceof PDVectorFont v ? v.getNormalizedPath(code) : null;
+                GeneralPath p = cidOutline(font, code);
                 slot = p == null ? w.addEmpty(advance) : w.addOutline(p, advance);
             }
             slots.put(key, slot);
@@ -203,6 +205,25 @@ final class FontRebuild {
             PdfFiles.stopIfInterrupted();
             return null;
         }
+    }
+
+    private static GeneralPath cidOutline(PDFont font, int code) throws IOException {
+        GeneralPath p = font instanceof PDVectorFont v ? v.getNormalizedPath(code) : null;
+        if (p == null || !(font instanceof PDType0Font t0) || !(t0.getDescendantFont() instanceof PDCIDFontType0 c0)
+                || c0.getCFFFont() == null) {
+            return p;
+        }
+        List<Number> m = c0.getCFFFont().getFontMatrix();
+        if (m == null || m.size() < 6 || (float) m.get(0).doubleValue() == 0.001f && m.get(1).doubleValue() == 0
+                && m.get(2).doubleValue() == 0 && (float) m.get(3).doubleValue() == 0.001f
+                && m.get(4).doubleValue() == 0 && m.get(5).doubleValue() == 0) {
+            return p;
+        }
+        GeneralPath scaled = new GeneralPath(p);
+        scaled.transform(new AffineTransform(m.get(0).doubleValue() * 1000, m.get(1).doubleValue() * 1000,
+                m.get(2).doubleValue() * 1000, m.get(3).doubleValue() * 1000, m.get(4).doubleValue() * 1000,
+                m.get(5).doubleValue() * 1000));
+        return scaled;
     }
 
     private static AffineTransform unitsOf(FontProgram program, int unitsPerEm) {

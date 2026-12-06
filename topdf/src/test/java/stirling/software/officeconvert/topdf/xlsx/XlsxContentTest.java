@@ -317,7 +317,8 @@ class XlsxContentTest {
         java.awt.image.BufferedImage img = page(out);
         int[] cell = find(img, "2", out);
         java.awt.Color scale = at(img, cell[0] - 4, cell[1]);
-        assertTrue(scale.getRed() > 200 && scale.getGreen() < 150, "near the low end of the scale " + scale);
+        assertTrue(Math.abs(scale.getRed() - 245) <= 6 && Math.abs(scale.getGreen() - 107) <= 6
+                && Math.abs(scale.getBlue() - 107) <= 6, "two percent along the scale " + scale);
     }
 
     @Test

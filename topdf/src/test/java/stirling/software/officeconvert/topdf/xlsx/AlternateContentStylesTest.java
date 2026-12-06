@@ -1,8 +1,10 @@
 package stirling.software.officeconvert.topdf.xlsx;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.awt.image.BufferedImage;
+import java.nio.charset.Charset;
 import java.nio.file.Path;
 
 import org.apache.pdfbox.Loader;
@@ -44,8 +46,18 @@ class AlternateContentStylesTest {
         int[] plain = pixels("plain.xlsx", BORDER);
         int[] wrapped = pixels("wrapped.xlsx", "<mc:AlternateContent"
                 + " xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\"><mc:Choice Requires=\"hs\">"
-                + "<border><top style=\"thick\"/></border></mc:Choice><mc:Fallback>" + BORDER
+                + "<border><bottom style=\"thick\"/></border></mc:Choice><mc:Fallback>" + BORDER
                 + "</mc:Fallback></mc:AlternateContent>");
         assertArrayEquals(plain, wrapped);
+    }
+
+    @Test
+    void stylesInADeclaredSingleByteEncodingKeepTheirBytes() {
+        Charset cp1252 = Charset.forName("windows-1252");
+        String head = "<?xml version=\"1.0\" encoding=\"windows-1252\"?><styleSheet><numFmts count=\"1\"><numFmt"
+                + " numFmtId=\"164\" formatCode=\"\u20ac#,##0\"/></numFmts>";
+        byte[] xml = (head + "<mc:AlternateContent xmlns:mc=\"m\"><mc:Choice Requires=\"x\"><a/></mc:Choice>"
+                + "<mc:Fallback><b/></mc:Fallback></mc:AlternateContent></styleSheet>").getBytes(cp1252);
+        assertEquals(head + "<b/></styleSheet>", new String(WorkbookModel.withoutAlternateContent(xml), cp1252));
     }
 }

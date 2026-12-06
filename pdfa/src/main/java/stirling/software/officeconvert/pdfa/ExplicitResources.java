@@ -3,6 +3,7 @@ package stirling.software.officeconvert.pdfa;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -19,6 +20,13 @@ final class ExplicitResources {
     private ExplicitResources() {}
 
     static void run(ContentGraph graph) throws IOException {
+        Map<COSDictionary, Integer> owners = new IdentityHashMap<>();
+        for (ContentGraph.Node n : graph.nodes()) {
+            if (n.resources() != null) {
+                owners.merge(n.resources(), 1, Integer::sum);
+            }
+        }
+        Map<COSDictionary, COSDictionary> repaired = new IdentityHashMap<>();
         for (ContentGraph.Node n : graph.nodes()) {
             if (n.resources() == null && n.kind() != ContentGraph.Kind.GLYPH
                     && n.owner().getDictionaryObject(COSName.RESOURCES) == null) {
@@ -29,7 +37,8 @@ final class ExplicitResources {
                     || n.owner().getDictionaryObject(COSName.RESOURCES) != null) {
                 COSDictionary parent = graph.parentResources(n.owner());
                 if (parent != null && n.resources() != null && n.kind() != ContentGraph.Kind.GLYPH) {
-                    inherit(n.resources(), parent, used(n.streams()), n.owner());
+                    inherit(n.resources(), owners.get(n.resources()) > 1, repaired.getOrDefault(parent, parent),
+                            used(n.streams()), n.owner(), repaired);
                 }
                 continue;
             }
@@ -73,27 +82,42 @@ final class ExplicitResources {
         return names;
     }
 
-    private static void inherit(COSDictionary own, COSDictionary parent, Set<COSName> used, COSDictionary self) {
-        if (used == null) {
+    private static void inherit(COSDictionary own, boolean shared, COSDictionary parent, Set<COSName> used,
+            COSDictionary self, Map<COSDictionary, COSDictionary> repaired) {
+        if (used == null || used.isEmpty()) {
             return;
         }
+        COSDictionary target = own;
         for (COSName kind : parent.keySet()) {
             if (!(parent.getDictionaryObject(kind) instanceof COSDictionary from) || from instanceof COSStream) {
                 continue;
             }
-            COSDictionary to = ContentGraph.dict(own.getDictionaryObject(kind));
-            for (COSName k : from.keySet()) {
-                if (!used.contains(k) || from.getDictionaryObject(k) == self
-                        || to != null && to.getDictionaryObject(k) != null) {
+            COSDictionary to = ContentGraph.dict(target.getDictionaryObject(kind));
+            boolean local = false;
+            for (COSName k : used) {
+                COSBase v = from.getDictionaryObject(k);
+                if (v == null || v == self || to != null && to.getDictionaryObject(k) != null) {
                     continue;
                 }
-                if (to == null) {
-                    to = new COSDictionary();
-                    own.setItem(kind, to);
+                if (shared && target == own) {
+                    target = copy(own);
+                    self.setItem(COSName.RESOURCES, target);
+                    repaired.putIfAbsent(own, target);
+                }
+                if (!local) {
+                    to = to == null ? new COSDictionary() : copy(to);
+                    target.setItem(kind, to);
+                    local = true;
                 }
                 to.setItem(k, from.getItem(k));
             }
         }
+    }
+
+    private static COSDictionary copy(COSDictionary d) {
+        COSDictionary c = new COSDictionary();
+        c.addAll(d);
+        return c;
     }
 
     private static COSDictionary subset(COSDictionary res, Set<COSName> used, COSDictionary self) {
