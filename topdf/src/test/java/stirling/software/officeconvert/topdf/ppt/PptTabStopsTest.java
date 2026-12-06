@@ -9,6 +9,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.function.Consumer;
 
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
@@ -17,7 +18,9 @@ import org.apache.poi.hslf.usermodel.HSLFSlideShow;
 import org.apache.poi.hslf.usermodel.HSLFTextBox;
 import org.apache.poi.hslf.usermodel.HSLFTextParagraph;
 import org.apache.poi.hslf.usermodel.HSLFTextRun;
+import org.apache.poi.sl.usermodel.TabStop;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 
 import stirling.software.officeconvert.topdf.OfficeToPdf;
@@ -28,10 +31,15 @@ class PptTabStopsTest {
     Path dir;
 
     private int firstInk(String... runs) throws IOException {
+        return firstInk(100, 160, 20, p -> {}, runs);
+    }
+
+    private int firstInk(int top, int bottom, double size, Consumer<HSLFTextParagraph> setup, String... runs)
+            throws IOException {
         byte[] ppt;
         try (HSLFSlideShow show = new HSLFSlideShow(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             HSLFTextBox box = show.createSlide().createTextBox();
-            box.setAnchor(new Rectangle2D.Double(50, 100, 600, 60));
+            box.setAnchor(new Rectangle2D.Double(50, 100, 600, 100));
             box.setLeftInset(0);
             box.setText(runs[0]);
             HSLFTextParagraph p = box.getTextParagraphs().get(0);
@@ -39,10 +47,11 @@ class PptTabStopsTest {
                 box.appendText(runs[i], false).setBold(i % 2 == 1);
             }
             for (HSLFTextRun r : p.getTextRuns()) {
-                r.setFontSize(20.0);
+                r.setFontSize(size);
                 r.setFontFamily("Liberation Sans");
                 r.setFontColor(Color.BLACK);
             }
+            setup.accept(p);
             show.write(out);
             ppt = out.toByteArray();
         }
@@ -53,7 +62,7 @@ class PptTabStopsTest {
         try (PDDocument d = Loader.loadPDF(pdf.toFile())) {
             BufferedImage img = new PDFRenderer(d).renderImageWithDPI(0, 72);
             for (int x = 0; x < img.getWidth(); x++) {
-                for (int y = 100; y < 160; y++) {
+                for (int y = top; y < bottom; y++) {
                     if ((img.getRGB(x, y) & 0xFF) < 128) {
                         return x;
                     }
@@ -73,5 +82,27 @@ class PptTabStopsTest {
     void tabsInLaterRunsContinueFromTheEarlierOnes() throws IOException {
         int x = firstInk("\t\t", "\t\t", "X");
         assertTrue(x > 50 + 283 && x < 50 + 294, "x=" + x);
+    }
+
+    @Test
+    void aTabFromTheLeftMarginStopsAtTheNearStop() throws IOException {
+        int x = firstInk(100, 160, 20, p -> {
+            p.setLeftMargin(70.0);
+            p.setIndent(0.0);
+        }, "\tX");
+        assertTrue(x > 50 + 71 && x < 50 + 82, "x=" + x);
+    }
+
+    @Test
+    void aLineBreakInAnEarlierRunStartsTheTabsAgain() throws IOException {
+        int x = firstInk(130, 200, 20, p -> {}, "WWWWWWWWWW\u000B", "\tX");
+        assertTrue(x > 50 + 67 && x < 50 + 82, "x=" + x);
+    }
+
+    @Test
+    @Timeout(60)
+    void manyTabsToAFarStopStayBounded() throws IOException {
+        int x = firstInk(100, 200, 1, p -> p.addTabStops(4000, TabStop.TabStopType.LEFT), "\t".repeat(3000) + "X");
+        assertTrue(x >= -1, "x=" + x);
     }
 }

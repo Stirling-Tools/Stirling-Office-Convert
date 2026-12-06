@@ -10,10 +10,13 @@ import org.apache.poi.sl.draw.DrawTextParagraph;
 import org.apache.poi.sl.usermodel.TabStop;
 import org.apache.poi.sl.usermodel.TextParagraph;
 import org.apache.poi.sl.usermodel.TextRun;
+import org.apache.poi.util.Units;
 
 final class TabStops {
 
     static final double DEFAULT_TAB = 72;
+
+    private static final int MAX_SPACES = 1 << 14;
 
     private TabStops() {}
 
@@ -42,13 +45,18 @@ final class TabStops {
 
             private double limit;
 
+            private double lag;
+
+            private int budget;
+
             @Override
             @SuppressWarnings({"rawtypes", "unchecked"})
             protected List getAttributedString(Graphics2D graphics, StringBuilder text) {
-                Double indent = paragraph.getIndent();
                 Double left = paragraph.getLeftMargin();
-                x = indent == null ? 0 : Math.max(0, indent);
-                start = left == null ? 0 : Math.max(0, left);
+                start = Math.max(0, left != null ? left : Units.toPoints(347663L * paragraph.getIndentLevel()));
+                x = start;
+                lag = 0;
+                budget = MAX_SPACES;
                 double wrap = getWrappingWidth(false, graphics);
                 limit = wrap > 0 ? start + wrap : Double.MAX_VALUE;
                 return super.getAttributedString(graphics, text);
@@ -57,6 +65,14 @@ final class TabStops {
             private double advance(double from, String s, Font font, FontRenderContext frc) {
                 double at = from;
                 int i = 0;
+                for (int b = s.length() - 1; b >= 0; b--) {
+                    if (lineBreak(s.charAt(b))) {
+                        at = start;
+                        lag = 0;
+                        i = b + 1;
+                        break;
+                    }
+                }
                 while (i < s.length()) {
                     int j = i;
                     while (j < s.length() && s.charAt(j) != ' ') {
@@ -69,6 +85,7 @@ final class TabStops {
                     double word = width(font, frc, s.substring(i, j));
                     if (at + word > limit && at > start + 0.01) {
                         at = start;
+                        lag = 0;
                     }
                     at += word + width(font, frc, s.substring(j, k));
                     i = k;
@@ -105,18 +122,35 @@ final class TabStops {
                         x = advance(x, segment.toString(), font, frc);
                         out.append(segment);
                         segment.setLength(0);
-                        double stop = next(x + space / 2, paragraph.getTabStops(), defaultTab(paragraph));
-                        int n = Math.max(1, (int) Math.round((stop - x) / space));
-                        out.append(" ".repeat(n));
-                        x = x + n * space > limit ? start : x + n * space;
+                        double stop = next(x + lag, paragraph.getTabStops(), defaultTab(paragraph));
+                        double n = Math.max(1, Math.round((stop - x) / space));
+                        if (n > budget || Thread.currentThread().isInterrupted()) {
+                            String own = text.substring(Math.min(at, text.length()), Math.min(at + per, text.length()));
+                            out.append(own);
+                            x = advance(x, own, font, frc);
+                            lag = 0;
+                            budget = 0;
+                            at += per;
+                            continue;
+                        }
+                        budget -= (int) n;
+                        out.append(" ".repeat((int) n));
+                        lag = stop - x - n * space;
+                        if (x + n * space > limit) {
+                            x = start;
+                            lag = 0;
+                        } else {
+                            x += n * space;
+                        }
                         at += per;
                     } else if (at < text.length()) {
                         char t = text.charAt(at++);
                         segment.append(t);
-                        if (t == '\n' || t == '\r' || t == '\u000B' || t == '\u2028') {
+                        if (lineBreak(t)) {
                             out.append(segment);
                             segment.setLength(0);
                             x = start;
+                            lag = 0;
                         }
                     }
                 }
@@ -137,6 +171,10 @@ final class TabStops {
             return h.getTextRuler().getDefaultTabSize() * 72.0 / 576;
         }
         return d;
+    }
+
+    private static boolean lineBreak(char c) {
+        return c == '\n' || c == '\r' || c == '\u000B' || c == ' ';
     }
 
     private static double width(Font font, FontRenderContext frc, String s) {
