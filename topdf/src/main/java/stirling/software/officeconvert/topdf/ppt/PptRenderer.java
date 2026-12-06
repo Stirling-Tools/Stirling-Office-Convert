@@ -122,7 +122,16 @@ public final class PptRenderer {
             return;
         } finally {
             shadows(ppt);
+            arcs(ppt);
             freeforms(ppt);
+        }
+    }
+
+    private static void arcs(HSLFSlideShow ppt) {
+        try {
+            LegacyArcs.apply(ppt);
+        } catch (RuntimeException e) {
+            return;
         }
     }
 
