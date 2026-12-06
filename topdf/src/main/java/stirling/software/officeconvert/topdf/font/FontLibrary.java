@@ -626,6 +626,7 @@ public final class FontLibrary {
         }
         chain.addAll(Substitutes.generic(base));
         FontFace light = null;
+        FontFace heavy = null;
         for (String candidate : chain) {
             if (!tried.add(normalize(candidate))) {
                 continue;
@@ -634,14 +635,16 @@ public final class FontLibrary {
             if (f == null) {
                 continue;
             }
-            if (light == null && Weights.tooLight(family, f)) {
+            if (!b && Weights.tooHeavy(family, f)) {
+                heavy = heavy == null ? f : heavy;
+            } else if (light == null && Weights.tooLight(family, f)) {
                 light = f;
             } else if (light == null || !Weights.tooLight(family, f) && sameScripts(light, f)) {
                 return substitute(f, family, base, alias, why, b, i, bold);
             }
         }
-        if (light != null) {
-            return substitute(light, family, base, alias, why, b, i, bold);
+        if (light != null || heavy != null) {
+            return substitute(light != null ? light : heavy, family, base, alias, why, b, i, bold);
         }
         FontFace last = lastResort(b, i);
         return Weights.emboldened(standIn(last, family, base, b, i, why + "; using " + last.family()), family, bold);

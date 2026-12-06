@@ -82,6 +82,10 @@ final class Weights {
         return weight(weight) < 300 && of(family) >= 350;
     }
 
+    static boolean tooHeavy(String family, FontFace f) {
+        return weight(f.weight()) >= 600 && of(family) < 600;
+    }
+
     private static float stroke(int wanted, FontFace f) {
         float synthetic = f.syntheticBold() ? 300 * STROKE_PER_UNIT : 0;
         float extra = stem(wanted) - stem(weight(f.weight())) - synthetic;

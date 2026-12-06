@@ -362,6 +362,16 @@ class SubstitutionTest {
     }
 
     @Test
+    void regularTextSkipsAStandInThatOnlyComesInBold() throws Exception {
+        Path fonts = Files.createDirectories(dir.resolve("bold-only"));
+        Files.write(fonts.resolve("CondensedBold.ttf"), withWeight(TestFonts.renamed("DejaVu Sans Condensed"), 700));
+        Files.write(fonts.resolve("Sans.ttf"), TestFonts.renamed("DejaVu Sans"));
+        FontLibrary lib = FontLibrary.of(List.of(fonts));
+        assertEquals("DejaVu Sans", lib.find("Tahoma", false, false).family());
+        assertEquals("DejaVu Sans Condensed", lib.find("Tahoma", true, false).family());
+    }
+
+    @Test
     void aLighterFaceIsDrawnWithAnOutlineThatBringsItToTheWeightItStandsFor() throws Exception {
         Path fonts = Files.createDirectories(dir.resolve("weights"));
         Files.write(fonts.resolve("Thin.ttf"), withWeight(TestFonts.renamed("Noto Sans SC"), 100));
