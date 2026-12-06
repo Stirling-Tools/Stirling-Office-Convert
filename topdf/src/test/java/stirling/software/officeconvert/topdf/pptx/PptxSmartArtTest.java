@@ -196,6 +196,26 @@ class PptxSmartArtTest {
     }
 
     @Test
+    void anOrgChartSavedWithoutItsDrawingIsLaidOutAsATree() throws IOException {
+        Fixtures.Zip z = Fixtures.edit(smartArt("", true, "drawing1.xml"));
+        z.put("ppt/diagrams/layout1.xml", "<dgm:layoutDef xmlns:dgm=\"" + DGM + "\" xmlns:a=\"" + Decks.A + "\" "
+                + "uniqueId=\"urn:microsoft.com/office/officeart/2005/8/layout/orgChart1\"><dgm:layoutNode name=\"x\"/>"
+                + "</dgm:layoutDef>");
+        z.put("ppt/diagrams/data1.xml", "<dgm:dataModel xmlns:dgm=\"" + DGM + "\" xmlns:a=\"" + Decks.A + "\"><dgm:ptLst>"
+                + "<dgm:pt modelId=\"{00000000-0000-0000-0000-000000000001}\" type=\"doc\"><dgm:prSet/><dgm:spPr/></dgm:pt>"
+                + node(2, "Chief") + node(3, "Left") + node(4, "Right") + "</dgm:ptLst><dgm:cxnLst>" + link(1, 2, 0)
+                + link(2, 3, 0) + link(2, 4, 1) + "</dgm:cxnLst></dgm:dataModel>");
+        Decks.Converted c = Decks.convert(dir, "org.pptx", z.bytes());
+        for (String t : new String[] {"Chief", "Left", "Right"}) {
+            assertTrue(c.text().contains(t), c.text() + " " + c.result().warnings());
+        }
+        java.awt.image.BufferedImage img = c.render(0, 72);
+        assertTrue((img.getRGB(72 + 216, 72 + 70) & 0xFFFFFF) != 0xFFFFFF, "the chief sits top centre");
+        assertTrue((img.getRGB(72 + 90, 72 + 220) & 0xFFFFFF) != 0xFFFFFF, "the left report sits below on the left");
+        assertTrue((img.getRGB(72 + 90, 72 + 70) & 0xFFFFFF) == 0xFFFFFF, "nothing beside the chief");
+    }
+
+    @Test
     void layoutNamesPickAnArrangement() {
         String base = "urn:microsoft.com/office/officeart/2005/8/layout/";
         org.junit.jupiter.api.Assertions.assertEquals(SmartArtLayout.Kind.BASIC_RADIAL,
@@ -205,7 +225,11 @@ class PptxSmartArtTest {
         org.junit.jupiter.api.Assertions.assertEquals(SmartArtLayout.Kind.ROW, SmartArtLayout.kind(base + "process1"));
         org.junit.jupiter.api.Assertions.assertEquals(SmartArtLayout.Kind.COLUMN, SmartArtLayout.kind(base + "vList2"));
         org.junit.jupiter.api.Assertions.assertEquals(SmartArtLayout.Kind.GRID, SmartArtLayout.kind(base + "default#1"));
-        org.junit.jupiter.api.Assertions.assertNull(SmartArtLayout.kind(base + "arrow2"));
+        org.junit.jupiter.api.Assertions.assertEquals(SmartArtLayout.Kind.TREE, SmartArtLayout.kind(base + "orgChart1"));
+        org.junit.jupiter.api.Assertions.assertEquals(SmartArtLayout.Kind.SIDEWAYS_TREE,
+                SmartArtLayout.kind(base + "hierarchy2"));
+        org.junit.jupiter.api.Assertions.assertEquals(SmartArtLayout.Kind.GRID, SmartArtLayout.kind(base + "arrow2"));
+        org.junit.jupiter.api.Assertions.assertNull(SmartArtLayout.kind(base + "PictureStrips"));
     }
 
     private static List<SmartArtLayout.Point> points(float... widths) {

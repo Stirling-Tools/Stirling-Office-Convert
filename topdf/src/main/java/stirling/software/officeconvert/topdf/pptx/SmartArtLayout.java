@@ -8,6 +8,7 @@ import java.io.InterruptedIOException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -62,7 +63,9 @@ final class SmartArtLayout {
         STACKED,
         ROW,
         COLUMN,
-        GRID
+        GRID,
+        TREE,
+        SIDEWAYS_TREE
     }
 
     record Run(String text, float size, Element fill, String typeface) {}
@@ -209,7 +212,14 @@ final class SmartArtLayout {
                 || n.startsWith("hprocess")) {
             return Kind.ROW;
         }
-        return n.startsWith("default") || n.startsWith("bprocess") || n.startsWith("list") ? Kind.GRID : null;
+        if (n.startsWith("hierarchy2") || n.startsWith("horizontal") && n.contains("hierarchy")
+                || n.startsWith("horizontalorganizationchart")) {
+            return Kind.SIDEWAYS_TREE;
+        }
+        if (n.startsWith("orgchart") || n.startsWith("hierarchy") || n.contains("organizationchart")) {
+            return Kind.TREE;
+        }
+        return n.contains("picture") ? null : Kind.GRID;
     }
 
     static String[] relIds(XSLFGraphicFrame frame) {
@@ -371,6 +381,8 @@ final class SmartArtLayout {
             ring(top, x, y, w, h);
         } else if (kind == Kind.STACKED) {
             stacked(top, x, y, w, h);
+        } else if (kind == Kind.TREE || kind == Kind.SIDEWAYS_TREE) {
+            tree(top, x, y, w, h, kind == Kind.SIDEWAYS_TREE);
         } else {
             blocks(kind, top, x, y, w, h);
         }
@@ -535,6 +547,81 @@ final class SmartArtLayout {
                     d, Form.ELLIPSE));
         }
         nodes(top, boxes, false);
+    }
+
+    private void tree(List<Point> top, float x, float y, float w, float h, boolean sideways) throws IOException {
+        List<Point> points = new ArrayList<>();
+        Map<Point, float[]> slots = new IdentityHashMap<>();
+        int[] counts = {0, 0};
+        for (Point p : top) {
+            slot(p, 0, points, slots, counts);
+        }
+        int leaves = Math.max(1, counts[0]);
+        int levels = counts[1] + 1;
+        float along = sideways ? h : w;
+        float deep = sideways ? w : h;
+        float unit = along / (leaves + (leaves - 1) * 0.2f);
+        float level = deep / (levels + (levels - 1) * 0.5f);
+        if (sideways) {
+            unit = Math.min(unit, level * 0.6f);
+        } else {
+            level = Math.min(level, unit * 0.6f);
+        }
+        float a0 = (along - (leaves * unit + (leaves - 1) * 0.2f * unit)) / 2;
+        float d0 = (deep - (levels * level + (levels - 1) * 0.5f * level)) / 2;
+        List<Box> boxes = new ArrayList<>();
+        Map<Point, Box> placed = new IdentityHashMap<>();
+        for (Point p : points) {
+            float[] s = slots.get(p);
+            float a = a0 + s[0] * unit * 1.2f;
+            float d = d0 + s[1] * level * 1.5f;
+            Box b = sideways ? new Box(x + d, y + a, level, unit, Form.ROUNDED)
+                    : new Box(x + a, y + d, unit, level, Form.ROUNDED);
+            boxes.add(b);
+            placed.put(p, b);
+        }
+        Stroke link = Stroke.solid(1, shade(scheme(STSchemeColorVal.ACCENT_1), 0.6f));
+        for (Point p : points) {
+            Box b = placed.get(p);
+            for (Point c : p.children) {
+                Box k = placed.get(c);
+                if (k == null) {
+                    continue;
+                }
+                if (sideways) {
+                    float mid = b.x() + b.w() + level * 0.25f;
+                    canvas.line(b.x() + b.w(), b.y() + b.h() / 2, mid, b.y() + b.h() / 2, link);
+                    canvas.line(mid, b.y() + b.h() / 2, mid, k.y() + k.h() / 2, link);
+                    canvas.line(mid, k.y() + k.h() / 2, k.x(), k.y() + k.h() / 2, link);
+                } else {
+                    float mid = b.y() + b.h() + level * 0.25f;
+                    canvas.line(b.x() + b.w() / 2, b.y() + b.h(), b.x() + b.w() / 2, mid, link);
+                    canvas.line(b.x() + b.w() / 2, mid, k.x() + k.w() / 2, mid, link);
+                    canvas.line(k.x() + k.w() / 2, mid, k.x() + k.w() / 2, k.y(), link);
+                }
+            }
+        }
+        nodes(points, boxes, false);
+    }
+
+    private static float slot(Point p, int depth, List<Point> points, Map<Point, float[]> slots, int[] counts) {
+        counts[1] = Math.max(counts[1], depth);
+        float centre;
+        if (p.children.isEmpty() || depth >= 16) {
+            centre = counts[0]++;
+        } else {
+            float first = 0;
+            float last = 0;
+            for (int i = 0; i < p.children.size(); i++) {
+                float c = slot(p.children.get(i), depth + 1, points, slots, counts);
+                first = i == 0 ? c : first;
+                last = c;
+            }
+            centre = (first + last) / 2;
+        }
+        points.add(p);
+        slots.put(p, new float[] {centre, depth});
+        return centre;
     }
 
     private void blocks(Kind kind, List<Point> top, float x, float y, float w, float h) throws IOException {
