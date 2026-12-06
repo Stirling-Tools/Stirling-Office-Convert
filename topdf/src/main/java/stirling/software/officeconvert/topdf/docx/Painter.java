@@ -345,7 +345,7 @@ final class Painter {
             float bottom;
             if (fromText) {
                 left = s.bodyLeft() + p.shift - b.space() - b.width() / 2;
-                right = s.pageW - s.right + p.shift + b.space() + b.width() / 2;
+                right = s.pageW - s.bodyRight() + p.shift + b.space() + b.width() / 2;
                 top = p.bodyTop - b.space() - b.width() / 2;
                 bottom = p.bodyBottom + b.space() + b.width() / 2;
             } else {

@@ -1110,7 +1110,7 @@ final class PageFlow extends Region {
     private PageBox.FloatBox floatBox(PageBox p, Drawing d, float paraX, float paraTop, float cx, float cw,
             Rectangle2D.Float cell, boolean body) {
         SectionProps s = p.sect;
-        FloatLayout.Frame frame = new FloatLayout.Frame(s.pageW, s.pageH, s.bodyLeft() + p.shift, s.right - p.shift,
+        FloatLayout.Frame frame = new FloatLayout.Frame(s.pageW, s.pageH, s.bodyLeft() + p.shift, s.bodyRight() - p.shift,
                 s.top, s.bottom, cx, cw, cell);
         Rectangle2D.Float box = FloatLayout.position(d, frame, paraX - cx, paraTop);
         float bottom = p.bodyBottom - p.noteHeight;
