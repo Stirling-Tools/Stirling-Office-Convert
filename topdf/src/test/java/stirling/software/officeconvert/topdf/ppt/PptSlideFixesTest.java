@@ -109,6 +109,23 @@ class PptSlideFixesTest {
     }
 
     @Test
+    void aSlideNumberFieldInATextBoxPrintsTheSlideNumber() throws IOException {
+        Path pdf = convert("number-field.ppt", deck(p -> {
+            for (int i = 0; i < 2; i++) {
+                HSLFTextBox box = text(p.createSlide(), "Page *", 100, 100, 300, 50);
+                byte[] field = new byte[12];
+                LittleEndian.putUShort(field, 2, 0x0FD8);
+                LittleEndian.putInt(field, 4, 4);
+                LittleEndian.putInt(field, 8, 5);
+                box.getTextParagraphs().get(0).getTextboxWrapper()
+                        .appendChildRecord(org.apache.poi.hslf.record.Record.createRecordForType(0x0FD8, field, 0, 12));
+            }
+        }));
+        assertTrue(pageText(pdf, 1).contains("Page 1"), pageText(pdf, 1));
+        assertTrue(pageText(pdf, 2).contains("Page 2"), pageText(pdf, 2));
+    }
+
+    @Test
     void rightToLeftParagraphsAlignToTheRight() throws IOException {
         Path pdf = convert("rtl.ppt", deck(p -> {
             HSLFSlide slide = p.createSlide();
