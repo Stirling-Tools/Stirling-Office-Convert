@@ -36,6 +36,31 @@ class DocxRendererTest {
     }
 
     @Test
+    void contentControlsBoundToDocumentPropertiesShowTheProperty() throws IOException {
+        String core = "w:prefixMappings=\"xmlns:ns0='http://schemas.openxmlformats.org/package/2006/metadata/core-properties'"
+                + " xmlns:ns1='http://purl.org/dc/elements/1.1/'\" w:xpath=\"/ns0:coreProperties[1]/ns1:subject[1]\""
+                + " w:storeItemID=\"{6C3C8BC8-F283-45AE-878A-BAB7291924A1}\"";
+        String app = "w:prefixMappings=\"xmlns:ns0='http://schemas.openxmlformats.org/officeDocument/2006/"
+                + "extended-properties'\" w:xpath=\"/ns0:Properties[1]/ns0:Company[1]\""
+                + " w:storeItemID=\"{6668398D-A668-4E3E-A5EB-62B293D839F1}\"";
+        String body = "<w:p><w:r><w:t xml:space=\"preserve\">Subject: </w:t></w:r><w:sdt><w:sdtPr><w:dataBinding " + core
+                + "/><w:text/></w:sdtPr><w:sdtContent><w:r><w:t>Stale words</w:t></w:r></w:sdtContent></w:sdt></w:p>"
+                + "<w:sdt><w:sdtPr><w:dataBinding " + app + "/><w:text/></w:sdtPr><w:sdtContent><w:p><w:r><w:t>Old"
+                + " company</w:t></w:r></w:p></w:sdtContent></w:sdt><w:p><w:r><w:t>End</w:t></w:r></w:p>";
+        DocxDoc doc = new DocxDoc().body(body);
+        doc.zip().put("docProps/core.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+                + "<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\""
+                + " xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:subject>Fresh subject</dc:subject>"
+                + "</cp:coreProperties>");
+        doc.zip().put("docProps/app.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+                + "<Properties xmlns=\"http://schemas.openxmlformats.org/officeDocument/2006/extended-properties\">"
+                + "<Company></Company></Properties>");
+        String text = DocxDoc.render(dir, "bound", doc.bytes()).text().replaceAll("\s+", " ");
+        assertTrue(text.contains("Subject: Fresh subject") && text.contains("End"), text);
+        assertFalse(text.contains("Stale") || text.contains("Old company"), text);
+    }
+
+    @Test
     void rendersParagraphTextAsExtractableText() throws IOException {
         byte[] docx = new DocxDoc().body(DocxDoc.p("Hello Word renderer") + DocxDoc.p("Second paragraph")).bytes();
         DocxDoc.Rendered r = DocxDoc.render(dir, "plain", docx);
