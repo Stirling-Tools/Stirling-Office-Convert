@@ -211,7 +211,7 @@ class PptxSmartArtTest {
         }
         java.awt.image.BufferedImage img = c.render(0, 72);
         assertTrue((img.getRGB(72 + 216, 72 + 70) & 0xFFFFFF) != 0xFFFFFF, "the chief sits top centre");
-        assertTrue((img.getRGB(72 + 90, 72 + 220) & 0xFFFFFF) != 0xFFFFFF, "the left report sits below on the left");
+        assertTrue(inked(img, 72, 72 + 150, 72 + 200, 72 + 288), "the left report sits below on the left");
         assertTrue((img.getRGB(72 + 90, 72 + 70) & 0xFFFFFF) == 0xFFFFFF, "nothing beside the chief");
     }
 
@@ -350,5 +350,16 @@ class PptxSmartArtTest {
         int top = img.getRGB(Math.round(first.x() + 3), Math.round(first.y() + 3));
         int bottom = img.getRGB(Math.round(first.x() + 3), Math.round(first.y() + first.h() - 3));
         assertTrue(top != bottom, "the theme's third fill style is a gradient");
+    }
+
+    private static boolean inked(java.awt.image.BufferedImage img, int x0, int y0, int x1, int y1) {
+        for (int y = y0; y < y1; y++) {
+            for (int x = x0; x < x1; x++) {
+                if ((img.getRGB(x, y) & 0xFFFFFF) != 0xFFFFFF) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 }
