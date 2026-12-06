@@ -104,6 +104,11 @@ final class WordFixture {
         return this;
     }
 
+    WordFixture header(List<Run> runs) {
+        headers.add(new Para(runs, new byte[0], 0, '\r'));
+        return this;
+    }
+
     WordFixture footnote(String text) {
         footnotes.add(new Para(List.of(run("\u0002", Sprms.special()), run(" " + text)), new byte[0], 0, '\r'));
         return this;

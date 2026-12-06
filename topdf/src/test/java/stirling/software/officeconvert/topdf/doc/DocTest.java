@@ -182,6 +182,16 @@ class DocTest {
     }
 
     @Test
+    void theSpecialPageNumberCharacterPrintsThePageNumber() throws IOException {
+        byte[] doc = new WordFixture().para("Body")
+                .header(List.of(WordFixture.run("Page "), WordFixture.run("\u0000", Sprms.special()))).build();
+        String header = part(doc, "word/header1.xml");
+        assertTrue(header.contains("<w:pgNum/>"), header);
+        String text = pdfText(doc, "page-number.doc");
+        assertTrue(text.contains("Page 1"), text);
+    }
+
+    @Test
     void headersAndFootnotesGetTheirOwnParts() throws IOException {
         byte[] doc = new WordFixture()
                 .para(List.of(WordFixture.run("Body"), WordFixture.run("\u0002", Sprms.special())), 0)
