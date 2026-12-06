@@ -20,6 +20,7 @@ import java.util.function.Consumer;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.graphics.form.PDFormXObject;
 import org.apache.poi.hemf.draw.HemfImageRenderer;
+import org.apache.poi.hslf.usermodel.HSLFTextParagraph;
 import org.apache.poi.hwmf.draw.HwmfImageRenderer;
 import org.apache.poi.sl.draw.BitmapImageRenderer;
 import org.apache.poi.sl.draw.DrawConnectorShape;
@@ -27,6 +28,7 @@ import org.apache.poi.sl.draw.DrawFactory;
 import org.apache.poi.sl.draw.DrawFreeformShape;
 import org.apache.poi.sl.draw.DrawShape;
 import org.apache.poi.sl.draw.DrawTextBox;
+import org.apache.poi.sl.draw.DrawTextParagraph;
 import org.apache.poi.sl.draw.DrawTextShape;
 import org.apache.poi.sl.draw.Drawable;
 import org.apache.poi.sl.draw.ImageRenderer;
@@ -41,6 +43,7 @@ import org.apache.poi.sl.usermodel.Shape;
 import org.apache.poi.sl.usermodel.Sheet;
 import org.apache.poi.sl.usermodel.SimpleShape;
 import org.apache.poi.sl.usermodel.TextBox;
+import org.apache.poi.sl.usermodel.TextParagraph;
 import org.apache.poi.sl.usermodel.TextShape;
 import org.apache.poi.util.Units;
 
@@ -418,6 +421,12 @@ public final class SafeImageRenderer implements ImageRenderer {
                     return outlines(getShape(), graphics);
                 }
             };
+        }
+
+        @Override
+        public DrawTextParagraph getDrawable(TextParagraph<?, ?, ?> paragraph) {
+            return paragraph instanceof HSLFTextParagraph ? AlignedBullets.paragraph(paragraph)
+                    : super.getDrawable(paragraph);
         }
 
         @Override
