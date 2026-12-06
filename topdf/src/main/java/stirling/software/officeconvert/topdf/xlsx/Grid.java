@@ -326,7 +326,8 @@ final class Grid {
             if (text != null && text.isEmpty()) {
                 text = null;
             }
-            if (text == null && !format.visible() && format.hAlign() != CellFormat.HAlign.CENTER_CONTINUOUS) {
+            if (text == null && !format.visible() && format.hAlign() != CellFormat.HAlign.CENTER_CONTINUOUS
+                    && !fallbackVisible(style, col)) {
                 if (cell.style() > 0 && col > styledTo && columns.width(col) > 0 && !book.styles()
                         .sameRecord(cell.style(), columns.style(col) >= 0 ? columns.style(col) : Math.max(0, style))) {
                     styledTo = col;
@@ -424,6 +425,11 @@ final class Grid {
         }
         CellFormat fallback = rowStyle >= 0 ? book.styles().at(rowStyle) : columnFormat(e.col());
         return !sameEdge(e.format().top(), fallback == null ? BorderLine.NONE : fallback.top());
+    }
+
+    private boolean fallbackVisible(int rowStyle, int col) {
+        CellFormat f = rowStyle >= 0 ? book.styles().at(rowStyle) : columnFormat(col);
+        return f != null && f.visible();
     }
 
     private boolean plainHiddenRow(int rowStyle) {
