@@ -52,6 +52,23 @@ class PptxFallbackTest {
     }
 
     @Test
+    void aTableInsideAlternateContentIsDrawnFromItsFallback() throws IOException {
+        String frame = "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"5\" name=\"Table 4\"/><p:cNvGraphicFramePr/>"
+                + "<p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"914400\" y=\"914400\"/><a:ext cx=\"2743200\""
+                + " cy=\"914400\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml"
+                + "/2006/table\"><a:tbl><a:tblGrid><a:gridCol w=\"2743200\"/></a:tblGrid><a:tr h=\"914400\"><a:tc>"
+                + "<a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang=\"en-GB\"/></a:p></a:txBody><a:tcPr>"
+                + "<a:solidFill><a:srgbClr val=\"FF0000\"/></a:solidFill></a:tcPr></a:tc></a:tr></a:tbl></a:graphicData>"
+                + "</a:graphic></p:graphicFrame>";
+        String alt = "<mc:AlternateContent xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" "
+                + Decks.NS + "><mc:Choice xmlns:a14=\"http://schemas.microsoft.com/office/drawing/2010/main\""
+                + " Requires=\"a14\">" + frame + "</mc:Choice><mc:Fallback>" + frame + "</mc:Fallback>"
+                + "</mc:AlternateContent>";
+        BufferedImage img = Decks.convert(dir, "altframe.pptx", Decks.slideXml(alt)).render(0, 72);
+        assertEquals(Color.RED.getRGB(), img.getRGB(144, 108));
+    }
+
+    @Test
     void aPictureWhoseBlipNeedsMacDrawingMlShowsItsFallback() throws IOException {
         String pic = "<p:pic " + Decks.NS + " xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\">"
                 + "<p:nvPicPr><p:cNvPr id=\"7\" name=\"Picture 7\"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr>"
