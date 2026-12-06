@@ -228,6 +228,33 @@ class PptSlideFixesTest {
     }
 
     @Test
+    void aMissingOfficeFontWrapsLinesAtItsOwnWidths() throws IOException {
+        org.junit.jupiter.api.Assumptions.assumeTrue("DejaVu Sans".equals(stirling.software.officeconvert.topdf.font
+                .FontLibrary.system().find("Trebuchet MS", false, false).family()), "Trebuchet MS stands in as DejaVu Sans");
+        org.junit.jupiter.api.Assumptions.assumeTrue("DejaVu Sans Condensed".equalsIgnoreCase(new java.awt.Font(
+                "DejaVu Sans Condensed", java.awt.Font.PLAIN, 10).getFamily(java.util.Locale.ROOT)), "a condensed sans");
+        byte[] ppt = deck(p -> {
+            HSLFTextBox box = text(p.createSlide(), "The committee reviewed the proposal", 40, 40, 370, 200);
+            box.setWordWrap(true);
+            for (HSLFTextParagraph para : box.getTextParagraphs()) {
+                for (HSLFTextRun run : para.getTextRuns()) {
+                    run.setFontFamily("Trebuchet MS");
+                    run.setFontSize(20.0);
+                }
+            }
+        });
+        float first = Float.NaN;
+        float last = Float.NaN;
+        for (TextPosition t : positions(convert("trebuchet.ppt", ppt))) {
+            if (Float.isNaN(first)) {
+                first = t.getYDirAdj();
+            }
+            last = t.getYDirAdj();
+        }
+        assertEquals(first, last, 1, "the sentence stays on one line");
+    }
+
+    @Test
     void footerPlaceholdersShowTheFooterTextAndSlideNumber() throws IOException {
         byte[] ppt = deck(p -> {
             for (int i = 0; i < 2; i++) {

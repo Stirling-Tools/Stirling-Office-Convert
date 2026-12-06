@@ -31,6 +31,7 @@ import org.apache.poi.hslf.usermodel.HSLFTextShape;
 
 import stirling.software.officeconvert.topdf.RenderJob;
 import stirling.software.officeconvert.topdf.crypt.Passwords;
+import stirling.software.officeconvert.topdf.font.AwtLayout;
 import stirling.software.officeconvert.topdf.font.FontFace;
 import stirling.software.officeconvert.topdf.io.ActiveContent;
 import stirling.software.officeconvert.topdf.io.LegacyOffice;
@@ -257,11 +258,17 @@ public final class PptRenderer {
             }
             FontFace face = job.fonts().find(name, false, false);
             String family = face.family();
-            if (family == null || family.equalsIgnoreCase(name) || !awtHas(family)) {
+            if (family == null || family.equalsIgnoreCase(name)) {
                 continue;
             }
-            f.setTypeface(family);
-            families.putIfAbsent(family.toLowerCase(Locale.ROOT), name);
+            String layout = AwtLayout.family(name, face);
+            if (layout == null) {
+                continue;
+            }
+            f.setTypeface(layout);
+            if (layout.equalsIgnoreCase(family)) {
+                families.putIfAbsent(layout.toLowerCase(Locale.ROOT), name);
+            }
         }
         return families;
     }
