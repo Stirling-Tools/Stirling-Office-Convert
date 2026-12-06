@@ -63,7 +63,7 @@ record PageSetup(PageSize paper, PageSize output, double left, double right, dou
         bottom = clamp(bottom, maxH);
         header = clamp(header, maxH);
         footer = clamp(footer, maxH);
-        int scale = ps != null && ps.isSetScale() ? (int) Math.max(10, Math.min(400, ps.getScale())) : 100;
+        int scale = ps != null && ps.isSetScale() && ps.getScale() >= 10 ? (int) Math.min(400, ps.getScale()) : 100;
         int fitW = ps != null && ps.isSetFitToWidth() ? (int) Math.min(Integer.MAX_VALUE, ps.getFitToWidth()) : 1;
         int fitH = ps != null && ps.isSetFitToHeight() ? (int) Math.min(Integer.MAX_VALUE, ps.getFitToHeight()) : 1;
         boolean centerH = po != null && po.isSetHorizontalCentered() && po.getHorizontalCentered();

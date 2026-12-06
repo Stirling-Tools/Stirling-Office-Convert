@@ -85,6 +85,18 @@ class PrintGeometryTest {
     }
 
     @Test
+    void aScaleBelowTheTenPercentMinimumPrintsAtFullSize() {
+        for (long stored : new long[] {0, 5}) {
+            CTWorksheet ws = CTWorksheet.Factory.newInstance();
+            ws.addNewPageSetup().setScale(stored);
+            assertEquals(100, PageSetup.of(ws).scale(), "scale " + stored);
+        }
+        CTWorksheet ws = CTWorksheet.Factory.newInstance();
+        ws.addNewPageSetup().setScale(25);
+        assertEquals(25, PageSetup.of(ws).scale());
+    }
+
+    @Test
     void centredLetterPagesAreCentredOnTheA4SheetTheyPrintOn() {
         PageSetup wide = PageSetup.of(letter(true, false));
         assertTrue(wide.resized());
