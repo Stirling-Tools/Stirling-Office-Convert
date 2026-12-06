@@ -123,6 +123,15 @@ public final class PptRenderer {
         } finally {
             shadows(ppt);
             freeforms(ppt);
+            fillBlips(ppt);
+        }
+    }
+
+    private static void fillBlips(HSLFSlideShow ppt) {
+        try {
+            FillBlips.apply(ppt);
+        } catch (RuntimeException e) {
+            return;
         }
     }
 

@@ -39,7 +39,9 @@ import org.apache.pdfbox.text.PDFTextStripper;
 import org.apache.pdfbox.text.TextPosition;
 import org.apache.poi.ddf.EscherComplexProperty;
 import org.apache.poi.ddf.EscherPropertyTypes;
+import org.apache.poi.ddf.EscherSimpleProperty;
 import org.apache.poi.hslf.usermodel.HSLFAutoShape;
+import org.apache.poi.hslf.usermodel.HSLFFill;
 import org.apache.poi.hslf.usermodel.HSLFObjectShape;
 import org.apache.poi.hslf.usermodel.HSLFPictureData;
 import org.apache.poi.hslf.usermodel.HSLFPictureShape;
@@ -245,6 +247,33 @@ class PptRendererTest {
         for (int i = 1; i < glyphs.size(); i++) {
             assertTrue(glyphs.get(i).getX() > glyphs.get(i - 1).getX(), "glyphs run left to right");
         }
+    }
+
+    @Test
+    void aTextureFillWhoseBlipIndexCarriesAHighWordIsStillDrawn() throws IOException {
+        BufferedImage red = new BufferedImage(4, 4, BufferedImage.TYPE_INT_RGB);
+        for (int y = 0; y < 4; y++) {
+            for (int x = 0; x < 4; x++) {
+                red.setRGB(x, y, 0xFF0000);
+            }
+        }
+        ByteArrayOutputStream png = new ByteArrayOutputStream();
+        ImageIO.write(red, "png", png);
+        Converted c = convert("texture.ppt", deck(p -> {
+            HSLFPictureData tile = picture(p, png.toByteArray(), PictureType.PNG);
+            HSLFAutoShape shape = new HSLFAutoShape(ShapeType.RECT);
+            shape.setAnchor(new Rectangle2D.Double(100, 100, 300, 200));
+            shape.setLineColor(null);
+            HSLFFill fill = shape.getFill();
+            fill.setFillType(2);
+            fill.setPictureData(tile);
+            p.createSlide().addShape(shape);
+            shape.getEscherOptRecord().removeEscherProperty(EscherPropertyTypes.FILL__PATTERNTEXTURE);
+            shape.getEscherOptRecord().addEscherProperty(new EscherSimpleProperty(EscherPropertyTypes.FILL__PATTERNTEXTURE,
+                    0xFFFF0000 | tile.getIndex()));
+            shape.getEscherOptRecord().sortProperties();
+        }));
+        assertEquals(Color.RED.getRGB(), c.render(0).getRGB(250, 200));
     }
 
     @Test
