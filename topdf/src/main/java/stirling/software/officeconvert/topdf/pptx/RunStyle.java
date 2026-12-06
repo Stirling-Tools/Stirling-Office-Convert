@@ -122,7 +122,7 @@ final class RunStyle {
 
     Color solidColor(XSLFTextRun r) {
         paints.checkPlaceholder();
-        Inherited.Found<PaintStyle> found = local(r, colorFetcher);
+        Inherited.Found<PaintStyle> found = local(r, TextStyles.listStyleFill(r) ? paints::ownFontColor : colorFetcher);
         return found.set() ? Paints.solid(found.value()) : solid.get();
     }
 
