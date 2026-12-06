@@ -109,6 +109,10 @@ final class StackLayout extends Region {
         return page != null;
     }
 
+    boolean inFooter() {
+        return page != null && Float.isNaN(pageTop);
+    }
+
     // Header content past the bottom of the page is never seen, so it is not laid out
     @Override
     boolean exhausted() {

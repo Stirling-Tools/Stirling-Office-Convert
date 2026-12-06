@@ -58,6 +58,11 @@ final class FrameFlow {
         }
         float x = (page ? 0 : stack.pageLeft()) + align(f.attr("xAlign"), area - width, f.attr("x"));
         String vAnchor = f.attr("vAnchor", "text");
+        boolean level = stack.inFooter() && vAnchor.equals("margin") && f.attr("yAlign") == null
+                && Ooxml.twips(f.attr("y"), 0) < 1;
+        if (level) {
+            vAnchor = "text";
+        }
         if (!vAnchor.equals("text")) {
             boolean onPage = vAnchor.equals("page");
             float top = onPage ? 0 : s.top;
@@ -75,7 +80,7 @@ final class FrameFlow {
         }
         x -= stack.pageLeft();
         float y = stack.y + Ooxml.twips(f.attr("y"), 0);
-        boolean wrapped = i < blocks.size() && !(blocks.get(i) instanceof Para next && next.empty());
+        boolean wrapped = !level && i < blocks.size() && !(blocks.get(i) instanceof Para next && next.empty());
         Strip strip = new Strip();
         strip.height = height;
         strip.ops.addAll(r.ops());
