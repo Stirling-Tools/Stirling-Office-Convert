@@ -115,6 +115,12 @@ final class Metafiles {
             } else {
                 HwmfPicture wmf = new HwmfPicture(new ByteArrayInputStream(data));
                 bounds = wmf.getBoundsInPoints();
+                if (!(bounds.getWidth() > 0 && bounds.getHeight() > 0)) {
+                    Rectangle2D raw = wmf.getBounds();
+                    double k = 72.0 / (wmf.getPlaceableHeader() == null ? 1440
+                            : wmf.getPlaceableHeader().getUnitsPerInch());
+                    bounds = new Rectangle2D.Double(0, 0, Math.abs(raw.getWidth()) * k, Math.abs(raw.getHeight()) * k);
+                }
                 painter = (g, r) -> drawWmf(wmf, g, r);
             }
         } catch (RuntimeException e) {
