@@ -1,5 +1,6 @@
 package stirling.software.officeconvert.topdf.io;
 
+import java.awt.AlphaComposite;
 import java.awt.Dimension;
 import java.awt.Graphics2D;
 import java.awt.Insets;
@@ -459,10 +460,25 @@ public final class SafeImageRenderer implements ImageRenderer {
                 if (data == null || data.length == 0 || data.length > MAX_FILL_BYTES) {
                     return null;
                 }
-                return new java.awt.TexturePaint(PictureDecoder.readRaster(data, MAX_FILL_PIXELS), anchor);
+                BufferedImage image = PictureDecoder.readRaster(data, MAX_FILL_PIXELS);
+                int alpha = fill.getAlpha();
+                return new java.awt.TexturePaint(image == null || alpha >= 100_000 ? image
+                        : faded(image, Math.max(0, alpha) / 100_000f), anchor);
             } catch (IOException | RuntimeException e) {
                 return null;
             }
+        }
+
+        private static BufferedImage faded(BufferedImage image, float alpha) {
+            BufferedImage out = new BufferedImage(image.getWidth(), image.getHeight(), BufferedImage.TYPE_INT_ARGB);
+            Graphics2D g = out.createGraphics();
+            try {
+                g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha));
+                g.drawImage(image, 0, 0, null);
+            } finally {
+                g.dispose();
+            }
+            return out;
         }
 
         @Override

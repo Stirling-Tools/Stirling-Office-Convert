@@ -16,6 +16,7 @@ import org.apache.poi.xslf.usermodel.XSLFTheme;
 import org.apache.xmlbeans.XmlCursor;
 import org.apache.xmlbeans.XmlObject;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTBlipFillProperties;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTSchemeColor;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTSolidColorFillProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTStyleMatrix;
 import org.openxmlformats.schemas.drawingml.x2006.main.STSchemeColorVal;
@@ -126,16 +127,19 @@ final class Backgrounds {
             if (bg == null) {
                 CTSolidColorFillProperties fill = CTSolidColorFillProperties.Factory.newInstance();
                 fill.addNewSchemeClr().setVal(STSchemeColorVal.BG_1);
-                return new XSLFColor(fill, theme, null, slide).getColor();
+                return Paints.color(new XSLFColor(fill, theme, null, slide).getColorStyle());
             }
             CTBackground x = (CTBackground) bg.getXmlObject();
             if (x.isSetBgPr() && x.getBgPr().isSetSolidFill()) {
                 CTSolidColorFillProperties fill = x.getBgPr().getSolidFill();
-                return fill.isSetSchemeClr() ? new XSLFColor(fill, theme, null, slide).getColor() : null;
+                return fill.isSetSchemeClr() ? Paints.color(new XSLFColor(fill, theme, null, slide).getColorStyle())
+                        : null;
             }
             if (x.isSetBgRef() && x.getBgRef().getIdx() > 1000 && x.getBgRef().isSetSchemeClr()
                     && themeFill(theme, (int) (x.getBgRef().getIdx() - 1001)) instanceof CTSolidColorFillProperties s) {
-                return new XSLFColor(s, theme, x.getBgRef().getSchemeClr(), slide).getColor();
+                CTSchemeColor ph = s.isSetSchemeClr() && s.getSchemeClr().getVal() == STSchemeColorVal.PH_CLR
+                        ? x.getBgRef().getSchemeClr() : null;
+                return Paints.color(new XSLFColor(s, theme, ph, slide).getColorStyle());
             }
             return null;
         } catch (RuntimeException e) {

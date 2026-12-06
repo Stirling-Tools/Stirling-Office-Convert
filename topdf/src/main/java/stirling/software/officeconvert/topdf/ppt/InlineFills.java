@@ -1,12 +1,17 @@
 package stirling.software.officeconvert.topdf.ppt;
 
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.List;
 
+import javax.imageio.ImageIO;
+
 import org.apache.poi.ddf.AbstractEscherOptRecord;
 import org.apache.poi.ddf.EscherComplexProperty;
 import org.apache.poi.ddf.EscherPropertyTypes;
+import org.apache.poi.hslf.blip.DIB;
 import org.apache.poi.hslf.usermodel.HSLFGroupShape;
 import org.apache.poi.hslf.usermodel.HSLFPictureData;
 import org.apache.poi.hslf.usermodel.HSLFShape;
@@ -14,6 +19,8 @@ import org.apache.poi.hslf.usermodel.HSLFSheet;
 import org.apache.poi.hslf.usermodel.HSLFSlideShow;
 import org.apache.poi.sl.usermodel.PictureData.PictureType;
 import org.apache.poi.util.LittleEndian;
+
+import stirling.software.officeconvert.topdf.io.PictureDecoder;
 
 final class InlineFills {
 
@@ -56,7 +63,6 @@ final class InlineFills {
         if (opt == null || !(opt.lookup(EscherPropertyTypes.FILL__PATTERNTEXTURE) instanceof EscherComplexProperty c)) {
             return;
         }
-        opt.removeEscherProperty(EscherPropertyTypes.FILL__PATTERNTEXTURE);
         byte[] blip = c.getComplexData();
         if (blip.length < 25 || blip.length > MAX_BYTES) {
             return;
@@ -74,7 +80,24 @@ final class InlineFills {
         if (type == null || size + 8 > blip.length || start >= 8 + size) {
             return;
         }
-        HSLFPictureData picture = ppt.addPicture(Arrays.copyOfRange(blip, start, (int) (8 + size)), type);
+        byte[] data = Arrays.copyOfRange(blip, start, (int) (8 + size));
+        if (type == PictureType.TIFF) {
+            data = png(data);
+            type = PictureType.PNG;
+        } else if (type == PictureType.DIB) {
+            data = DIB.addBMPHeader(data);
+        }
+        if (data == null) {
+            return;
+        }
+        HSLFPictureData picture = ppt.addPicture(data, type);
+        opt.removeEscherProperty(EscherPropertyTypes.FILL__PATTERNTEXTURE);
         s.getFill().setPictureData(picture);
+    }
+
+    private static byte[] png(byte[] tiff) throws IOException {
+        BufferedImage image = PictureDecoder.readRaster(tiff, PictureDecoder.DECODE_PIXELS);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        return image != null && ImageIO.write(image, "png", out) ? out.toByteArray() : null;
     }
 }

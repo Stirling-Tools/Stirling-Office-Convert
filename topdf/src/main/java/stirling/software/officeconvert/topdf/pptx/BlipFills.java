@@ -284,7 +284,7 @@ final class BlipFills {
             canvas.clip(clip);
             CTTileInfoProperties tiling = fill.isSetTile() ? fill.getTile()
                     : fill.isSetStretch() ? null : CTTileInfoProperties.Factory.newInstance();
-            if (tiling != null && tile(canvas, pic, tiling, box, alpha)) {
+            if (tiling != null && tile(canvas, pic, tiling, crop(fill.getSrcRect()), box, alpha)) {
                 return;
             }
             Rectangle2D r = stretched(fill, box);
@@ -295,12 +295,12 @@ final class BlipFills {
         }
     }
 
-    private static boolean tile(PdfCanvas canvas, DecodedPicture pic, CTTileInfoProperties tile, Rectangle2D box,
-            float alpha) throws IOException {
+    private static boolean tile(PdfCanvas canvas, DecodedPicture pic, CTTileInfoProperties tile, Crop crop,
+            Rectangle2D box, float alpha) throws IOException {
         double sx = tile.isSetSx() ? POIXMLUnits.parsePercent(tile.xgetSx()) / 100_000.0 : 1;
         double sy = tile.isSetSy() ? POIXMLUnits.parsePercent(tile.xgetSy()) / 100_000.0 : 1;
-        double tw = pic.naturalWidth() * Math.abs(sx);
-        double th = pic.naturalHeight() * Math.abs(sy);
+        double tw = pic.naturalWidth() * (1 - crop.left() - crop.right()) * Math.abs(sx);
+        double th = pic.naturalHeight() * (1 - crop.top() - crop.bottom()) * Math.abs(sy);
         if (!(tw > 0.5 && th > 0.5)) {
             return false;
         }
@@ -315,7 +315,7 @@ final class BlipFills {
         double y0 = box.getY() + ((oy % th) + th) % th - th;
         for (double y = y0; y < box.getMaxY(); y += th) {
             for (double x = x0; x < box.getMaxX(); x += tw) {
-                canvas.image(pic, (float) x, (float) y, (float) tw, (float) th, Crop.NONE, 0, false, false, alpha);
+                canvas.image(pic, (float) x, (float) y, (float) tw, (float) th, crop, 0, false, false, alpha);
             }
         }
         return true;

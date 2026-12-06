@@ -101,19 +101,77 @@ class PptSlideFixesTest {
     }
 
     @Test
+    void aHalfTransparentPictureFillShowsWhatIsBehindIt() throws Exception {
+        byte[] png = encoded("png");
+        byte[] data = deck(ppt -> {
+            HSLFSlide slide = ppt.createSlide();
+            HSLFAutoShape under = new HSLFAutoShape(ShapeType.RECT);
+            under.setAnchor(new Rectangle2D.Double(100, 100, 300, 200));
+            under.setFillColor(Color.BLUE);
+            under.setLineColor(null);
+            slide.addShape(under);
+            HSLFAutoShape over = new HSLFAutoShape(ShapeType.RECT);
+            over.setAnchor(new Rectangle2D.Double(100, 100, 300, 200));
+            over.setLineColor(null);
+            slide.addShape(over);
+            AbstractEscherOptRecord opt = over.getEscherOptRecord();
+            opt.setEscherProperty(new org.apache.poi.ddf.EscherSimpleProperty(EscherPropertyTypes.FILL__FILLTYPE, 3));
+            opt.setEscherProperty(new org.apache.poi.ddf.EscherSimpleProperty(EscherPropertyTypes.FILL__FILLOPACITY, 0x8000));
+            try {
+                over.getFill().setPictureData(ppt.addPicture(png, org.apache.poi.sl.usermodel.PictureData.PictureType.PNG));
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        });
+        Path out = convert("faded.ppt", data);
+        try (PDDocument d = Loader.loadPDF(out.toFile())) {
+            int px = new org.apache.pdfbox.rendering.PDFRenderer(d).renderImageWithDPI(0, 72).getRGB(250, 200) & 0xFFFFFF;
+            int r = px >> 16 & 0xFF;
+            int b = px & 0xFF;
+            assertTrue(r > 90 && r < 170 && b > 90 && b < 170, Integer.toHexString(px));
+        }
+    }
+
+    @Test
     void aTextureFillHeldInlineIsDrawnNotLeftOut() throws Exception {
+        assertInlineTextureDrawn(encoded("png"), 0xF01E);
+    }
+
+    @Test
+    void anInlineDibTextureKeepsItsHeader() throws Exception {
+        byte[] bmp = encoded("bmp");
+        assertInlineTextureDrawn(java.util.Arrays.copyOfRange(bmp, 14, bmp.length), 0xF01F);
+    }
+
+    @Test
+    void anInlineTiffTextureIsDrawn() throws Exception {
+        assertInlineTextureDrawn(encoded("tiff"), 0xF029);
+    }
+
+    @Test
+    void anInlineTextureOfAnUnknownKindIsReportedAsLeftOut() throws Exception {
+        Path out = dir.resolve("unknown.pdf");
+        OfficeToPdf.Result r = OfficeToPdf.convert(inline(encoded("png"), 0xF01A), out,
+                OfficeToPdf.Options.defaults().timeout(Duration.ofMinutes(2)));
+        assertTrue(r.truncated(), r.warnings().toString());
+    }
+
+    private static byte[] encoded(String format) throws IOException {
         java.awt.image.BufferedImage red = new java.awt.image.BufferedImage(4, 4, java.awt.image.BufferedImage.TYPE_INT_RGB);
         for (int x = 0; x < 4; x++) {
             for (int y = 0; y < 4; y++) {
                 red.setRGB(x, y, 0xFF0000);
             }
         }
-        ByteArrayOutputStream png = new ByteArrayOutputStream();
-        javax.imageio.ImageIO.write(red, "png", png);
-        byte[] image = png.toByteArray();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        assertTrue(javax.imageio.ImageIO.write(red, format, bytes), format);
+        return bytes.toByteArray();
+    }
+
+    private Path inline(byte[] image, int recordType) throws IOException {
         byte[] blip = new byte[8 + 17 + image.length];
         LittleEndian.putUShort(blip, 0, 0x6E00);
-        LittleEndian.putUShort(blip, 2, 0xF01E);
+        LittleEndian.putUShort(blip, 2, recordType);
         LittleEndian.putInt(blip, 4, 17 + image.length);
         blip[24] = (byte) 0xFF;
         System.arraycopy(image, 0, blip, 25, image.length);
@@ -130,12 +188,18 @@ class PptSlideFixesTest {
             inline.setComplexData(blip);
             opt.addEscherProperty(inline);
         });
-        Path in = Fixtures.write(dir, "inline.ppt", data);
+        return Fixtures.write(dir, "inline-" + Integer.toHexString(recordType) + ".ppt", data);
+    }
+
+    private void assertInlineTextureDrawn(byte[] image, int recordType) throws IOException {
         Path out = dir.resolve("inline.pdf");
-        OfficeToPdf.Result r = OfficeToPdf.convert(in, out, OfficeToPdf.Options.defaults().timeout(Duration.ofMinutes(2)));
+        OfficeToPdf.Result r = OfficeToPdf.convert(inline(image, recordType), out,
+                OfficeToPdf.Options.defaults().timeout(Duration.ofMinutes(2)));
         assertFalse(String.join(" ", r.warnings()).contains("could not be drawn"), r.warnings().toString());
         try (PDDocument d = Loader.loadPDF(out.toFile())) {
             assertTrue(new PDFTextStripper().getText(d).contains("Textured"));
+            int px = new org.apache.pdfbox.rendering.PDFRenderer(d).renderImageWithDPI(0, 72).getRGB(130, 270) & 0xFFFFFF;
+            assertTrue((px >> 16 & 0xFF) > 200 && (px >> 8 & 0xFF) < 60 && (px & 0xFF) < 60, Integer.toHexString(px));
         }
     }
 

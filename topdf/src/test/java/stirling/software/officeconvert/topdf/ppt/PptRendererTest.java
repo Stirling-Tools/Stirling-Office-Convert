@@ -38,6 +38,7 @@ import org.apache.pdfbox.rendering.PDFRenderer;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.apache.pdfbox.text.TextPosition;
 import org.apache.poi.ddf.EscherComplexProperty;
+import org.apache.poi.ddf.EscherOptRecord;
 import org.apache.poi.ddf.EscherPropertyTypes;
 import org.apache.poi.ddf.EscherSimpleProperty;
 import org.apache.poi.hslf.usermodel.HSLFAutoShape;
@@ -274,6 +275,18 @@ class PptRendererTest {
             shape.getEscherOptRecord().sortProperties();
         }));
         assertEquals(Color.RED.getRGB(), c.render(0).getRGB(250, 200));
+    }
+
+    @Test
+    void aBlipIndexPastTheLowWordIsKeptWhenThereAreThatManyPictures() {
+        EscherOptRecord opt = new EscherOptRecord();
+        opt.addEscherProperty(new EscherSimpleProperty(EscherPropertyTypes.FILL__PATTERNTEXTURE, 0x10002));
+        FillBlips.fix(opt, 0x10005);
+        assertEquals(0x10002, ((EscherSimpleProperty) opt.lookup(EscherPropertyTypes.FILL__PATTERNTEXTURE))
+                .getPropertyValue());
+        FillBlips.fix(opt, 5);
+        assertEquals(2, ((EscherSimpleProperty) opt.lookup(EscherPropertyTypes.FILL__PATTERNTEXTURE))
+                .getPropertyValue());
     }
 
     @Test

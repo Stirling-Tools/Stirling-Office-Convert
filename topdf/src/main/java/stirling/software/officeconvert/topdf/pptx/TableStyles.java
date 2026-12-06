@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 
 
+import org.apache.poi.ooxml.util.POIXMLUnits;
 import org.apache.poi.xslf.usermodel.XMLSlideShow;
 import org.apache.poi.xslf.usermodel.XSLFColor;
 import org.apache.poi.xslf.usermodel.XSLFSheet;
@@ -19,6 +20,8 @@ import org.apache.xmlbeans.XmlException;
 import org.apache.xmlbeans.XmlObject;
 import org.apache.xmlbeans.XmlOptions;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTFillProperties;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTGradientFillProperties;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTGradientStop;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTLineProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTSolidColorFillProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTStyleMatrixReference;
@@ -305,8 +308,7 @@ final class TableStyles {
             }
             if (pr != null && pr.isSetGradFill() && pr.getGradFill().getGsLst() != null
                     && pr.getGradFill().getGsLst().sizeOfGsArray() > 0) {
-                Color c = color(pr.getGradFill().getGsLst().getGsArray(0), own);
-                return c == null ? null : Fill.solid(c);
+                return ownGradient(pr.getGradFill(), own, box);
             }
             CTTableStyle style = pr == null ? null
                     : pr.isSetTableStyle() ? pr.getTableStyle() : style(ppt, pr.getTableStyleId());
@@ -362,8 +364,30 @@ final class TableStyles {
         if (stops.size() < 2 || lin == null) {
             return Fill.solid(stops.isEmpty() ? base : stops.get(0).color());
         }
+        return linear(stops, Long.parseLong(lin.getAttribute("ang").strip()), box);
+    }
+
+    private static Fill ownGradient(CTGradientFillProperties grad, XSLFSheet sheet, Rectangle2D box) {
+        List<Gradient.Stop> stops = new ArrayList<>();
+        for (CTGradientStop gs : grad.getGsLst().getGsArray()) {
+            Color c = color(gs, sheet);
+            if (c != null) {
+                float pos = POIXMLUnits.parsePercent(gs.xgetPos()) / 100_000f;
+                stops.add(new Gradient.Stop(Math.max(0, Math.min(1, pos)), c));
+            }
+        }
+        if (stops.isEmpty()) {
+            return null;
+        }
+        if (stops.size() < 2 || !grad.isSetLin()) {
+            return Fill.solid(stops.get(0).color());
+        }
+        return linear(stops, grad.getLin().getAng(), box);
+    }
+
+    private static Fill linear(List<Gradient.Stop> stops, long ang, Rectangle2D box) {
         stops.sort(Comparator.comparingDouble(Gradient.Stop::offset));
-        double a = Math.toRadians(Long.parseLong(lin.getAttribute("ang").strip()) / 60_000.0);
+        double a = Math.toRadians(ang / 60_000.0);
         double dx = Math.cos(a);
         double dy = Math.sin(a);
         double half = (Math.abs(box.getWidth() * dx) + Math.abs(box.getHeight() * dy)) / 2;

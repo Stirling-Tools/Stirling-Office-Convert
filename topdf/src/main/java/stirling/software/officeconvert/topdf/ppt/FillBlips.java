@@ -63,7 +63,7 @@ final class FillBlips {
         }
         int value = p.getPropertyValue();
         int low = value & 0xFFFF;
-        if (value == low || low < 1 || low > pictures) {
+        if (value >= 1 && value <= pictures || value == low || low < 1 || low > pictures) {
             return;
         }
         opt.removeEscherProperty(EscherPropertyTypes.FILL__PATTERNTEXTURE);

@@ -54,6 +54,18 @@ class PptxTableTest {
     }
 
     @Test
+    void aTablesOwnGradientRunsAcrossTheTable() throws IOException {
+        String frame = table("<a:tblPr><a:gradFill><a:gsLst><a:gs pos=\"0\"><a:srgbClr val=\"FF0000\"/></a:gs>"
+                + "<a:gs pos=\"100000\"><a:srgbClr val=\"0000FF\"/></a:gs></a:gsLst><a:lin ang=\"0\" scaled=\"0\"/>"
+                + "</a:gradFill></a:tblPr>", "").replace("<a:tcPr/>", "<a:tcPr><a:noFill/></a:tcPr>");
+        BufferedImage img = Decks.convert(dir, "table-gradient.pptx", Decks.slideXml(frame)).render(0, 72);
+        Color left = new Color(img.getRGB(76, 100));
+        Color right = new Color(img.getRGB(500, 100));
+        assertTrue(left.getRed() > 200 && left.getBlue() < 60, left.toString());
+        assertTrue(right.getBlue() > 200 && right.getRed() < 60, right.toString());
+    }
+
+    @Test
     void builtInStylesAreKnownByTheirIds() {
         CTTableStyle s = BuiltinTableStyles.get(MEDIUM_2_ACCENT_6.toLowerCase());
         assertNotNull(s);
