@@ -137,7 +137,26 @@ final class Metafiles {
     }
 
     static DecodedPicture emf(PDDocument doc, HemfPicture emf) throws IOException {
-        return emf(doc, emf, EmfFrames.of(emf.getHeader()), false);
+        return emf(doc, emf, movedTextWindow(emf) ? null : EmfFrames.of(emf.getHeader()), false);
+    }
+
+    private static boolean movedTextWindow(HemfPicture emf) {
+        boolean moved = false;
+        int n = 0;
+        for (org.apache.poi.hemf.record.emf.HemfRecord r : emf) {
+            if (++n > 100_000) {
+                return false;
+            }
+            if (r instanceof org.apache.poi.hemf.record.emf.HemfMisc.EmfSetMapMode m
+                    && m.getMapMode() != org.apache.poi.hwmf.record.HwmfMapMode.MM_TEXT) {
+                return false;
+            }
+            if (r instanceof org.apache.poi.hemf.record.emf.HemfWindowing.EmfSetWindowOrgEx o
+                    && (o.getOrigin().getX() != 0 || o.getOrigin().getY() != 0)) {
+                moved = true;
+            }
+        }
+        return moved;
     }
 
     static boolean dualMode(byte[] emf) {
