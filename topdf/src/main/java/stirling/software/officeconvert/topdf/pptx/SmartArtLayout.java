@@ -92,6 +92,8 @@ final class SmartArtLayout {
 
         float shiftY;
 
+        boolean assistant;
+
         Point(String id) {
             this.id = id;
         }
@@ -265,8 +267,9 @@ final class SmartArtLayout {
             if ("doc".equals(type)) {
                 doc = id;
                 nodes.put(id, new Point(id));
-            } else if ((type.isEmpty() || "node".equals(type)) && nodes.size() < MAX_NODES) {
+            } else if ((type.isEmpty() || "node".equals(type) || "asst".equals(type)) && nodes.size() < MAX_NODES) {
                 Point p = new Point(id);
+                p.assistant = "asst".equals(type);
                 p.spPr = Dom.kid(pt, DGM, "spPr");
                 text(Dom.kid(pt, DGM, "t"), p);
                 nodes.put(id, p);
@@ -556,7 +559,16 @@ final class SmartArtLayout {
         for (Point p : top) {
             slot(p, 0, points, slots, counts);
         }
-        int leaves = Math.max(1, counts[0]);
+        float least = 0;
+        float most = 0;
+        for (float[] s : slots.values()) {
+            least = Math.min(least, s[0]);
+            most = Math.max(most, s[0]);
+        }
+        for (float[] s : slots.values()) {
+            s[0] -= least;
+        }
+        int leaves = Math.max(1, (int) Math.ceil(most - least) + 1);
         int levels = counts[1] + 1;
         float along = sideways ? h : w;
         float deep = sideways ? w : h;
@@ -575,8 +587,8 @@ final class SmartArtLayout {
             float[] s = slots.get(p);
             float a = a0 + s[0] * unit * 1.2f;
             float d = d0 + s[1] * level * 1.5f;
-            Box b = sideways ? new Box(x + d, y + a, level, unit, Form.ROUNDED)
-                    : new Box(x + a, y + d, unit, level, Form.ROUNDED);
+            Box b = sideways ? new Box(x + d, y + a, level, unit, Form.SQUARE)
+                    : new Box(x + a, y + d, unit, level, Form.SQUARE);
             boxes.add(b);
             placed.put(p, b);
         }
@@ -588,13 +600,16 @@ final class SmartArtLayout {
                 if (k == null) {
                     continue;
                 }
-                if (sideways) {
-                    float mid = b.x() + b.w() + level * 0.25f;
+                if (c.assistant && !sideways) {
+                    canvas.line(b.x() + b.w() / 2, b.y() + b.h(), b.x() + b.w() / 2, k.y() + k.h() / 2, link);
+                    canvas.line(b.x() + b.w() / 2, k.y() + k.h() / 2, k.x() + k.w(), k.y() + k.h() / 2, link);
+                } else if (sideways) {
+                    float mid = k.x() - level * 0.25f;
                     canvas.line(b.x() + b.w(), b.y() + b.h() / 2, mid, b.y() + b.h() / 2, link);
                     canvas.line(mid, b.y() + b.h() / 2, mid, k.y() + k.h() / 2, link);
                     canvas.line(mid, k.y() + k.h() / 2, k.x(), k.y() + k.h() / 2, link);
                 } else {
-                    float mid = b.y() + b.h() + level * 0.25f;
+                    float mid = k.y() - level * 0.25f;
                     canvas.line(b.x() + b.w() / 2, b.y() + b.h(), b.x() + b.w() / 2, mid, link);
                     canvas.line(b.x() + b.w() / 2, mid, k.x() + k.w() / 2, mid, link);
                     canvas.line(k.x() + k.w() / 2, mid, k.x() + k.w() / 2, k.y(), link);
@@ -606,18 +621,30 @@ final class SmartArtLayout {
 
     private static float slot(Point p, int depth, List<Point> points, Map<Point, float[]> slots, int[] counts) {
         counts[1] = Math.max(counts[1], depth);
+        List<Point> regular = new ArrayList<>();
+        List<Point> assistants = new ArrayList<>();
+        for (Point c : depth >= 16 ? List.<Point>of() : p.children) {
+            (c.assistant ? assistants : regular).add(c);
+        }
+        int below = depth + (assistants.isEmpty() ? 1 : 2);
         float centre;
-        if (p.children.isEmpty() || depth >= 16) {
+        if (regular.isEmpty()) {
             centre = counts[0]++;
         } else {
             float first = 0;
             float last = 0;
-            for (int i = 0; i < p.children.size(); i++) {
-                float c = slot(p.children.get(i), depth + 1, points, slots, counts);
+            for (int i = 0; i < regular.size(); i++) {
+                float c = slot(regular.get(i), below, points, slots, counts);
                 first = i == 0 ? c : first;
                 last = c;
             }
             centre = (first + last) / 2;
+        }
+        for (int i = 0; i < assistants.size(); i++) {
+            Point a = assistants.get(i);
+            counts[1] = Math.max(counts[1], depth + 1);
+            points.add(a);
+            slots.put(a, new float[] {centre - 1 - i, depth + 1});
         }
         points.add(p);
         slots.put(p, new float[] {centre, depth});

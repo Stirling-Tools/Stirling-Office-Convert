@@ -216,6 +216,21 @@ class PptxSmartArtTest {
     }
 
     @Test
+    void anOrgChartAssistantIsDrawnBetweenItsManagerAndTheReports() throws IOException {
+        Fixtures.Zip z = Fixtures.edit(smartArt("", true, "drawing1.xml"));
+        z.put("ppt/diagrams/layout1.xml", "<dgm:layoutDef xmlns:dgm=\"" + DGM + "\" xmlns:a=\"" + Decks.A + "\" "
+                + "uniqueId=\"urn:microsoft.com/office/officeart/2005/8/layout/orgChart1\"><dgm:layoutNode name=\"x\"/>"
+                + "</dgm:layoutDef>");
+        String helper = node(5, "Helper").replace("<dgm:pt modelId=", "<dgm:pt type=\"asst\" modelId=");
+        z.put("ppt/diagrams/data1.xml", "<dgm:dataModel xmlns:dgm=\"" + DGM + "\" xmlns:a=\"" + Decks.A + "\"><dgm:ptLst>"
+                + "<dgm:pt modelId=\"{00000000-0000-0000-0000-000000000001}\" type=\"doc\"><dgm:prSet/><dgm:spPr/></dgm:pt>"
+                + node(2, "Chief") + node(3, "Left") + node(4, "Right") + helper + "</dgm:ptLst><dgm:cxnLst>"
+                + link(1, 2, 0) + link(2, 3, 0) + link(2, 4, 1) + link(2, 5, 2) + "</dgm:cxnLst></dgm:dataModel>");
+        Decks.Converted c = Decks.convert(dir, "assistant.pptx", z.bytes());
+        assertTrue(c.text().contains("Helper"), c.text());
+    }
+
+    @Test
     void layoutNamesPickAnArrangement() {
         String base = "urn:microsoft.com/office/officeart/2005/8/layout/";
         org.junit.jupiter.api.Assertions.assertEquals(SmartArtLayout.Kind.BASIC_RADIAL,
