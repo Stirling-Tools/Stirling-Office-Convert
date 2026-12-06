@@ -26,7 +26,7 @@ final class DataBindings {
 
     private static final Pattern PREFIX = Pattern.compile("xmlns:([\\w.-]+)\\s*=\\s*['\"]([^'\"]*)['\"]");
 
-    private static final Pattern STEP = Pattern.compile("(?:([\\w.-]+):)?([\\w.-]+)(?:\\[(\\d+)])?");
+    private static final Pattern STEP = Pattern.compile("(?:([\\w.-]+):)?([\\w.-]+)(?:\\[(\\d{1,9})])?");
 
     private static final int MAX_STORES = 64;
 
@@ -45,7 +45,7 @@ final class DataBindings {
     String value(XEl binding) throws InterruptedIOException {
         String id = binding.attr("storeItemID");
         String xpath = binding.attr("xpath");
-        if (id == null || xpath == null || zip == null) {
+        if (id == null || xpath == null || zip == null || xpath.contains("//")) {
             return null;
         }
         Document store = store(id.strip().toUpperCase(Locale.ROOT));

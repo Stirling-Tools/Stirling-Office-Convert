@@ -61,6 +61,32 @@ class DocxRendererTest {
     }
 
     @Test
+    void unsupportedBindingsKeepTheSavedContent() throws IOException {
+        String ns = "w:prefixMappings=\"xmlns:ns0='http://schemas.openxmlformats.org/package/2006/metadata/core-properties'"
+                + " xmlns:ns1='http://purl.org/dc/elements/1.1/'\" w:storeItemID=\"{6C3C8BC8-F283-45AE-878A-BAB7291924A1}\"";
+        String[][] controls = {
+            {"/ns0:coreProperties[1]/ns1:subject[1]", "", "Untyped kept"},
+            {"/ns0:coreProperties[1]//ns1:subject[1]", "<w:text/>", "Descendant kept"},
+            {"/ns0:coreProperties[1]/ns1:subject[2147483648]", "<w:text/>", "Huge index kept"},
+            {"/ns0:coreProperties[1]/ns1:subject[1]", "<w:text/>", "Stale words"}};
+        StringBuilder body = new StringBuilder();
+        for (String[] c : controls) {
+            body.append("<w:p><w:sdt><w:sdtPr><w:dataBinding ").append(ns).append(" w:xpath=\"").append(c[0])
+                    .append("\"/>").append(c[1]).append("</w:sdtPr><w:sdtContent><w:r><w:t>").append(c[2])
+                    .append("</w:t></w:r></w:sdtContent></w:sdt></w:p>");
+        }
+        DocxDoc doc = new DocxDoc().body(body.toString());
+        doc.zip().put("docProps/core.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+                + "<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\""
+                + " xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:subject>Fresh subject</dc:subject>"
+                + "</cp:coreProperties>");
+        String text = DocxDoc.render(dir, "unbound", doc.bytes()).text().replaceAll("\s+", " ");
+        assertTrue(text.contains("Untyped kept") && text.contains("Descendant kept") && text.contains("Huge index kept"),
+                text);
+        assertTrue(text.contains("Fresh subject") && !text.contains("Stale"), text);
+    }
+
+    @Test
     void rendersParagraphTextAsExtractableText() throws IOException {
         byte[] docx = new DocxDoc().body(DocxDoc.p("Hello Word renderer") + DocxDoc.p("Second paragraph")).bytes();
         DocxDoc.Rendered r = DocxDoc.render(dir, "plain", docx);
