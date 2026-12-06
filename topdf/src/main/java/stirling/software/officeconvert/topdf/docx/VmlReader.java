@@ -21,6 +21,8 @@ final class VmlReader {
 
     private final ContentReader content;
 
+    private final Map<String, XEl> types = new HashMap<>();
+
     VmlReader(DrawingReader drawings, DocxPackage pkg, ContentReader content) {
         this.drawings = drawings;
         this.pkg = pkg;
@@ -72,6 +74,11 @@ final class VmlReader {
 
     Drawing read(XEl holder) {
         for (XEl k : holder.kids) {
+            if (k.is("v:shapetype") && k.attr("id") != null && types.size() < 4096) {
+                types.put(k.attr("id"), k);
+            }
+        }
+        for (XEl k : holder.kids) {
             if (isShape(k)) {
                 Drawing d = shapeDrawing(k);
                 if (d != null) {
@@ -80,6 +87,16 @@ final class VmlReader {
             }
         }
         return null;
+    }
+
+    private String inherited(XEl s, String name) {
+        String own = s.attr(name);
+        if (own != null) {
+            return own;
+        }
+        String type = s.attr("type");
+        XEl t = type != null && type.startsWith("#") ? types.get(type.substring(1)) : null;
+        return t == null ? null : t.attr(name);
     }
 
     private static boolean isShape(XEl k) {
@@ -322,7 +339,7 @@ final class VmlReader {
             }
         }
         Color fill = null;
-        boolean filled = Ooxml.flag(s.attr("filled"), true);
+        boolean filled = Ooxml.flag(inherited(s, "filled"), true);
         XEl fillEl = s.child("v:fill");
         if (fillEl != null && !Ooxml.flag(fillEl.attr("on"), true)) {
             filled = false;
@@ -345,7 +362,7 @@ final class VmlReader {
             return wordArt(textPath, fill, rot, fh, fv);
         }
         Stroke stroke = null;
-        boolean stroked = Ooxml.flag(s.attr("stroked"), true);
+        boolean stroked = Ooxml.flag(inherited(s, "stroked"), true);
         XEl strokeEl = s.child("v:stroke");
         if (strokeEl != null && !Ooxml.flag(strokeEl.attr("on"), true)) {
             stroked = false;
