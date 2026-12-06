@@ -1,5 +1,6 @@
 package stirling.software.officeconvert.topdf.ppt;
 
+import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.FontMetrics;
@@ -8,6 +9,7 @@ import java.awt.Shape;
 import java.awt.font.FontRenderContext;
 import java.awt.font.TextAttribute;
 import java.awt.geom.AffineTransform;
+import java.awt.geom.Area;
 import java.awt.geom.Path2D;
 import java.awt.geom.Rectangle2D;
 import java.io.IOException;
@@ -135,8 +137,8 @@ final class SlideText implements IPdfBoxGraphics2DFontTextDrawer {
         float height = 2 * pad;
         PdfCanvas canvas = job.output().newForm(Math.max(1, total), height, pad);
         try (canvas) {
-            shadows(canvas, pieces, pad);
-            float x = 0;
+            List<List<Object>> split = new ArrayList<>(pieces.size());
+            List<TextStyle> styles = new ArrayList<>(pieces.size());
             for (Piece p : pieces) {
                 TextStyle style = TextStyle.of(p.face(), p.size()).color(p.color());
                 boolean complex = FontFace.needsShaping(p.text()) || BidiRuns.needed(p.text());
@@ -148,9 +150,17 @@ final class SlideText implements IPdfBoxGraphics2DFontTextDrawer {
                 if (natural > 0 && p.advance() > 0 && Math.abs(p.advance() / natural - 1) > 0.001f) {
                     style = style.horizontalScale(Math.max(1, Math.min(10_000, 100 * p.advance() / natural)));
                 }
+                split.add(parts);
+                styles.add(style);
+            }
+            shadows(canvas, pieces, split, styles, pad);
+            float x = 0;
+            for (int n = 0; n < pieces.size(); n++) {
+                Piece p = pieces.get(n);
+                TextStyle style = styles.get(n);
                 float baseline = pad + p.rise();
                 float at = x;
-                for (Object part : p.text().isBlank() ? List.of() : parts) {
+                for (Object part : p.text().isBlank() ? List.of() : split.get(n)) {
                     at += part instanceof GlyphRun g ? canvas.drawGlyphs(g, at, baseline, style.face(g.face()))
                             : canvas.text((String) part, at, baseline, style);
                 }
@@ -171,11 +181,28 @@ final class SlideText implements IPdfBoxGraphics2DFontTextDrawer {
         cs.restoreGraphicsState();
     }
 
-    private void shadows(PdfCanvas canvas, List<Piece> pieces, float pad) throws IOException {
+    private void shadows(PdfCanvas canvas, List<Piece> pieces, List<List<Object>> split, List<TextStyle> styles,
+            float pad) throws IOException {
         float x = 0;
-        for (Piece p : pieces) {
-            if (p.shadow() && !p.text().isBlank() && !FontFace.needsShaping(p.text()) && !BidiRuns.needed(p.text())) {
-                Path2D outline = outline(p, x, pad + p.rise());
+        for (int n = 0; n < pieces.size(); n++) {
+            Piece p = pieces.get(n);
+            if (p.shadow() && !p.text().isBlank()) {
+                Path2D outline = new Path2D.Float();
+                float th = styles.get(n).horizontalScale() / 100f;
+                float baseline = pad + p.rise();
+                float at = x;
+                for (Object part : split.get(n)) {
+                    if (part instanceof GlyphRun g) {
+                        outline.append(glyphs(g, p.size(), th, at, baseline), false);
+                        at += g.width(p.size()) * th;
+                    } else {
+                        for (FontRun r : job.fonts().runs((String) part, p.face())) {
+                            Path2D path = new Path2D.Float();
+                            at = chars(path, r.text(), r.face(), p.size(), th, at, baseline);
+                            outline.append(bolded(path, r.face(), p.size()), false);
+                        }
+                    }
+                }
                 if (!outline.getBounds2D().isEmpty()) {
                     float d = 0.75f + 0.02f * p.size();
                     canvas.draw(AffineTransform.getTranslateInstance(d, d).createTransformedShape(outline),
@@ -186,29 +213,49 @@ final class SlideText implements IPdfBoxGraphics2DFontTextDrawer {
         }
     }
 
-    private static Path2D outline(Piece p, float x, float baseline) {
-        FontFace face = p.face();
-        float scale = p.size() / face.unitsPerEm();
-        float natural = 0;
-        for (int i = 0; i < p.text().length(); ) {
-            int cp = p.text().codePointAt(i);
-            natural += face.advance(cp, p.size());
-            i += Character.charCount(cp);
-        }
-        float h = natural > 0 && p.advance() > 0 ? p.advance() / natural : 1;
-        Path2D out = new Path2D.Float();
-        float pen = x;
-        for (int i = 0; i < p.text().length(); ) {
-            int cp = p.text().codePointAt(i);
+    private static float chars(Path2D out, String text, FontFace face, float size, float th, float pen,
+            float baseline) {
+        float scale = size / face.unitsPerEm();
+        float skew = face.syntheticItalic() ? PdfCanvas.ITALIC_SKEW : 0;
+        for (int i = 0; i < text.length(); ) {
+            int cp = text.codePointAt(i);
             int glyph = face.covers(cp) ? face.glyph(cp) : 0;
             Shape g = glyph > 0 ? face.glyphOutline(glyph) : null;
             if (g != null) {
-                out.append(new AffineTransform(scale * h, 0, 0, scale, pen, baseline).createTransformedShape(g), false);
+                float sx = scale * th * (face.scaledPerGlyph() ? face.glyphScale(cp) : face.glyphStretch());
+                out.append(new AffineTransform(sx, 0, -skew * scale, scale, pen, baseline).createTransformedShape(g),
+                        false);
             }
-            pen += face.advance(cp, p.size()) * h;
+            pen += face.advance(cp, size) * th;
             i += Character.charCount(cp);
         }
-        return out;
+        return pen;
+    }
+
+    private static Shape glyphs(GlyphRun run, float size, float th, float x, float baseline) {
+        FontFace face = run.face();
+        float scale = size / face.unitsPerEm();
+        float skew = face.syntheticItalic() ? PdfCanvas.ITALIC_SKEW : 0;
+        Path2D out = new Path2D.Float();
+        for (int i = 0; i < run.size(); i++) {
+            Shape g = run.glyph(i) > 0 ? face.glyphOutline(run.glyph(i)) : null;
+            if (g != null) {
+                float gy = run.y(i) * scale;
+                out.append(new AffineTransform(scale * th * run.stretch(), 0, -skew * scale, scale,
+                        x + run.x(i) * scale * th + skew * gy, baseline - gy).createTransformedShape(g), false);
+            }
+        }
+        return bolded(out, face, size);
+    }
+
+    private static Shape bolded(Path2D path, FontFace face, float size) {
+        float w = size * ((face.syntheticBold() ? PdfCanvas.BOLD_STROKE : 0) + face.embolden());
+        if (!(w > 0)) {
+            return path;
+        }
+        Area area = new Area(path);
+        area.add(new Area(new BasicStroke(w, BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND).createStrokedShape(path)));
+        return area;
     }
 
     private void links(PdfCanvas canvas, List<Piece> pieces, float pad, float height) {
