@@ -820,7 +820,7 @@ final class ContentReader {
     private XEl bound(XEl sdt, XEl content, boolean block) {
         XEl pr = sdt.child("w:sdtPr");
         XEl binding = pr == null ? null : pr.child("w:dataBinding");
-        if (content == null || binding == null || pr.child("w:text") == null || pkg == null) {
+        if (content == null || binding == null || !plainBinding(pr, content) || pkg == null) {
             return content;
         }
         String value;
@@ -887,6 +887,35 @@ final class ContentReader {
             kids.add(new XEl("w:p", new String[0], para, null));
         }
         return new XEl("w:sdtContent", new String[0], kids, null);
+    }
+
+    private static boolean plainBinding(XEl pr, XEl content) {
+        if (pr.child("w:text") != null) {
+            return true;
+        }
+        for (String other : new String[] {"w:date", "w:dropDownList", "w:comboBox", "w:picture", "w:richText",
+            "w:docPartObj", "w:docPartList", "w:group", "w:citation", "w:bibliography", "w:equation"}) {
+            if (pr.child(other) != null) {
+                return false;
+            }
+        }
+        for (XEl k : pr.kids) {
+            if (k.name.startsWith("w14:") || k.name.startsWith("w15:")) {
+                return false;
+            }
+        }
+        return textOnly(content, 0);
+    }
+
+    private static boolean textOnly(XEl e, int depth) {
+        for (XEl k : e.kids) {
+            if (k.is("w:drawing") || k.is("w:pict") || k.is("w:object") || k.is("mc:AlternateContent")
+                    || k.is("m:oMath") || k.is("m:oMathPara") || k.is("w:tbl") || depth >= 8
+                    || !k.is("w:rPr") && !k.is("w:pPr") && !textOnly(k, depth + 1)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static XEl firstRunProps(XEl e, int depth) {

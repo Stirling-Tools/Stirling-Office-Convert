@@ -65,7 +65,8 @@ class DocxRendererTest {
         String ns = "w:prefixMappings=\"xmlns:ns0='http://schemas.openxmlformats.org/package/2006/metadata/core-properties'"
                 + " xmlns:ns1='http://purl.org/dc/elements/1.1/'\" w:storeItemID=\"{6C3C8BC8-F283-45AE-878A-BAB7291924A1}\"";
         String[][] controls = {
-            {"/ns0:coreProperties[1]/ns1:subject[1]", "", "Untyped kept"},
+            {"/ns0:coreProperties[1]/ns1:subject[1]", "", "Untyped kept</w:t></w:r><w:r><w:pict/></w:r><w:r><w:t>"},
+            {"/ns0:coreProperties[1]/ns1:subject[1]", "", "Untyped text"},
             {"/ns0:coreProperties[1]//ns1:subject[1]", "<w:text/>", "Descendant kept"},
             {"/ns0:coreProperties[1]/ns1:subject[2147483648]", "<w:text/>", "Huge index kept"},
             {"/ns0:coreProperties[1]/ns1:subject[1]", "<w:text/>", "Stale words"}};
@@ -83,7 +84,7 @@ class DocxRendererTest {
         String text = DocxDoc.render(dir, "unbound", doc.bytes()).text().replaceAll("\s+", " ");
         assertTrue(text.contains("Untyped kept") && text.contains("Descendant kept") && text.contains("Huge index kept"),
                 text);
-        assertTrue(text.contains("Fresh subject") && !text.contains("Stale"), text);
+        assertTrue(text.contains("Fresh subject") && !text.contains("Stale") && !text.contains("Untyped text"), text);
     }
 
     @Test
