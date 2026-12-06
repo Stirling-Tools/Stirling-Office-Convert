@@ -332,7 +332,7 @@ final class PageFlow extends Region {
         if (sectionFirstPage && sect.pageNumberStart != null) {
             p.number = sect.pageNumberStart;
         } else {
-            p.number = pages.isEmpty() ? 1 : pages.get(pages.size() - 1).number + 1;
+            p.number = pages.isEmpty() ? "evenPage".equals(sect.type) ? 2 : 1 : pages.get(pages.size() - 1).number + 1;
         }
         sectionFirstPage = false;
         hardColumn = false;
