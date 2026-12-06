@@ -123,12 +123,21 @@ public final class PptRenderer {
         } finally {
             shadows(ppt);
             freeforms(ppt);
+            shadeAngles(ppt);
         }
     }
 
     private static void shadows(HSLFSlideShow ppt) {
         try {
             ShapeShadows.apply(ppt);
+        } catch (RuntimeException e) {
+            return;
+        }
+    }
+
+    private static void shadeAngles(HSLFSlideShow ppt) {
+        try {
+            ShadeAngles.apply(ppt);
         } catch (RuntimeException e) {
             return;
         }
