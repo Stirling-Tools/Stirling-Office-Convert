@@ -3,10 +3,13 @@ package stirling.software.officeconvert.topdf.io;
 import java.awt.Dimension;
 import java.awt.Graphics2D;
 import java.awt.Insets;
+import java.awt.LinearGradientPaint;
+import java.awt.Paint;
 import java.awt.RenderingHints;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Dimension2D;
 import java.awt.geom.Path2D;
+import java.awt.geom.Point2D;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
@@ -25,6 +28,7 @@ import org.apache.poi.sl.draw.BitmapImageRenderer;
 import org.apache.poi.sl.draw.DrawConnectorShape;
 import org.apache.poi.sl.draw.DrawFactory;
 import org.apache.poi.sl.draw.DrawFreeformShape;
+import org.apache.poi.sl.draw.DrawPaint;
 import org.apache.poi.sl.draw.DrawShape;
 import org.apache.poi.sl.draw.DrawTextBox;
 import org.apache.poi.sl.draw.DrawTextShape;
@@ -37,6 +41,8 @@ import org.apache.poi.sl.draw.geom.Outline;
 import org.apache.poi.sl.draw.geom.PathIf;
 import org.apache.poi.sl.usermodel.ConnectorShape;
 import org.apache.poi.sl.usermodel.FreeformShape;
+import org.apache.poi.sl.usermodel.PaintStyle;
+import org.apache.poi.sl.usermodel.PlaceableShape;
 import org.apache.poi.sl.usermodel.Shape;
 import org.apache.poi.sl.usermodel.Sheet;
 import org.apache.poi.sl.usermodel.SimpleShape;
@@ -438,6 +444,41 @@ public final class SafeImageRenderer implements ImageRenderer {
                     return outlines(getShape(), graphics);
                 }
             };
+        }
+
+        @Override
+        public DrawPaint getPaint(PlaceableShape<?, ?> shape) {
+            return new DrawPaint(shape) {
+                @Override
+                protected Paint createLinearGradientPaint(PaintStyle.GradientPaint fill, Graphics2D graphics) {
+                    Paint plain = super.createLinearGradientPaint(fill, graphics);
+                    float[] stops = fill.getGradientFractions();
+                    return stops == null || stops.length != 2 ? plain
+                            : spanned(plain, DrawShape.getAnchor(graphics, shape));
+                }
+            };
+        }
+
+        private static Paint spanned(Paint paint, Rectangle2D anchor) {
+            if (!(paint instanceof LinearGradientPaint p) || anchor == null) {
+                return paint;
+            }
+            double dx = p.getEndPoint().getX() - p.getStartPoint().getX();
+            double dy = p.getEndPoint().getY() - p.getStartPoint().getY();
+            double length = Math.hypot(dx, dy);
+            if (!(length > 0)) {
+                return paint;
+            }
+            double ux = dx / length;
+            double uy = dy / length;
+            double half = (Math.abs(anchor.getWidth() * ux) + Math.abs(anchor.getHeight() * uy)) / 2;
+            if (!(half > 0) || Double.isInfinite(half)) {
+                return paint;
+            }
+            Point2D start = new Point2D.Double(anchor.getCenterX() - ux * half, anchor.getCenterY() - uy * half);
+            Point2D end = new Point2D.Double(anchor.getCenterX() + ux * half, anchor.getCenterY() + uy * half);
+            return new LinearGradientPaint(start, end, p.getFractions(), p.getColors(), p.getCycleMethod(),
+                    p.getColorSpace(), p.getTransform());
         }
 
         private static List<Outline> outlines(SimpleShape<?, ?> shape, Graphics2D graphics) {
