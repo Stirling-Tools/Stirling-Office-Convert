@@ -1,9 +1,12 @@
 package stirling.software.officeconvert.topdf.io;
 
+import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Graphics2D;
 import java.awt.Insets;
+import java.awt.Paint;
 import java.awt.RenderingHints;
+import java.awt.TexturePaint;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Dimension2D;
 import java.awt.geom.Path2D;
@@ -13,13 +16,21 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.WeakHashMap;
 import java.util.function.Consumer;
 
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.graphics.form.PDFormXObject;
+import org.apache.poi.ddf.AbstractEscherOptRecord;
+import org.apache.poi.ddf.EscherPropertyTypes;
+import org.apache.poi.ddf.EscherSimpleProperty;
 import org.apache.poi.hemf.draw.HemfImageRenderer;
+import org.apache.poi.hslf.usermodel.HSLFPictureData;
+import org.apache.poi.hslf.usermodel.HSLFSimpleShape;
 import org.apache.poi.hwmf.draw.HwmfImageRenderer;
 import org.apache.poi.sl.draw.BitmapImageRenderer;
 import org.apache.poi.sl.draw.DrawConnectorShape;
@@ -404,6 +415,11 @@ public final class SafeImageRenderer implements ImageRenderer {
         public DrawTextBox getDrawable(TextBox<?, ?> shape) {
             return new DrawTextBox(shape) {
                 @Override
+                protected Paint getLinePaint(Graphics2D graphics) {
+                    return patterned(getShape(), super.getLinePaint(graphics));
+                }
+
+                @Override
                 protected Collection<Outline> computeOutlines(Graphics2D graphics) {
                     return outlines(getShape(), graphics);
                 }
@@ -413,6 +429,11 @@ public final class SafeImageRenderer implements ImageRenderer {
         @Override
         public DrawFreeformShape getDrawable(FreeformShape<?, ?> shape) {
             return new DrawFreeformShape(shape) {
+                @Override
+                protected Paint getLinePaint(Graphics2D graphics) {
+                    return patterned(getShape(), super.getLinePaint(graphics));
+                }
+
                 @Override
                 protected Collection<Outline> computeOutlines(Graphics2D graphics) {
                     return outlines(getShape(), graphics);
@@ -424,6 +445,11 @@ public final class SafeImageRenderer implements ImageRenderer {
         public DrawTextShape getDrawable(TextShape<?, ?> shape) {
             return new DrawTextShape(shape) {
                 @Override
+                protected Paint getLinePaint(Graphics2D graphics) {
+                    return patterned(getShape(), super.getLinePaint(graphics));
+                }
+
+                @Override
                 protected Collection<Outline> computeOutlines(Graphics2D graphics) {
                     return outlines(getShape(), graphics);
                 }
@@ -434,10 +460,79 @@ public final class SafeImageRenderer implements ImageRenderer {
         public DrawConnectorShape getDrawable(ConnectorShape<?, ?> shape) {
             return new DrawConnectorShape(shape) {
                 @Override
+                protected Paint getLinePaint(Graphics2D graphics) {
+                    return patterned(getShape(), super.getLinePaint(graphics));
+                }
+
+                @Override
                 protected Collection<Outline> computeOutlines(Graphics2D graphics) {
                     return outlines(getShape(), graphics);
                 }
             };
+        }
+
+        private static final int PATTERN_LINE = 1;
+
+        private static final int MAX_PATTERN_PIXELS = 4096;
+
+        private static final double PATTERN_PIXEL = 0.75;
+
+        private static final Map<HSLFPictureData, Map<Long, Paint>> PATTERNS = new WeakHashMap<>();
+
+        private static Paint patterned(SimpleShape<?, ?> shape, Paint plain) {
+            if (!(shape instanceof HSLFSimpleShape s) || plain == null) {
+                return plain;
+            }
+            try {
+                AbstractEscherOptRecord opt = s.getEscherOptRecord();
+                if (opt == null || !(opt.lookup(EscherPropertyTypes.LINESTYLE__LINETYPE) instanceof EscherSimpleProperty t)
+                        || t.getPropertyValue() != PATTERN_LINE
+                        || !(opt.lookup(EscherPropertyTypes.LINESTYLE__FILLBLIP) instanceof EscherSimpleProperty b)) {
+                    return plain;
+                }
+                Color fore = s.getLineColor();
+                Color back = s.getLineBackgroundColor();
+                if (fore == null) {
+                    return plain;
+                }
+                for (HSLFPictureData pic : s.getSheet().getSlideShow().getPictureData()) {
+                    if (pic.getIndex() != b.getPropertyValue()) {
+                        continue;
+                    }
+                    long key = (long) fore.getRGB() << 32 | (back == null ? 0 : back.getRGB() & 0xFFFFFFFFL);
+                    Map<Long, Paint> known;
+                    synchronized (PATTERNS) {
+                        known = PATTERNS.computeIfAbsent(pic, k -> new HashMap<>());
+                    }
+                    synchronized (known) {
+                        Paint cached = known.get(key);
+                        if (cached != null) {
+                            return cached;
+                        }
+                    }
+                    BufferedImage bits = PictureDecoder.readRaster(pic.getData(), MAX_PATTERN_PIXELS);
+                    if (bits == null) {
+                        return plain;
+                    }
+                    BufferedImage tile = new BufferedImage(bits.getWidth(), bits.getHeight(), BufferedImage.TYPE_INT_ARGB);
+                    for (int y = 0; y < bits.getHeight(); y++) {
+                        for (int x = 0; x < bits.getWidth(); x++) {
+                            boolean ink = (bits.getRGB(x, y) & 0xFFFFFF) == 0;
+                            Color c = ink ? fore : back;
+                            tile.setRGB(x, y, c == null ? 0 : c.getRGB());
+                        }
+                    }
+                    Paint made = new TexturePaint(tile, new Rectangle2D.Double(0, 0, bits.getWidth() * PATTERN_PIXEL,
+                            bits.getHeight() * PATTERN_PIXEL));
+                    synchronized (known) {
+                        known.put(key, made);
+                    }
+                    return made;
+                }
+            } catch (IOException | RuntimeException e) {
+                return plain;
+            }
+            return plain;
         }
 
         private static List<Outline> outlines(SimpleShape<?, ?> shape, Graphics2D graphics) {
