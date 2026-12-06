@@ -133,7 +133,8 @@ final class SlideText implements IPdfBoxGraphics2DFontTextDrawer {
                 for (Object part : parts) {
                     natural += part instanceof GlyphRun g ? g.width(p.size()) : style.width((String) part);
                 }
-                if (natural > 0 && p.advance() > 0 && Math.abs(p.advance() / natural - 1) > 0.001f) {
+                if (fitted(p.face(), p.text()) && natural > 0 && p.advance() > 0
+                        && Math.abs(p.advance() / natural - 1) > 0.001f) {
                     style = style.horizontalScale(Math.max(1, Math.min(10_000, 100 * p.advance() / natural)));
                 }
                 float baseline = pad + p.rise();
@@ -157,6 +158,10 @@ final class SlideText implements IPdfBoxGraphics2DFontTextDrawer {
         cs.transform(new Matrix(1, 0, 0, -1, 0, height - pad));
         cs.drawForm(canvas.form());
         cs.restoreGraphicsState();
+    }
+
+    private static boolean fitted(FontFace face, String text) {
+        return !face.symbolStandIn() || text.codePointCount(0, text.length()) != 1;
     }
 
     private void links(PdfCanvas canvas, List<Piece> pieces, float pad, float height) {

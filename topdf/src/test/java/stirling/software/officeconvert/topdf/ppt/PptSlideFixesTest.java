@@ -249,6 +249,30 @@ class PptSlideFixesTest {
     }
 
     @Test
+    void aWingdingsBulletKeepsItsOwnProportions() throws IOException {
+        byte[] ppt = deck(p -> {
+            HSLFTextBox box = text(p.createSlide(), "Item", 100, 100, 400, 100);
+            for (HSLFTextParagraph para : box.getTextParagraphs()) {
+                para.setBullet(true);
+                para.setBulletChar('n');
+                para.setBulletFont("Wingdings");
+                para.setBulletSize(100.0);
+                for (HSLFTextRun run : para.getTextRuns()) {
+                    run.setFontSize(40.0);
+                }
+            }
+        });
+        TextPosition bullet = null;
+        for (TextPosition t : positions(convert("wingdings.ppt", ppt))) {
+            if (t.getUnicode().equals("■")) {
+                bullet = t;
+            }
+        }
+        org.junit.jupiter.api.Assumptions.assumeTrue(bullet != null, "the bullet is drawn as U+25A0");
+        assertEquals(bullet.getYScale(), bullet.getXScale(), 0.02 * bullet.getYScale(), "not squeezed");
+    }
+
+    @Test
     void aFreeformWithNoGeometryBoxAndCountedSegmentsIsDrawn() throws IOException {
         byte[] ppt = deck(p -> {
             HSLFSlide slide = p.createSlide();
