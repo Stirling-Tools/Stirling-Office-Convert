@@ -494,6 +494,9 @@ final class ContentReader {
             out.add(new Inline.Field(name, rp, collectText(k), link, fieldFormat(instr), fieldArgument(instr)));
             return;
         }
+        if (resultHidden(name)) {
+            return;
+        }
         Inline.Link inner = name.equals("HYPERLINK") ? fieldLink(instr) : null;
         if (k.child("w:r") == null && !inInstruction() && computedParentAllowsOutput()) {
             String value = storedValue(instr);
@@ -687,6 +690,9 @@ final class ContentReader {
                     if (!f.separated) {
                         separate(f);
                     }
+                    if (result && resultHidden(f.name) && f.resultOut == out && out.size() >= f.resultSize) {
+                        out.subList(f.resultSize, out.size()).clear();
+                    }
                     boolean empty = !result || f.resultOut == out && out.size() == f.resultSize;
                     if (empty && "EQ".equals(f.name) && !inInstruction() && computedParentAllowsOutput()) {
                         equation(f, out, fieldLinkInScope(link));
@@ -707,6 +713,10 @@ final class ContentReader {
             default -> {
             }
         }
+    }
+
+    private static boolean resultHidden(String name) {
+        return name.equals("SET") || name.equals("ASK");
     }
 
     private boolean computedParentAllowsOutput() {
