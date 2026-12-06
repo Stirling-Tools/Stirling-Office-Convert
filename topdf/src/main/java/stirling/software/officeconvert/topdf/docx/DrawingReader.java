@@ -447,6 +447,36 @@ final class DrawingReader {
         return new Drawing.Shape(geometry, geom, fill, stroke, rot, fh, fv, text, ends, shade);
     }
 
+    private Color patternBlend(XEl patt) {
+        Color fg = Colors.drawing(patt.child("a:fgClr"), pkg.theme, null);
+        Color bg = Colors.drawing(patt.child("a:bgClr"), pkg.theme, null);
+        fg = fg == null ? Color.BLACK : fg;
+        bg = bg == null ? Color.WHITE : bg;
+        double t = patternCoverage(patt.attr("prst"));
+        return new Color(mix(fg.getRed(), bg.getRed(), t), mix(fg.getGreen(), bg.getGreen(), t),
+                mix(fg.getBlue(), bg.getBlue(), t), mix(fg.getAlpha(), bg.getAlpha(), t));
+    }
+
+    private static int mix(int a, int b, double t) {
+        return (int) Math.round(a * t + b * (1 - t));
+    }
+
+    private static double patternCoverage(String prst) {
+        if (prst == null) {
+            return 0.25;
+        }
+        if (prst.matches("pct\\d+")) {
+            return Integer.parseInt(prst.substring(3)) / 100.0;
+        }
+        return switch (prst) {
+            case "dkHorz", "dkVert", "dkDnDiag", "dkUpDiag", "smCheck", "lgCheck", "trellis", "solidDmnd" -> 0.5;
+            case "wdDnDiag", "wdUpDiag", "sphere", "weave", "plaid" -> 0.375;
+            case "horz", "vert", "dashHorz", "dashVert", "lgGrid", "dotGrid", "dashDnDiag", "dashUpDiag", "dotDmnd",
+                    "openDmnd", "zigZag", "wave" -> 0.125;
+            default -> 0.25;
+        };
+    }
+
     private Color fill(XEl spPr, XEl style) {
         if (spPr != null) {
             for (XEl k : spPr.kids) {
@@ -461,8 +491,7 @@ final class DrawingReader {
                         return gradientAverage(k, style);
                     }
                     case "a:pattFill" -> {
-                        XEl bg = k.child("a:bgClr");
-                        return Colors.drawing(bg, pkg.theme, null);
+                        return patternBlend(k);
                     }
                     case "a:grpFill" -> {
                         return null;
