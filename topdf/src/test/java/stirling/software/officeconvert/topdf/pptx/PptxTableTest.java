@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.awt.Color;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -41,6 +42,15 @@ class PptxTableTest {
                 + "<a:tr h=\"731520\">" + cell("Head", rPr) + cell("Er", rPr) + "</a:tr>"
                 + "<a:tr h=\"731520\">" + cell("Body", rPr) + cell("Text", rPr) + "</a:tr>"
                 + "</a:tbl></a:graphicData></a:graphic></p:graphicFrame>";
+    }
+
+    @Test
+    void aTablesOwnFillShowsUnderCellsWithoutFill() throws IOException {
+        String frame = table("<a:tblPr><a:solidFill><a:srgbClr val=\"FF0000\"/></a:solidFill></a:tblPr>", "")
+                .replace("<a:tcPr/>", "<a:tcPr><a:noFill/></a:tcPr>");
+        BufferedImage img = Decks.convert(dir, "table-fill.pptx", Decks.slideXml(frame)).render(0, 72);
+        Color c = new Color(img.getRGB(100, 100));
+        assertEquals(Color.RED, c, c.toString());
     }
 
     @Test

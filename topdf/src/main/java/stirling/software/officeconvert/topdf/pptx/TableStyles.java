@@ -295,6 +295,19 @@ final class TableStyles {
     Fill background(XMLSlideShow ppt, XSLFTable table, Rectangle2D box) {
         try {
             CTTableProperties pr = table.getCTTable().getTblPr();
+            XSLFSheet own = table.getSheet();
+            if (pr != null && pr.isSetNoFill()) {
+                return null;
+            }
+            if (pr != null && pr.isSetSolidFill()) {
+                Color c = color(pr.getSolidFill(), own);
+                return c == null ? null : Fill.solid(c);
+            }
+            if (pr != null && pr.isSetGradFill() && pr.getGradFill().getGsLst() != null
+                    && pr.getGradFill().getGsLst().sizeOfGsArray() > 0) {
+                Color c = color(pr.getGradFill().getGsLst().getGsArray(0), own);
+                return c == null ? null : Fill.solid(c);
+            }
             CTTableStyle style = pr == null ? null
                     : pr.isSetTableStyle() ? pr.getTableStyle() : style(ppt, pr.getTableStyleId());
             Element bg = style == null ? null : Dom.kid(style.getDomNode(), A, "tblBg");
