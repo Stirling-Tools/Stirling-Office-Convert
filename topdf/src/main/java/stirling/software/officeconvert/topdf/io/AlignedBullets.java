@@ -28,7 +28,7 @@ final class AlignedBullets {
     }
 
     static DrawTextParagraph paragraph(TextParagraph<?, ?, ?> p) {
-        return new DrawTextParagraph(p) {
+        return new LineBreaks.Paragraph(p) {
             @Override
             protected DrawTextFragment getBullet(Graphics2D graphics, AttributedCharacterIterator text) {
                 DrawTextFragment bullet = super.getBullet(graphics, text);
