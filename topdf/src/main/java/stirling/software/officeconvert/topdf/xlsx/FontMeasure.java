@@ -37,6 +37,7 @@ record FontMeasure(int unitsPerEm, int digit, int winAscent, int winDescent, int
         known("Constantia", 1119, 1950, 550, 1538, -510, 452);
         known("Corbel", 1074, 1950, 550, 1523, -525, 425);
         known("Courier New", 1229, 1705, 615, 1705, -615, 0);
+        known("Courier", 1229, 1705, 615, 1705, -615, 0);
         known("Franklin Gothic Book", 1201, 1877, 445, 1877, -445, 0);
         known("Garamond", 960, 1765, 539, 1765, -539, 0);
         known("Georgia", 1257, 1878, 449, 1878, -449, 0);
