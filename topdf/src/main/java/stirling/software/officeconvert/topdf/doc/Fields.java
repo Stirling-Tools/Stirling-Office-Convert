@@ -122,16 +122,8 @@ final class Fields {
     }
 
     static String checkBox(Frame f, byte[] data) {
-        List<String> t = tokens(f.code.toString());
-        int at = f.formData;
-        if (t.isEmpty() || !t.get(0).equalsIgnoreCase("FORMCHECKBOX") || data == null || at < 0
-                || at > data.length - 14) {
-            return null;
-        }
-        if (LittleEndian.getInt(data, at) != -1) {
-            at += LittleEndian.getUShort(data, at + 4);
-        }
-        if (at > data.length - 10 || LittleEndian.getInt(data, at) != -1) {
+        int at = formData(f, data, "FORMCHECKBOX");
+        if (at < 0) {
             return null;
         }
         int bits = LittleEndian.getUShort(data, at + 4);
@@ -147,6 +139,47 @@ final class Fields {
             }
         }
         return state == 1 ? "\u2612" : "\u2610";
+    }
+
+    static String dropDownChoice(Frame f, byte[] data) {
+        int at = formData(f, data, "FORMDROPDOWN");
+        if (at < 0) {
+            return null;
+        }
+        int bits = LittleEndian.getUShort(data, at + 4);
+        if ((bits & 3) != 2) {
+            return null;
+        }
+        try {
+            FFData ff = new FFData(data, at);
+            String[] list = ff.getDropList();
+            int i = (bits >> 2) & 0x1F;
+            if (list == null) {
+                return null;
+            }
+            if (i >= list.length) {
+                i = ff.getDefaultDropDownItemIndex();
+            }
+            return i >= 0 && i < list.length ? list[i] : null;
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    private static int formData(Frame f, byte[] data, String type) {
+        List<String> t = tokens(f.code.toString());
+        int at = f.formData;
+        if (t.isEmpty() || !t.get(0).equalsIgnoreCase(type) || data == null || at < 0
+                || at > data.length - 14) {
+            return -1;
+        }
+        if (LittleEndian.getInt(data, at) != -1) {
+            at += LittleEndian.getUShort(data, at + 4);
+        }
+        if (at > data.length - 10 || LittleEndian.getInt(data, at) != -1) {
+            return -1;
+        }
+        return at;
     }
 
     static boolean drawnWithoutResult(Frame f) {

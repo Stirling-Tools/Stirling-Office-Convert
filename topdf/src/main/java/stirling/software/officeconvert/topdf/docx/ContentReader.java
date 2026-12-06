@@ -706,8 +706,13 @@ final class ContentReader {
                     }
                     boolean empty = !result || f.resultOut == out && out.size() == f.resultSize;
                     String box = empty && "FORMCHECKBOX".equals(f.name) ? checkBox(f.ffData) : null;
+                    String choice = box == null && "FORMDROPDOWN".equals(f.name) && (!result || f.resultOut == out
+                            && out.size() >= f.resultSize && out.subList(f.resultSize, out.size()).stream()
+                                    .allMatch(i -> i instanceof Inline.Bookmark)) ? dropDownChoice(f.ffData) : null;
                     if (box != null && !inInstruction() && computedParentAllowsOutput()) {
                         text(box, f.rp, out, fieldLinkInScope(link));
+                    } else if (choice != null && !inInstruction() && computedParentAllowsOutput()) {
+                        text(choice, f.rp, out, fieldLinkInScope(link));
                     } else if (empty && "EQ".equals(f.name) && !inInstruction() && computedParentAllowsOutput()) {
                         equation(f, out, fieldLinkInScope(link));
                     } else if (!result && "AUTONUM".equals(f.name) && !inInstruction() && computedParentAllowsOutput()) {
@@ -742,6 +747,18 @@ final class ContentReader {
         XEl def = box.child("w:default");
         boolean on = checked != null ? Ooxml.on(checked) : def != null && Ooxml.on(def);
         return on ? "\u2612" : "\u2610";
+    }
+
+    private static String dropDownChoice(XEl ffData) {
+        XEl list = ffData == null ? null : ffData.child("w:ddList");
+        if (list == null) {
+            return null;
+        }
+        List<XEl> entries = list.children("w:listEntry");
+        XEl result = list.child("w:result");
+        XEl def = list.child("w:default");
+        int i = Ooxml.integer(result != null ? result.attr("val") : def != null ? def.attr("val") : null, 0);
+        return i >= 0 && i < entries.size() ? entries.get(i).attr("val") : null;
     }
 
     private boolean computedParentAllowsOutput() {

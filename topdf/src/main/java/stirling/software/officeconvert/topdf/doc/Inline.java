@@ -176,8 +176,12 @@ final class Inline {
             f.open = false;
         }
         String box = f != null && !f.separated && fields.visible() ? Fields.checkBox(f, story.c.formData()) : null;
+        String choice = box == null && f != null && !f.separated && fields.visible()
+                ? Fields.dropDownChoice(f, story.c.formData()) : null;
         if (box != null) {
             element(rPr, "<w:t xml:space=\"preserve\">" + box + "</w:t>");
+        } else if (choice != null) {
+            element(rPr, "<w:t xml:space=\"preserve\">" + Xml.esc(choice) + "</w:t>");
         }
         if (f != null && !f.separated && fields.visible() && Fields.drawnWithoutResult(f)) {
             element(rPr, "<w:fldChar w:fldCharType=\"begin\"/>");

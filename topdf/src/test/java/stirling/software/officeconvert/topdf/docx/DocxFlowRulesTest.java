@@ -60,6 +60,17 @@ class DocxFlowRulesTest {
     }
 
     @Test
+    void aDropDownFormFieldShowsItsChosenEntry() throws IOException {
+        String field = "<w:r><w:fldChar w:fldCharType=\"begin\"><w:ffData><w:name w:val=\"City\"/><w:enabled/><w:ddList>"
+                + "<w:result w:val=\"2\"/><w:listEntry w:val=\"Alpha\"/><w:listEntry w:val=\"Bravo\"/><w:listEntry"
+                + " w:val=\"Charlie\"/></w:ddList></w:ffData></w:fldChar></w:r><w:r><w:instrText> FORMDROPDOWN </w:instrText>"
+                + "</w:r><w:r><w:fldChar w:fldCharType=\"separate\"/></w:r><w:r/><w:r><w:fldChar w:fldCharType=\"end\"/></w:r>";
+        DocxDoc.Rendered r = DocxDoc.render(dir, "dropdown", new DocxDoc().styles(DEFAULTS)
+                .body("<w:p><w:r><w:t xml:space=\"preserve\">City: </w:t></w:r>" + field + "</w:p>").bytes());
+        assertTrue(r.text().contains("City: Charlie"), r.text());
+    }
+
+    @Test
     void aPageBreakJustBeforeANextPageSectionBreakLeavesNoEmptyPage() throws IOException {
         String body = DocxDoc.p("One") + "<w:p><w:r><w:br w:type=\"page\"/></w:r></w:p>"
                 + para("<w:sectPr>" + LETTER + "</w:sectPr>", "") + DocxDoc.p("Two");
