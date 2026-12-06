@@ -11,6 +11,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.apache.poi.ss.util.CellRangeAddress;
 import org.apache.poi.xssf.model.StylesTable;
@@ -175,7 +177,19 @@ final class WorkbookModel {
             return new StylesTable();
         }
         try (InputStream in = XmlElements.limit(zip.open(r), r.part(), XmlElements.MAX_STYLES)) {
-            return new StylesTable(transitional(in));
+            byte[] raw = in.readNBytes(MAX_STRICT_PART + 1);
+            if (raw.length > MAX_STRICT_PART) {
+                throw new IOException("The cell styles are over " + (MAX_STRICT_PART >> 20) + " MB");
+            }
+            byte[] plain = withoutAlternateContent(raw);
+            if (plain != raw) {
+                try {
+                    return new StylesTable(transitional(new ByteArrayInputStream(plain)));
+                } catch (IOException | RuntimeException e) {
+                    job.checkpoint();
+                }
+            }
+            return new StylesTable(transitional(new ByteArrayInputStream(raw)));
         } catch (InterruptedIOException e) {
             throw e;
         } catch (IOException | RuntimeException e) {
@@ -184,6 +198,28 @@ final class WorkbookModel {
                     : "The cell styles could not be read; default styles are used");
             return new StylesTable();
         }
+    }
+
+    private static final Pattern ALTERNATE = Pattern.compile(
+            "<([A-Za-z_][\\w.-]*:)?AlternateContent\\b[^>]*>(.*?)</\\1?AlternateContent\\s*>", Pattern.DOTALL);
+
+    private static final Pattern FALLBACK = Pattern.compile(
+            "<([A-Za-z_][\\w.-]*:)?Fallback\\b[^>]*?(?:/>|>(.*?)</\\1?Fallback\\s*>)", Pattern.DOTALL);
+
+    static byte[] withoutAlternateContent(byte[] xml) {
+        String text = new String(xml, StandardCharsets.UTF_8);
+        if (!text.contains("AlternateContent")) {
+            return xml;
+        }
+        Matcher m = ALTERNATE.matcher(text);
+        StringBuilder out = new StringBuilder(text.length());
+        while (m.find()) {
+            Matcher f = FALLBACK.matcher(m.group(2));
+            String kept = f.find() && f.group(2) != null ? f.group(2) : "";
+            m.appendReplacement(out, Matcher.quoteReplacement(kept));
+        }
+        m.appendTail(out);
+        return out.toString().getBytes(StandardCharsets.UTF_8);
     }
 
     private static final int STRICT_SNIFF = 4096;
