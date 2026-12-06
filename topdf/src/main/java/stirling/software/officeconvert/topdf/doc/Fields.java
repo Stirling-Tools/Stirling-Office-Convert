@@ -27,6 +27,8 @@ final class Fields {
         String complex;
 
         boolean open;
+
+        String name;
     }
 
     private final Deque<Frame> stack = new ArrayDeque<>();
@@ -85,6 +87,15 @@ final class Fields {
         }
     }
 
+    boolean inTocResult() {
+        for (Frame f : stack) {
+            if (f.separated && "TOC".equals(f.name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     Frame link() {
         for (Frame f : stack) {
             if (f.url != null || f.anchor != null) {
@@ -119,6 +130,7 @@ final class Fields {
             return;
         }
         String name = t.get(0).toUpperCase(Locale.ROOT);
+        f.name = name;
         switch (name) {
             case "PAGE", "NUMPAGES", "SECTIONPAGES" -> f.complex = String.join(" ", t);
             case "EQ" -> f.complex = f.code.toString().strip();
