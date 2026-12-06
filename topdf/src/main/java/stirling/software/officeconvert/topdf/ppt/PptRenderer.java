@@ -246,6 +246,10 @@ public final class PptRenderer {
             }
             FontFace face = job.fonts().find(name, false, false);
             String family = face.family();
+            String heavy = job.fonts().find(name, true, false).family();
+            if (heavy != null && !heavy.equalsIgnoreCase(family) && awtHas(heavy)) {
+                family = heavy;
+            }
             if (family == null || family.equalsIgnoreCase(name) || !awtHas(family)) {
                 continue;
             }
