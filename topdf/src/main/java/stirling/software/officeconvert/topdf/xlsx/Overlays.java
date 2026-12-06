@@ -6,9 +6,12 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+
+import javax.xml.namespace.QName;
 
 import org.apache.poi.ss.usermodel.BorderFormatting;
 import org.apache.poi.ss.usermodel.BorderStyle;
@@ -18,14 +21,22 @@ import org.apache.poi.ss.usermodel.PatternFormatting;
 import org.apache.poi.ss.usermodel.TableStyle;
 import org.apache.poi.ss.usermodel.TableStyleType;
 import org.apache.poi.ss.util.CellRangeAddress;
+import org.apache.poi.ss.util.CellReference;
 import org.apache.poi.xssf.model.StylesTable;
 import org.apache.poi.xssf.usermodel.XSSFColor;
 import org.apache.poi.xssf.usermodel.XSSFDxfStyleProvider;
+import org.apache.xmlbeans.XmlCursor;
+import org.apache.xmlbeans.XmlException;
+import org.apache.xmlbeans.XmlObject;
+import org.apache.xmlbeans.XmlOptions;
 import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTCfRule;
 import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTCfvo;
 import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTConditionalFormatting;
 import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTDxf;
+import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTExtension;
 import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTWorksheet;
+import org.openxmlformats.schemas.spreadsheetml.x2006.main.STCfType;
+import org.openxmlformats.schemas.spreadsheetml.x2006.main.STConditionalFormattingOperator;
 import org.w3c.dom.Element;
 
 import stirling.software.officeconvert.topdf.RenderJob;
@@ -62,6 +73,14 @@ final class Overlays {
     private final Map<Long, Delta> over = new HashMap<>();
 
     private final Map<Long, Bar> bars = new HashMap<>();
+
+    private final Map<CTCfRule, CTDxf> inline = new IdentityHashMap<>();
+
+    private static final String X14 = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main";
+
+    private static final String XM = "http://schemas.microsoft.com/office/excel/2006/main";
+
+    private static final String NS = "declare namespace x14='" + X14 + "' declare namespace xm='" + XM + "' ";
 
     private long budget = 5_000_000;
 
@@ -280,27 +299,22 @@ final class Overlays {
     }
 
     private void conditional(CTWorksheet ws, Grid grid, RenderJob job) throws InterruptedIOException {
-        if (ws == null || ws.sizeOfConditionalFormattingArray() == 0) {
+        if (ws == null) {
             return;
         }
         List<Object[]> rules = new ArrayList<>();
         for (CTConditionalFormatting cf : ws.getConditionalFormattingArray()) {
-            List<CellRangeAddress> ranges = new ArrayList<>();
-            for (Object o : cf.getSqref() == null ? List.of() : cf.getSqref()) {
-                for (String part : o.toString().split("\\s+")) {
-                    try {
-                        ranges.add(CellRangeAddress.valueOf(part));
-                    } catch (RuntimeException e) {
-                        continue;
-                    }
-                }
-            }
+            List<CellRangeAddress> ranges = ranges(cf.getSqref() == null ? List.of() : cf.getSqref());
             for (CTCfRule rule : cf.getCfRuleArray()) {
                 rules.add(new Object[] {rule, ranges});
             }
             if (rules.size() > 1000) {
                 break;
             }
+        }
+        extended(ws, grid, rules);
+        if (rules.isEmpty()) {
+            return;
         }
         rules.sort(Comparator.comparingInt((Object[] x) -> ((CTCfRule) x[0]).getPriority()).reversed());
         for (Object[] x : rules) {
@@ -309,6 +323,98 @@ final class Overlays {
             List<CellRangeAddress> ranges = (List<CellRangeAddress>) x[1];
             rule((CTCfRule) x[0], ranges, grid);
         }
+    }
+
+    private static List<CellRangeAddress> ranges(List<?> sqref) {
+        List<CellRangeAddress> ranges = new ArrayList<>();
+        for (Object o : sqref) {
+            for (String part : o.toString().strip().split("\\s+")) {
+                try {
+                    ranges.add(CellRangeAddress.valueOf(part));
+                } catch (RuntimeException e) {
+                    continue;
+                }
+            }
+        }
+        return ranges;
+    }
+
+    private void extended(CTWorksheet ws, Grid grid, List<Object[]> rules) {
+        if (!ws.isSetExtLst()) {
+            return;
+        }
+        for (CTExtension ext : ws.getExtLst().getExtArray()) {
+            for (XmlObject cf : ext.selectPath(NS + "./x14:conditionalFormattings/x14:conditionalFormatting")) {
+                XmlObject[] sqref = cf.selectPath(NS + "./xm:sqref");
+                List<CellRangeAddress> ranges = ranges(List.of(sqref.length == 0 ? "" : text(sqref[0])));
+                for (XmlObject r : cf.selectPath(NS + "./x14:cfRule")) {
+                    CTCfRule rule = extendedRule(r, grid);
+                    if (rule != null && rules.size() <= 1000) {
+                        rules.add(new Object[] {rule, ranges});
+                    }
+                }
+            }
+        }
+    }
+
+    private static String text(XmlObject o) {
+        try (XmlCursor c = o.newCursor()) {
+            return c.getTextValue();
+        }
+    }
+
+    private static String attribute(XmlObject o, String name) {
+        try (XmlCursor c = o.newCursor()) {
+            String v = c.getAttributeText(new QName(name));
+            return v == null ? "" : v;
+        }
+    }
+
+    private CTCfRule extendedRule(XmlObject r, Grid grid) {
+        XmlObject[] dxf = r.selectPath(NS + "./x14:dxf");
+        STCfType.Enum type = STCfType.Enum.forString(attribute(r, "type"));
+        if (dxf.length == 0 || type == null) {
+            return null;
+        }
+        try {
+            CTCfRule rule = CTCfRule.Factory.newInstance();
+            rule.setType(type);
+            STConditionalFormattingOperator.Enum op = STConditionalFormattingOperator.Enum.forString(
+                    attribute(r, "operator"));
+            if (op != null) {
+                rule.setOperator(op);
+            }
+            String priority = attribute(r, "priority");
+            rule.setPriority(Integer.parseInt(priority.isEmpty() ? "0" : priority));
+            List<String> formulas = new ArrayList<>();
+            for (XmlObject f : r.selectPath(NS + "./xm:f")) {
+                formulas.add(text(f));
+                rule.addFormula(text(f));
+            }
+            String text = !attribute(r, "text").isEmpty() ? attribute(r, "text")
+                    : formulas.size() > 1 ? literal(formulas.get(1), grid) : null;
+            if (text != null) {
+                rule.setText(text);
+            }
+            inline.put(rule, CTDxf.Factory.parse(dxf[0].getDomNode(),
+                    new XmlOptions().setLoadReplaceDocumentElement(null)));
+            return rule;
+        } catch (XmlException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    private static String literal(String formula, Grid grid) {
+        String f = formula.strip();
+        if (f.length() >= 2 && f.startsWith("\"") && f.endsWith("\"")) {
+            return f.substring(1, f.length() - 1).replace("\"\"", "\"");
+        }
+        if (!f.matches("\\$[A-Za-z]{1,3}\\$\\d+")) {
+            return null;
+        }
+        CellReference ref = new CellReference(f);
+        CellEntry e = grid.cell(ref.getRow(), ref.getCol());
+        return e == null || e.text() == null ? "" : e.text().plain();
     }
 
     private record Value(int row, int col, CellEntry entry) {
@@ -519,12 +625,16 @@ final class Overlays {
 
     private Delta dxf(CTCfRule rule) {
         StylesTable styles = book.workbook().styles;
-        if (!rule.isSetDxfId() || styles == null || rule.getDxfId() < 0 || rule.getDxfId() >= styles._getDXfsSize()) {
-            return null;
+        CTDxf dxf = inline.get(rule);
+        if (dxf == null) {
+            if (!rule.isSetDxfId() || styles == null || rule.getDxfId() < 0
+                    || rule.getDxfId() >= styles._getDXfsSize()) {
+                return null;
+            }
+            dxf = styles.getDxfAt((int) rule.getDxfId());
         }
-        CTDxf dxf = styles.getDxfAt((int) rule.getDxfId());
         Map<Long, Delta> one = new HashMap<>();
-        region(one, new XSSFDxfStyleProvider(dxf, 1, styles.getIndexedColors()), 0, 0, 0, 0);
+        region(one, new XSSFDxfStyleProvider(dxf, 1, styles == null ? null : styles.getIndexedColors()), 0, 0, 0, 0);
         Delta d = one.getOrDefault(0L, Delta.EMPTY);
         String format = dxf.isSetNumFmt() ? dxf.getNumFmt().getFormatCode() : null;
         return format == null || format.isEmpty() ? d : d.then(new Delta(null, null, false, false, null, null, null,
