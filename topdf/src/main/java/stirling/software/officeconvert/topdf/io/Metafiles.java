@@ -15,7 +15,10 @@ import java.awt.font.GlyphVector;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
+import java.awt.image.DataBuffer;
+import java.awt.image.DataBufferByte;
 import java.awt.image.ImageObserver;
+import java.awt.image.IndexColorModel;
 import java.awt.image.RenderedImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -264,8 +267,11 @@ final class Metafiles {
         BufferedImage out = new BufferedImage(p.getWidth(), p.getHeight(), BufferedImage.TYPE_INT_ARGB);
         for (int y = 0; y < p.getHeight(); y++) {
             for (int x = 0; x < p.getWidth(); x++) {
-                if ((m.getRGB(x, y) & 0xFFFFFF) != 0xFFFFFF) {
+                int under = m.getRGB(x, y) & 0xFFFFFF;
+                if (under == 0) {
                     out.setRGB(x, y, 0xFF000000 | p.getRGB(x, y));
+                } else if (under != 0xFFFFFF) {
+                    return false;
                 }
             }
         }
@@ -279,33 +285,41 @@ final class Metafiles {
     }
 
     private static BufferedImage image(HwmfFill.WmfStretchDib dib) {
-        byte[] b = dib.getBitmap().getBMPData();
-        if (b == null || b.length < 54) {
-            return null;
-        }
-        ByteBuffer in = ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN);
-        int header = in.getInt(14);
-        int w = in.getInt(18);
-        int h = in.getInt(22);
-        if (in.getShort(28) != 1) {
-            return dib.getImage(Color.BLACK, Color.WHITE, false);
-        }
-        int bits = in.getInt(10);
-        int stride = (w + 31) / 32 * 4;
-        int rows = Math.abs(h);
-        if (in.getInt(30) != 0 || header < 40 || w <= 0 || rows == 0 || 14 + header + 8 > b.length
-                || (long) stride * rows > b.length - (long) bits || bits < 0) {
-            return null;
-        }
-        int[] palette = {in.getInt(14 + header) & 0xFFFFFF, in.getInt(14 + header + 4) & 0xFFFFFF};
-        BufferedImage out = new BufferedImage(w, rows, BufferedImage.TYPE_INT_RGB);
-        for (int y = 0; y < rows; y++) {
-            int row = bits + (h > 0 ? rows - 1 - y : y) * stride;
-            for (int x = 0; x < w; x++) {
-                out.setRGB(x, y, palette[b[row + (x >> 3)] >> (7 - (x & 7)) & 1]);
+        try {
+            byte[] b = dib.getBitmap().getBMPData();
+            if (b == null || b.length < 54) {
+                return null;
             }
+            ByteBuffer in = ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN);
+            int header = in.getInt(14);
+            int w = in.getInt(18);
+            int h = in.getInt(22);
+            long rows = Math.abs((long) h);
+            if (w <= 0 || rows == 0 || w * rows > SafeImageRenderer.MAX_IMAGE_PIXELS) {
+                return null;
+            }
+            if (in.getShort(28) != 1) {
+                return dib.getImage(Color.BLACK, Color.WHITE, false);
+            }
+            int bits = in.getInt(10);
+            int stride = (w + 31) / 32 * 4;
+            if (in.getInt(30) != 0 || header < 40 || 14L + header + 8 > b.length || bits < 0
+                    || stride * rows > b.length - (long) bits) {
+                return null;
+            }
+            int[] palette = {in.getInt(14 + header) & 0xFFFFFF, in.getInt(14 + header + 4) & 0xFFFFFF};
+            IndexColorModel colours = new IndexColorModel(1, 2, palette, 0, false, -1, DataBuffer.TYPE_BYTE);
+            BufferedImage out = new BufferedImage(w, (int) rows, BufferedImage.TYPE_BYTE_BINARY, colours);
+            byte[] packed = ((DataBufferByte) out.getRaster().getDataBuffer()).getData();
+            int line = (w + 7) / 8;
+            for (int y = 0; y < rows; y++) {
+                int row = bits + (int) (h > 0 ? rows - 1 - y : y) * stride;
+                System.arraycopy(b, row, packed, y * line, line);
+            }
+            return out;
+        } catch (RuntimeException e) {
+            return null;
         }
-        return out;
     }
 
     // A rectangle filled without its outline, with the current brush or else a solid colour
