@@ -47,6 +47,19 @@ class DocxFlowRulesTest {
     }
 
     @Test
+    void setAndAskFieldsPrintNoResult() throws IOException {
+        String set = "<w:r><w:fldChar w:fldCharType=\"begin\"/></w:r><w:r><w:instrText> SET total 10 </w:instrText></w:r>"
+                + "<w:r><w:fldChar w:fldCharType=\"separate\"/></w:r><w:r><w:t>Hidden</w:t></w:r><w:r><w:fldChar"
+                + " w:fldCharType=\"end\"/></w:r>";
+        String ask = "<w:fldSimple w:instr=\" ASK name &quot;Your name&quot; \"><w:r><w:t>Prompt</w:t></w:r></w:fldSimple>";
+        DocxDoc.Rendered r = DocxDoc.render(dir, "setask", new DocxDoc().styles(DEFAULTS)
+                .body("<w:p><w:r><w:t xml:space=\"preserve\">Before </w:t></w:r>" + set + ask
+                        + "<w:r><w:t>After</w:t></w:r></w:p>").bytes());
+        assertTrue(r.text().contains("Before After"), r.text());
+        assertFalse(r.text().contains("Hidden") || r.text().contains("Prompt"), r.text());
+    }
+
+    @Test
     void aPageBreakJustBeforeANextPageSectionBreakLeavesNoEmptyPage() throws IOException {
         String body = DocxDoc.p("One") + "<w:p><w:r><w:br w:type=\"page\"/></w:r></w:p>"
                 + para("<w:sectPr>" + LETTER + "</w:sectPr>", "") + DocxDoc.p("Two");
