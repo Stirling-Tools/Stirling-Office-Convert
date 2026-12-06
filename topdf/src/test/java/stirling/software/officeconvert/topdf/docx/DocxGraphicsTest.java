@@ -387,6 +387,30 @@ class DocxGraphicsTest {
     }
 
     @Test
+    void aPictureLinkedToAnUnreachableFileIsDrawnAsAnEmptyFrame() throws IOException {
+        String pic = "<w:p><w:r><w:drawing><wp:inline distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\"><wp:extent cx=\""
+                + emu(100) + "\" cy=\"" + emu(100) + "\"/><wp:docPr id=\"1\" name=\"p\"/><a:graphic><a:graphicData"
+                + " uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\"><pic:pic xmlns:pic=\"http://schemas"
+                + ".openxmlformats.org/drawingml/2006/picture\"><pic:nvPicPr><pic:cNvPr id=\"0\" name=\"p\"/><pic:cNvPicPr/>"
+                + "</pic:nvPicPr><pic:blipFill><a:blip r:embed=\"rIdGone\"/><a:stretch><a:fillRect/></a:stretch>"
+                + "</pic:blipFill><pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"" + emu(100) + "\" cy=\""
+                + emu(100) + "\"/></a:xfrm><a:prstGeom prst=\"rect\"/></pic:spPr></pic:pic></a:graphicData></a:graphic>"
+                + "</wp:inline></w:drawing></w:r></w:p>";
+        DocxDoc doc = doc().body(pic);
+        doc.zip().relationship("/word/document.xml", "rIdGone", stirling.software.officeconvert.topdf.testing.Fixtures.REL
+                + "image", "file:///C:/missing/picture.gif", true);
+        BufferedImage page = raster(DocxDoc.render(dir, "gone", doc.bytes()));
+        int dark = 0;
+        for (int y = 80; y < 160; y++) {
+            for (int x = 68; x < 78; x++) {
+                dark += pixel(page, x, y).getRed() < 128 ? 1 : 0;
+            }
+        }
+        assertTrue(dark > 40, "the frame's left edge is drawn: " + dark);
+        assertEquals(Color.WHITE, pixel(page, 122, 122));
+    }
+
+    @Test
     void aQuarterTurnedChildTakesTheGroupScaleAlongItsTurnedAxes() throws IOException {
         String child = "<wps:wsp><wps:spPr><a:xfrm rot=\"5400000\"><a:off x=\"" + emu(50) + "\" y=\"" + emu(0)
                 + "\"/><a:ext cx=\"" + emu(100) + "\" cy=\"" + emu(200) + "\"/></a:xfrm><a:prstGeom prst=\"rect\"/>"

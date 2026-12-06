@@ -203,7 +203,10 @@ final class DrawingReader {
         for (XEl k : data.kids) {
             switch (k.name) {
                 case "pic:pic" -> {
-                    return picture(k);
+                    Drawing.Picture p = picture(k);
+                    Stroke frame = Stroke.solid(0.75f, Color.BLACK);
+                    return p != null || !linkedElsewhere(k) ? p
+                            : new Drawing.Shape("rect", null, null, frame, 0, false, false, null);
                 }
                 case "wps:wsp" -> {
                     return shape(k, w, h);
@@ -324,6 +327,21 @@ final class DrawingReader {
             return 0;
         }
         return Math.max(-4, Math.min(0.98f, v));
+    }
+
+    private boolean linkedElsewhere(XEl pic) {
+        XEl fill = pic.child("pic:blipFill");
+        XEl blip = fill == null ? null : fill.child("a:blip");
+        if (blip == null) {
+            return false;
+        }
+        for (String id : new String[] {blip.attr("r:embed"), blip.attr("r:link")}) {
+            Relationship r = id == null ? null : pkg.relationship(part, id);
+            if (r != null && r.external()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     String imagePart(String id) {
