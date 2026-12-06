@@ -205,8 +205,8 @@ final class DrawingReader {
                 case "pic:pic" -> {
                     Drawing.Picture p = picture(k);
                     Stroke frame = Stroke.solid(0.75f, Color.BLACK);
-                    return p != null || !linkedElsewhere(k) ? p
-                            : new Drawing.Shape("rect", null, null, frame, 0, false, false, null);
+                    boolean lost = p == null ? linkedElsewhere(k) : !pkg.zip.exists(p.part());
+                    return lost ? new Drawing.Shape("rect", null, null, frame, 0, false, false, null) : p;
                 }
                 case "wps:wsp" -> {
                     return shape(k, w, h);
