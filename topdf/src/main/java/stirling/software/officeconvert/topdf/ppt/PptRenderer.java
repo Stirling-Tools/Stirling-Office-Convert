@@ -189,6 +189,7 @@ public final class PptRenderer {
 
     private static List<HSLFTextShape> footerShapes(HSLFSlide slide, SlideFooters footers) {
         try {
+            footers.writeSlideNumbers(slide);
             footers.writeFooter(slide);
             return footers.slideNumbers(slide);
         } catch (RuntimeException e) {
