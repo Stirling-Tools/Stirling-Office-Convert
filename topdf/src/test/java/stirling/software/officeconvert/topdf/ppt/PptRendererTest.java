@@ -39,6 +39,7 @@ import org.apache.pdfbox.text.PDFTextStripper;
 import org.apache.pdfbox.text.TextPosition;
 import org.apache.poi.ddf.EscherComplexProperty;
 import org.apache.poi.ddf.EscherPropertyTypes;
+import org.apache.poi.hslf.model.textproperties.BitMaskTextProp;
 import org.apache.poi.hslf.usermodel.HSLFAutoShape;
 import org.apache.poi.hslf.usermodel.HSLFObjectShape;
 import org.apache.poi.hslf.usermodel.HSLFPictureData;
@@ -51,6 +52,7 @@ import org.apache.poi.hssf.record.crypto.Biff8EncryptionKey;
 import org.apache.poi.poifs.filesystem.POIFSFileSystem;
 import org.apache.poi.sl.usermodel.PictureData.PictureType;
 import org.apache.poi.sl.usermodel.ShapeType;
+import org.apache.poi.sl.usermodel.TextShape;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -245,6 +247,18 @@ class PptRendererTest {
         for (int i = 1; i < glyphs.size(); i++) {
             assertTrue(glyphs.get(i).getX() > glyphs.get(i - 1).getX(), "glyphs run left to right");
         }
+    }
+
+    @Test
+    void aParagraphThatOnlySetsItsBulletColourKeepsTheMastersBullet() throws IOException {
+        Converted c = convert("inherit.ppt", deck(p -> {
+            HSLFTextBox box = text(p.createSlide(), "Inherited bullet", 100, 100, 400, 100);
+            box.setTextPlaceholder(TextShape.TextPlaceholder.BODY);
+            BitMaskTextProp flags = box.getTextParagraphs().get(0).getParagraphStyle().addWithName("paragraph_flags");
+            flags.setSubValue(true, 2);
+            box.setText("Inherited bullet");
+        }));
+        assertTrue(c.text().contains("\u2022"), c.text());
     }
 
     @Test
