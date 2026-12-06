@@ -363,8 +363,9 @@ final class DrawingPart {
         String prst = preset(type);
         HSSFRichTextString text = text(s);
         boolean hasText = text != null && !text.getString().isEmpty();
-        String path = prst == null || s instanceof HSSFPolygon ? freeform(s.getOptRecord()) : null;
-        if (path == null && s instanceof HSSFPolygon polygon) {
+        boolean arcs = (prst == null || s instanceof HSSFPolygon) && arcEscapes(s.getOptRecord());
+        String path = !arcs && (prst == null || s instanceof HSSFPolygon) ? freeform(s.getOptRecord()) : null;
+        if (path == null && !arcs && s instanceof HSSFPolygon polygon) {
             path = polygon(polygon);
         }
         if (prst == null && path == null) {
@@ -422,6 +423,22 @@ final class DrawingPart {
         return b.append("</a:path></a:pathLst></a:custGeom>").toString();
     }
 
+    private static boolean arcEscapes(EscherOptRecord opt) {
+        if (opt == null || !(opt.lookup(0x146) instanceof EscherArrayProperty segments)) {
+            return false;
+        }
+        int count = Math.min(MAX_POINTS, segments.getNumberOfElementsInArray());
+        for (int i = 0; i < count; i++) {
+            byte[] e = segments.getElement(i);
+            int v = e == null || e.length < 2 ? 0 : LittleEndian.getUShort(e, 0);
+            int escape = v >>> 8 & 0x1F;
+            if (v >>> 13 == 5 && escape >= 1 && escape <= 9) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static String freeform(EscherOptRecord opt) {
         if (opt == null || !(opt.lookup(0x145) instanceof EscherArrayProperty vertices)
                 || !(opt.lookup(0x146) instanceof EscherArrayProperty)) {
@@ -444,7 +461,10 @@ final class DrawingPart {
         long top = property(opt, 0x141, 0);
         long w = Math.max(1, property(opt, 0x142, 21600) - left);
         long h = Math.max(1, property(opt, 0x143, 21600) - top);
+        StringBuilder paths = new StringBuilder();
         StringBuilder path = new StringBuilder();
+        boolean noFill = false;
+        boolean noLine = false;
         int at = 0;
         EscherArrayProperty segments = (EscherArrayProperty) opt.lookup(0x146);
         int count = segments.getNumberOfElementsInArray();
@@ -470,16 +490,33 @@ final class DrawingPart {
             } else if (type == 3) {
                 path.append("<a:close/>");
             } else if (type == 4) {
-                break;
+                flush(paths, path, w, h, noFill, noLine);
+                noFill = false;
+                noLine = false;
             } else if (type == 5) {
+                int escape = v >>> 8 & 0x1F;
+                noFill |= escape == 0xA;
+                noLine |= escape == 0xB;
                 at += v & 0xFF;
             }
         }
-        if (path.isEmpty()) {
+        flush(paths, path, w, h, noFill, noLine);
+        if (paths.isEmpty()) {
             return null;
         }
         return "<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l=\"0\" t=\"0\" r=\"r\" b=\"b\"/>"
-                + "<a:pathLst><a:path w=\"" + w + "\" h=\"" + h + "\">" + path + "</a:path></a:pathLst></a:custGeom>";
+                + "<a:pathLst>" + paths + "</a:pathLst></a:custGeom>";
+    }
+
+    private static void flush(StringBuilder paths, StringBuilder path, long w, long h, boolean noFill,
+            boolean noLine) {
+        if (path.isEmpty()) {
+            return;
+        }
+        paths.append("<a:path w=\"").append(w).append("\" h=\"").append(h).append('"')
+                .append(noFill ? " fill=\"none\"" : "").append(noLine ? " stroke=\"0\"" : "").append('>')
+                .append(path).append("</a:path>");
+        path.setLength(0);
     }
 
     private static void point(StringBuilder b, String tag, int[] p, long left, long top) {

@@ -486,6 +486,34 @@ class XlsTest {
 
     @Test
     void aFreeformWithCurvesIsDrawnFromItsPath() throws Exception {
+        String drawing = freeform(new int[][] {{0, 0}, {100, 0}, {100, 100}, {0, 100}},
+                new int[] {0x4000, 0x2001, 0x6001, 0x8000});
+        assertTrue(drawing != null && drawing.contains("<a:cubicBezTo>"), String.valueOf(drawing));
+    }
+
+    @Test
+    void aFreeformKeepsThePathsAfterTheFirstEnd() throws Exception {
+        String drawing = freeform(new int[][] {{0, 0}, {100, 0}, {0, 100}, {100, 100}},
+                new int[] {0x4000, 0x0001, 0x8000, 0x4000, 0x0001, 0x8000});
+        assertTrue(drawing != null && drawing.split("<a:path ", -1).length == 3, String.valueOf(drawing));
+        assertTrue(drawing.contains("<a:pt x=\"100\" y=\"100\"/>"), drawing);
+    }
+
+    @Test
+    void aFreeformPathMarkedNoFillIsNotFilled() throws Exception {
+        String drawing = freeform(new int[][] {{0, 0}, {100, 0}, {100, 100}, {0, 100}},
+                new int[] {0x4000, 0x2001, 0x6001, 0xAA00, 0x8000});
+        assertTrue(drawing != null && drawing.contains("fill=\"none\""), String.valueOf(drawing));
+    }
+
+    @Test
+    void aFreeformWithAnArcEscapeIsNotDrawnWithoutItsArc() throws Exception {
+        String drawing = freeform(new int[][] {{0, 0}, {0, 0}, {100, 100}, {0, 50}, {100, 50}},
+                new int[] {0x4000, 0xA304, 0x8000});
+        assertTrue(drawing == null || !drawing.contains("custGeom"), String.valueOf(drawing));
+    }
+
+    private String freeform(int[][] pts, int[] codes) throws Exception {
         byte[] data = xls(wb -> {
             HSSFSheet s = wb.createSheet("Free");
             s.createRow(0).createCell(0).setCellValue("Scribble");
@@ -497,7 +525,6 @@ class XlsTest {
             org.apache.poi.ddf.EscherOptRecord opt = shape.getOptRecord();
             org.apache.poi.ddf.EscherArrayProperty vertices = new org.apache.poi.ddf.EscherArrayProperty(
                     org.apache.poi.ddf.EscherPropertyTypes.GEOMETRY__VERTICES, false, 0);
-            int[][] pts = {{0, 0}, {100, 0}, {100, 100}, {0, 100}};
             vertices.setNumberOfElementsInArray(pts.length);
             vertices.setNumberOfElementsInMemory(pts.length);
             vertices.setSizeOfElements(4);
@@ -509,7 +536,6 @@ class XlsTest {
             }
             org.apache.poi.ddf.EscherArrayProperty segments = new org.apache.poi.ddf.EscherArrayProperty(
                     org.apache.poi.ddf.EscherPropertyTypes.GEOMETRY__SEGMENTINFO, false, 0);
-            int[] codes = {0x4000, 0x2001, 0x6001, 0x8000};
             segments.setNumberOfElementsInArray(codes.length);
             segments.setNumberOfElementsInMemory(codes.length);
             segments.setSizeOfElements(2);
@@ -525,8 +551,7 @@ class XlsTest {
             opt.addEscherProperty(new org.apache.poi.ddf.EscherSimpleProperty(
                     org.apache.poi.ddf.EscherPropertyTypes.GEOMETRY__BOTTOM, 100));
         });
-        String drawing = parts(data).get("xl/drawings/drawing1.xml");
-        assertTrue(drawing != null && drawing.contains("<a:cubicBezTo>"), String.valueOf(drawing));
+        return parts(data).get("xl/drawings/drawing1.xml");
     }
 
     @Test
