@@ -175,6 +175,9 @@ final class DocxPackage {
             XEl outside = XTree.streamBody(in, left, e -> {
                 job.checkpoint();
                 if (e.is("w:sectPr")) {
+                    if (!pending.isEmpty() && pending.get(pending.size() - 1) instanceof TableBlock t) {
+                        t.tp.floating = null;
+                    }
                     sections.add(new Section(SectionProps.parse(e), ContentReader.joinMarks(pending)));
                     pending.clear();
                     return;
