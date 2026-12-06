@@ -233,11 +233,20 @@ final class ContentReader {
         }
         RunProps direct = RunProps.parse(rPr, pkg.theme);
         RunProps rp = paraRun.copy();
-        if (direct.styleId != null) {
+        if (direct.styleId != null && !(inTocResult() && pkg.styles.hyperlink(direct.styleId))) {
             rp.mergeFrom(pkg.styles.character(direct.styleId));
         }
         rp.mergeFrom(direct);
         return rp;
+    }
+
+    private boolean inTocResult() {
+        for (FieldState f : fields) {
+            if (f.separated && "TOC".equals(f.name)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     void inline(List<XEl> kids, List<Inline> out, RunProps paraRun, Inline.Link link) {
