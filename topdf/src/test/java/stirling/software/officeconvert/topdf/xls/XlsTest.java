@@ -40,6 +40,7 @@ import org.apache.poi.ddf.EscherPropertyTypes;
 import org.apache.poi.ddf.EscherSimpleProperty;
 import org.apache.poi.hssf.record.BOFRecord;
 import org.apache.poi.hssf.record.DefaultColWidthRecord;
+import org.apache.poi.hssf.record.ExtendedFormatRecord;
 import org.apache.poi.hssf.record.Record;
 import org.apache.poi.hssf.record.RecordBase;
 import org.apache.poi.hssf.record.UnknownRecord;
@@ -771,6 +772,43 @@ class XlsTest {
             double textMid = (text[0] + text[2]) / 2.0;
             assertTrue(Math.abs(boxMid - textMid) < 6, boxMid + " vs " + textMid);
             assertTrue(Math.abs((red[1] + red[3]) / 2.0 - (text[1] + text[3]) / 2.0) < 6, "centred vertically");
+        }
+    }
+
+    @Test
+    void aCellWithDiagonalBordersCrossesThem() throws Exception {
+        byte[] data = xls(wb -> {
+            HSSFSheet s = wb.createSheet("Crossed");
+            s.setColumnWidth(1, 30 * 256);
+            HSSFRow r = s.createRow(1);
+            r.setHeightInPoints(60);
+            HSSFCellStyle crossed = wb.createCellStyle();
+            ExtendedFormatRecord xf = wb.getInternalWorkbook().getExFormatAt(crossed.getIndex());
+            xf.setDiag((short) 3);
+            xf.setAdtlDiagLineStyle(BorderStyle.THICK.getCode());
+            xf.setAdtlDiag(HSSFColor.HSSFColorPredefined.RED.getIndex());
+            r.createCell(1).setCellStyle(crossed);
+            r.getCell(1).setCellValue("x");
+        });
+        Path in = Fixtures.write(dir, "crossed.xls", data);
+        Path out = dir.resolve("crossed.pdf");
+        OfficeToPdf.convert(in, out, OfficeToPdf.Options.defaults());
+        try (PDDocument doc = Loader.loadPDF(out.toFile())) {
+            BufferedImage img = new PDFRenderer(doc).renderImage(0, 1f);
+            java.util.function.IntPredicate red = rgb -> (rgb >> 16 & 0xFF) > 200 && (rgb >> 8 & 0xFF) < 90
+                    && (rgb & 0xFF) < 90;
+            int[] b = bounds(img, red);
+            assertTrue(b[2] - b[0] > 150 && b[3] - b[1] > 50, b[0] + "," + b[1] + " " + b[2] + "," + b[3]);
+            int midX = (b[0] + b[2]) / 2;
+            int midY = (b[1] + b[3]) / 2;
+            boolean centre = false;
+            for (int y = midY - 3; y <= midY + 3; y++) {
+                for (int x = midX - 3; x <= midX + 3; x++) {
+                    centre |= red.test(img.getRGB(x, y) & 0xFFFFFF);
+                }
+            }
+            assertTrue(centre, "the two diagonals cross in the middle");
+            assertFalse(red.test(img.getRGB(midX, b[1] + 1) & 0xFFFFFF), "no top border");
         }
     }
 
