@@ -4,6 +4,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
+import org.apache.poi.ss.util.NumberComparer;
+
 final class CfFormula {
 
     interface Cells {
@@ -19,11 +21,11 @@ final class CfFormula {
     private record Ref(int row, int col, boolean absRow, boolean absCol) {
 
         int r(Context c) {
-            return absRow ? row : row + c.dRow();
+            return absRow ? row : Math.floorMod(row + c.dRow(), ROWS);
         }
 
         int c(Context c) {
-            return absCol ? col : col + c.dCol();
+            return absCol ? col : Math.floorMod(col + c.dCol(), COLS);
         }
     }
 
@@ -34,6 +36,10 @@ final class CfFormula {
     private static final int MAX_CELLS = 2_000;
 
     private static final int MAX_DEPTH = 64;
+
+    private static final int ROWS = 1_048_576;
+
+    private static final int COLS = 16_384;
 
     private static final class Unsupported extends RuntimeException {
         Unsupported() {
@@ -67,7 +73,8 @@ final class CfFormula {
 
     static Boolean test(Node node, int anchorRow, int anchorCol, int row, int col, Cells cells) {
         try {
-            Object v = value(node.eval(new Context(row - anchorRow, col - anchorCol, row, col, cells)), null);
+            Context ctx = new Context(row - anchorRow, col - anchorCol, row, col, cells);
+            Object v = value(node.eval(ctx), ctx);
             if (v instanceof Boolean b) {
                 return b;
             }
@@ -190,6 +197,11 @@ final class CfFormula {
                 while (at < src.length() && (Character.isDigit(src.charAt(at)) || src.charAt(at) == '.'
                         || src.charAt(at) == 'E' || src.charAt(at) == 'e')) {
                     at++;
+                    if ((src.charAt(at - 1) == 'E' || src.charAt(at - 1) == 'e') && at + 1 < src.length()
+                            && (src.charAt(at) == '+' || src.charAt(at) == '-')
+                            && Character.isDigit(src.charAt(at + 1))) {
+                        at++;
+                    }
                 }
                 double d = Double.parseDouble(src.substring(start, at));
                 return c -> d;
@@ -276,7 +288,7 @@ final class CfFormula {
             throw new Unsupported();
         }
         int row = Integer.parseInt(word.substring(i));
-        if (row < 1) {
+        if (row < 1 || row > ROWS || col > COLS) {
             throw new Unsupported();
         }
         return new Ref(row - 1, col - 1, absRow, absCol);
@@ -287,25 +299,23 @@ final class CfFormula {
             case "AND", "OR" -> c -> {
                 boolean and = name.equals("AND");
                 boolean any = false;
+                boolean result = and;
                 for (Node a : args) {
-                    for (Object v : flatten(a.eval(c), c)) {
-                        if (v == BLANK || v instanceof String) {
+                    Object raw = a.eval(c);
+                    boolean referenced = raw instanceof Ref || raw instanceof Range;
+                    for (Object v : flatten(raw, c)) {
+                        if (v == BLANK || referenced && v instanceof String) {
                             continue;
                         }
                         any = true;
-                        boolean b = truth(v);
-                        if (and && !b) {
-                            return false;
-                        }
-                        if (!and && b) {
-                            return true;
-                        }
+                        boolean b = truth(v instanceof String s ? logical(s) : v);
+                        result = and ? result && b : result || b;
                     }
                 }
                 if (!any) {
                     throw new Unsupported();
                 }
-                return and;
+                return result;
             };
             case "NOT" -> c -> !truth(value(arg(args, 0).eval(c), c));
             case "IF" -> c -> truth(value(arg(args, 0).eval(c), c))
@@ -345,7 +355,10 @@ final class CfFormula {
             case "LEFT", "RIGHT" -> c -> {
                 String s = text(value(arg(args, 0).eval(c), c));
                 int n = args.size() > 1 ? (int) number(value(args.get(1).eval(c), c)) : 1;
-                n = Math.max(0, Math.min(s.length(), n));
+                if (n < 0) {
+                    throw new Unsupported();
+                }
+                n = Math.min(s.length(), n);
                 return name.equals("LEFT") ? s.substring(0, n) : s.substring(s.length() - n);
             };
             case "MID" -> c -> {
@@ -355,7 +368,7 @@ final class CfFormula {
                 if (from < 0 || n < 0) {
                     throw new Unsupported();
                 }
-                return from >= s.length() ? "" : s.substring(from, Math.min(s.length(), from + n));
+                return from >= s.length() ? "" : s.substring(from, from + Math.min(n, s.length() - from));
             };
             case "UPPER" -> c -> text(value(arg(args, 0).eval(c), c)).toUpperCase(Locale.ROOT);
             case "LOWER" -> c -> text(value(arg(args, 0).eval(c), c)).toLowerCase(Locale.ROOT);
@@ -365,7 +378,13 @@ final class CfFormula {
             case "SUM" -> c -> {
                 double total = 0;
                 for (Node a : args) {
-                    for (Object v : flatten(a.eval(c), c)) {
+                    Object raw = a.eval(c);
+                    if (!(raw instanceof Ref || raw instanceof Range)) {
+                        Object v = value(raw, c);
+                        total += v == BLANK ? 0 : number(v);
+                        continue;
+                    }
+                    for (Object v : flatten(raw, c)) {
                         if (v instanceof Double d) {
                             total += d;
                         }
@@ -411,7 +430,17 @@ final class CfFormula {
         if (v instanceof Range) {
             throw new Unsupported();
         }
+        if (v instanceof Double d && !Double.isFinite(d)) {
+            throw new ArithmeticException();
+        }
         return v;
+    }
+
+    private static Boolean logical(String s) {
+        if (s.equalsIgnoreCase("TRUE") || s.equalsIgnoreCase("FALSE")) {
+            return s.equalsIgnoreCase("TRUE");
+        }
+        throw new Unsupported();
     }
 
     private static Object cell(int row, int col, Context c) {
@@ -482,7 +511,7 @@ final class CfFormula {
         }
         int cmp;
         if (a instanceof Double x && b instanceof Double y) {
-            cmp = Double.compare(x, y);
+            cmp = NumberComparer.compare(x, y);
         } else if (a instanceof String x && b instanceof String y) {
             cmp = x.compareToIgnoreCase(y);
         } else if (a instanceof Boolean x && b instanceof Boolean y) {
