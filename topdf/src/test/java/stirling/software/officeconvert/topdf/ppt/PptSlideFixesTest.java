@@ -251,45 +251,78 @@ class PptSlideFixesTest {
     @Test
     void aPowerPoint97ArcIsDrawnFromItsStoredEllipseAndEnds() throws IOException {
         byte[] ppt = deck(p -> {
-            HSLFSlide slide = p.createSlide();
-            HSLFAutoShape arc = new HSLFAutoShape(ShapeType.ARC);
-            arc.setAnchor(new Rectangle2D.Double(100, 100, 200, 200));
+            HSLFAutoShape arc = legacyArc(p.createSlide());
             arc.setFillColor(null);
-            arc.setLineColor(Color.RED);
-            arc.setLineWidth(6);
-            slide.addShape(arc);
-            arc.setEscherProperty(EscherPropertyTypes.GEOMETRY__LEFT, 10800);
-            arc.setEscherProperty(EscherPropertyTypes.GEOMETRY__TOP, 10800);
-            arc.setEscherProperty(EscherPropertyTypes.GEOMETRY__RIGHT, 21600);
-            arc.setEscherProperty(EscherPropertyTypes.GEOMETRY__BOTTOM, 21600);
-            int[][] points = {{0, 0}, {21600, 21600}, {21600, 10800}, {10800, 21600}, {0, 0}, {21600, 21600},
-                {21600, 10800}, {10800, 21600}, {10800, 10800}};
-            EscherArrayProperty vertices = new EscherArrayProperty(EscherPropertyTypes.GEOMETRY__VERTICES, false, 0);
-            vertices.setNumberOfElementsInArray(points.length);
-            vertices.setNumberOfElementsInMemory(points.length);
-            vertices.setSizeOfElements(8);
-            for (int i = 0; i < points.length; i++) {
-                byte[] e = new byte[8];
-                LittleEndian.putInt(e, 0, points[i][0]);
-                LittleEndian.putInt(e, 4, points[i][1]);
-                vertices.setElement(i, e);
-            }
-            AbstractEscherOptRecord opt = arc.getEscherOptRecord();
-            opt.addEscherProperty(vertices);
-            opt.sortProperties();
         });
         Path pdf = convert("arc.ppt", ppt);
         try (PDDocument d = Loader.loadPDF(pdf.toFile())) {
             java.awt.image.BufferedImage img = new org.apache.pdfbox.rendering.PDFRenderer(d).renderImageWithDPI(0, 72);
-            boolean red = false;
-            for (int y = 238; y <= 244; y++) {
-                for (int x = 238; x <= 244; x++) {
-                    Color c = new Color(img.getRGB(x, y));
-                    red |= c.getRed() > 200 && c.getGreen() < 80;
+            assertTrue(red(img, 241, 241), "the arc passes through its 45 degree point");
+            assertFalse(red(img, 200, 200), "an open arc has no chord");
+        }
+    }
+
+    @Test
+    void aPowerPoint97ArcThatInheritsNoFillStaysOpen() throws IOException {
+        byte[] ppt = deck(p -> {
+            HSLFSlide slide = p.createSlide();
+            HSLFAutoShape master = new HSLFAutoShape(ShapeType.RECT);
+            master.setAnchor(new Rectangle2D.Double(600, 450, 10, 10));
+            master.setFillColor(null);
+            master.setLineColor(null);
+            p.getSlideMasters().get(0).addShape(master);
+            HSLFAutoShape arc = legacyArc(slide);
+            AbstractEscherOptRecord opt = arc.getEscherOptRecord();
+            opt.removeEscherProperty(EscherPropertyTypes.FILL__NOFILLHITTEST);
+            arc.setEscherProperty(EscherPropertyTypes.SHAPE__MASTER, master.getShapeId());
+        });
+        Path pdf = convert("arc-master.ppt", ppt);
+        try (PDDocument d = Loader.loadPDF(pdf.toFile())) {
+            java.awt.image.BufferedImage img = new org.apache.pdfbox.rendering.PDFRenderer(d).renderImageWithDPI(0, 72);
+            assertTrue(red(img, 241, 241), "the arc passes through its 45 degree point");
+            assertFalse(red(img, 100, 200), "an unfilled arc has no radius back to its centre");
+            assertFalse(red(img, 200, 200), "an unfilled arc has no chord");
+        }
+    }
+
+    private static HSLFAutoShape legacyArc(HSLFSlide slide) {
+        HSLFAutoShape arc = new HSLFAutoShape(ShapeType.ARC);
+        arc.setAnchor(new Rectangle2D.Double(100, 100, 200, 200));
+        arc.setLineColor(Color.RED);
+        arc.setLineWidth(6);
+        slide.addShape(arc);
+        arc.setEscherProperty(EscherPropertyTypes.GEOMETRY__LEFT, 10800);
+        arc.setEscherProperty(EscherPropertyTypes.GEOMETRY__TOP, 10800);
+        arc.setEscherProperty(EscherPropertyTypes.GEOMETRY__RIGHT, 21600);
+        arc.setEscherProperty(EscherPropertyTypes.GEOMETRY__BOTTOM, 21600);
+        int[][] points = {{0, 0}, {21600, 21600}, {21600, 10800}, {10800, 21600}, {0, 0}, {21600, 21600},
+            {21600, 10800}, {10800, 21600}, {10800, 10800}};
+        EscherArrayProperty vertices = new EscherArrayProperty(EscherPropertyTypes.GEOMETRY__VERTICES, false, 0);
+        vertices.setNumberOfElementsInArray(points.length);
+        vertices.setNumberOfElementsInMemory(points.length);
+        vertices.setSizeOfElements(8);
+        for (int i = 0; i < points.length; i++) {
+            byte[] e = new byte[8];
+            LittleEndian.putInt(e, 0, points[i][0]);
+            LittleEndian.putInt(e, 4, points[i][1]);
+            vertices.setElement(i, e);
+        }
+        AbstractEscherOptRecord opt = arc.getEscherOptRecord();
+        opt.addEscherProperty(vertices);
+        opt.sortProperties();
+        return arc;
+    }
+
+    private static boolean red(java.awt.image.BufferedImage img, int cx, int cy) {
+        for (int y = cy - 3; y <= cy + 3; y++) {
+            for (int x = cx - 3; x <= cx + 3; x++) {
+                Color c = new Color(img.getRGB(x, y));
+                if (c.getRed() > 200 && c.getGreen() < 80) {
+                    return true;
                 }
             }
-            assertTrue(red, "the arc passes through its 45 degree point");
         }
+        return false;
     }
 
     @Test

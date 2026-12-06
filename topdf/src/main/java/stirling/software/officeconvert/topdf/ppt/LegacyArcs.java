@@ -84,7 +84,7 @@ final class LegacyArcs {
         if (right <= left || bottom <= top) {
             return;
         }
-        boolean filled = shape.getFillColor() != null;
+        boolean filled = shape.getFillStyle() != null && shape.getFillStyle().getPaint() != null;
         List<int[]> points = new ArrayList<>();
         List<Integer> segments = new ArrayList<>();
         if (filled) {
@@ -158,6 +158,7 @@ final class LegacyArcs {
         set(opt, EscherPropertyTypes.GEOMETRY__TOP, 0);
         set(opt, EscherPropertyTypes.GEOMETRY__RIGHT, width);
         set(opt, EscherPropertyTypes.GEOMETRY__BOTTOM, height);
+        set(opt, EscherPropertyTypes.GEOMETRY__SHAPEPATH, 4);
         opt.sortProperties();
     }
 
