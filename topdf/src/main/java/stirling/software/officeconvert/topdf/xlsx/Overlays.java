@@ -360,11 +360,34 @@ final class Overlays {
                 if (d == null) {
                     return;
                 }
-                for (Value v : matches(rule, type, values)) {
+                List<Value> hits = type.equals("expression")
+                        ? expression(rule, ranges, grid, values) : matches(rule, type, values);
+                for (Value v : hits) {
                     over.merge(key(v.row, v.col), d, Delta::then);
                 }
             }
         }
+    }
+
+    private List<Value> expression(CTCfRule rule, List<CellRangeAddress> ranges, Grid grid, List<Value> values) {
+        List<Value> out = new ArrayList<>();
+        String[] f = rule.getFormulaArray();
+        CfFormula.Node node = f.length > 0 ? CfFormula.parse(f[0]) : null;
+        if (node == null) {
+            return out;
+        }
+        CellRangeAddress first = ranges.get(0);
+        CfFormula.Cells cells = (row, col) -> {
+            CellEntry e = grid.cell(row, col);
+            return e == null ? null : e.text();
+        };
+        for (Value v : values) {
+            Boolean hit = CfFormula.test(node, first.getFirstRow(), first.getFirstColumn(), v.row, v.col, cells);
+            if (Boolean.TRUE.equals(hit)) {
+                out.add(v);
+            }
+        }
+        return out;
     }
 
     private List<Value> matches(CTCfRule rule, String type, List<Value> values) {

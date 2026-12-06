@@ -295,6 +295,34 @@ class XlsxContentTest {
     }
 
     @Test
+    void conditionalFormatFormulasAreEvaluatedPerCell() throws Exception {
+        String styles = "<fonts count=\"1\"><font><sz val=\"11\"/><name val=\"Arial\"/></font></fonts><fills count=\"2\">"
+                + "<fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill>"
+                + "</fills><borders count=\"1\"><border/></borders><cellXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\""
+                + " fillId=\"0\" borderId=\"0\"/></cellXfs><dxfs count=\"1\"><dxf>"
+                + "<fill><patternFill><bgColor rgb=\"FFFFC7CE\"/></patternFill></fill></dxf></dxfs>";
+        String cf = "<conditionalFormatting sqref=\"A2:A7\"><cfRule type=\"expression\" dxfId=\"0\" priority=\"1\">"
+                + "<formula>AND(ISEVEN(ROW()),$B2&gt;30)</formula></cfRule></conditionalFormatting>";
+        StringBuilder data = new StringBuilder("<sheetData>");
+        for (int i = 2; i <= 7; i++) {
+            data.append("<row r=\"").append(i).append("\">").append(RawXlsx.inline("A" + i, "Item" + i))
+                    .append(RawXlsx.number("B" + i, 0, Integer.toString(i * 10))).append("</row>");
+        }
+        data.append("</sheetData>");
+        RawXlsx x = new RawXlsx().styles(styles).sheet("S", data + cf);
+        Path in = stirling.software.officeconvert.topdf.testing.Fixtures.write(dir, "cfx.xlsx", x.bytes());
+        Path out = dir.resolve("cfx.pdf");
+        stirling.software.officeconvert.topdf.OfficeToPdf.convert(in, out);
+        java.awt.image.BufferedImage img = page(out);
+        for (int i = 2; i <= 7; i++) {
+            int[] item = find(img, "Item" + i, out);
+            java.awt.Color c = at(img, item[0] - 2, item[1]);
+            boolean expected = i % 2 == 0 && i > 3;
+            assertEquals(expected, c.getGreen() < 220, "Item" + i + " " + c);
+        }
+    }
+
+    @Test
     void aConditionalNumberFormatRewritesTheMatchedValues() throws Exception {
         String styles = "<fonts count=\"1\"><font><sz val=\"11\"/><name val=\"Arial\"/></font></fonts><fills count=\"2\">"
                 + "<fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill>"
