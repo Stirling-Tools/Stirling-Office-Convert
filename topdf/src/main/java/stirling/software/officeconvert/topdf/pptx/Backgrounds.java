@@ -117,7 +117,6 @@ final class Backgrounds {
         }
     }
 
-    // A background's scheme colours go through the slide's colour map, which may override the master's
     private static Color slideColour(XSLFSlide slide, XSLFBackground bg) {
         try {
             XSLFTheme theme = slide.getTheme();
