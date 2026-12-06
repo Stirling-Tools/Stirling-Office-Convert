@@ -226,6 +226,54 @@ class XlsTest {
     }
 
     @Test
+    void aPlainRunInABoldCellIsNotBold() throws Exception {
+        byte[] data = xls(wb -> {
+            HSSFSheet s = wb.createSheet("Runs");
+            HSSFFont bold = wb.createFont();
+            bold.setBold(true);
+            HSSFFont plain = wb.createFont();
+            plain.setFontName("Arial");
+            HSSFCellStyle style = wb.createCellStyle();
+            style.setFont(bold);
+            HSSFRichTextString rich = new HSSFRichTextString("Heading tail");
+            rich.applyFont(8, 12, plain);
+            HSSFCell cell = s.createRow(0).createCell(0);
+            cell.setCellStyle(style);
+            cell.setCellValue(rich);
+            s.setColumnWidth(0, 40 * 256);
+        });
+        Path in = Fixtures.write(dir, "runs.xls", data);
+        Path out = dir.resolve("runs.pdf");
+        OfficeToPdf.convert(in, out, OfficeToPdf.Options.defaults());
+        List<String> shown = new ArrayList<>();
+        try (PDDocument doc = Loader.loadPDF(out.toFile())) {
+            PDPage page = doc.getPage(0);
+            String font = "";
+            int mode = 0;
+            java.util.ArrayDeque<Integer> saved = new java.util.ArrayDeque<>();
+            List<Object> args = new ArrayList<>();
+            for (Object token : new org.apache.pdfbox.pdfparser.PDFStreamParser(page).parse()) {
+                if (!(token instanceof org.apache.pdfbox.contentstream.operator.Operator op)) {
+                    args.add(token);
+                    continue;
+                }
+                switch (op.getName()) {
+                    case "Tf" -> font = page.getResources().getFont((COSName) args.get(0)).getName();
+                    case "Tr" -> mode = ((org.apache.pdfbox.cos.COSNumber) args.get(0)).intValue();
+                    case "q" -> saved.push(mode);
+                    case "Q" -> mode = saved.isEmpty() ? 0 : saved.pop();
+                    case "Tj", "TJ" -> shown.add(mode == 2 || font.contains("Bold") ? "bold" : "plain");
+                    default -> {
+                    }
+                }
+                args.clear();
+            }
+        }
+        assertTrue(shown.contains("bold"), shown.toString());
+        assertTrue(shown.contains("plain"), shown.toString());
+    }
+
+    @Test
     void printSetupHeadersAreasAndTitlesAreKept() throws Exception {
         byte[] data = xls(wb -> {
             HSSFSheet s = wb.createSheet("Report");
