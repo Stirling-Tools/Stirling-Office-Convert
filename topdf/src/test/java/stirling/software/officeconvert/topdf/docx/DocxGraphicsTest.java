@@ -88,6 +88,24 @@ class DocxGraphicsTest {
     }
 
     @Test
+    void aTextPathWithoutColoursIsWhiteWithABlackOutline() throws IOException {
+        String art = "<w:p><w:r><w:pict><v:shape id=\"wo\" type=\"#_x0000_t136\" style=\"position:absolute;"
+                + "margin-left:100pt;margin-top:200pt;width:300pt;height:120pt;z-index:-1;"
+                + "mso-position-horizontal-relative:page;mso-position-vertical-relative:page\">"
+                + "<v:textpath style=\"font-family:&quot;Liberation Sans&quot;;font-size:1pt\" string=\"HOLD\"/>"
+                + "</v:shape></w:pict></w:r></w:p>";
+        DocxDoc.Rendered r = DocxDoc.render(dir, "wordart-outline", doc().body(art + DocxDoc.p("Body")).bytes());
+        java.awt.image.BufferedImage page = DocxPaginationTest.page(r, 0);
+        int dark = 0;
+        for (int y = 200; y < 320; y++) {
+            for (int x = 100; x < 400; x++) {
+                dark += (page.getRGB(x, y) & 0xFF) < 128 ? 1 : 0;
+            }
+        }
+        assertTrue(dark > 300 && dark < 6000, "outline pixels " + dark);
+    }
+
+    @Test
     void wordArtIsSetAtTheShapeHeightAndStretchedAcrossItsWidth() throws IOException {
         String art = "<w:p><w:r><w:pict><v:shape id=\"wa\" type=\"#_x0000_t136\" style=\"position:absolute;"
                 + "margin-left:100pt;margin-top:200pt;width:300pt;height:120pt;z-index:-1;"
