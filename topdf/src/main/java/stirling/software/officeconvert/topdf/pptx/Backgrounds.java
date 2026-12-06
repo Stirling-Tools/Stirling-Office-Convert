@@ -9,13 +9,16 @@ import java.util.List;
 import org.apache.poi.sl.usermodel.PaintStyle;
 import org.apache.poi.sl.usermodel.PaintStyle.PaintModifier;
 import org.apache.poi.xslf.usermodel.XSLFBackground;
+import org.apache.poi.xslf.usermodel.XSLFColor;
 import org.apache.poi.xslf.usermodel.XSLFSheet;
 import org.apache.poi.xslf.usermodel.XSLFSlide;
 import org.apache.poi.xslf.usermodel.XSLFTheme;
 import org.apache.xmlbeans.XmlCursor;
 import org.apache.xmlbeans.XmlObject;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTBlipFillProperties;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTSolidColorFillProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTStyleMatrix;
+import org.openxmlformats.schemas.drawingml.x2006.main.STSchemeColorVal;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTBackground;
 
 import stirling.software.officeconvert.topdf.pdf.Fill;
@@ -34,6 +37,10 @@ final class Backgrounds {
             bg = null;
         }
         if (bg == null) {
+            Color c = slideColour(slide, null);
+            if (c != null && !Color.WHITE.equals(overWhite(c))) {
+                canvas.rect(0, 0, canvas.width(), canvas.height(), Fill.solid(overWhite(c)), null);
+            }
             return;
         }
         Rectangle2D page = new Rectangle2D.Double(0, 0, canvas.width(), canvas.height());
@@ -43,7 +50,8 @@ final class Backgrounds {
                 texture(deck, canvas, bg, ps, page);
                 return;
             }
-            Fill f = overWhite(Paints.fill(ps, page, PaintModifier.NORM));
+            Color own = slideColour(slide, bg);
+            Fill f = own != null ? Fill.solid(overWhite(own)) : overWhite(Paints.fill(ps, page, PaintModifier.NORM));
             if (f != null) {
                 canvas.rect(0, 0, canvas.width(), canvas.height(), f, null);
             }
@@ -93,6 +101,10 @@ final class Backgrounds {
     }
 
     private static CTBlipFillProperties themeBlip(XSLFTheme theme, int index) {
+        return themeFill(theme, index) instanceof CTBlipFillProperties b ? b : null;
+    }
+
+    private static XmlObject themeFill(XSLFTheme theme, int index) {
         if (theme == null || index < 0) {
             return null;
         }
@@ -101,11 +113,34 @@ final class Backgrounds {
             return null;
         }
         try (XmlCursor c = matrix.getBgFillStyleLst().newCursor()) {
-            if (c.toChild(index)) {
-                XmlObject o = c.getObject();
-                return o instanceof CTBlipFillProperties b ? b : null;
-            }
+            return c.toChild(index) ? c.getObject() : null;
         }
-        return null;
+    }
+
+    // A background's scheme colours go through the slide's colour map, which may override the master's
+    private static Color slideColour(XSLFSlide slide, XSLFBackground bg) {
+        try {
+            XSLFTheme theme = slide.getTheme();
+            if (theme == null) {
+                return null;
+            }
+            if (bg == null) {
+                CTSolidColorFillProperties fill = CTSolidColorFillProperties.Factory.newInstance();
+                fill.addNewSchemeClr().setVal(STSchemeColorVal.BG_1);
+                return new XSLFColor(fill, theme, null, slide).getColor();
+            }
+            CTBackground x = (CTBackground) bg.getXmlObject();
+            if (x.isSetBgPr() && x.getBgPr().isSetSolidFill()) {
+                CTSolidColorFillProperties fill = x.getBgPr().getSolidFill();
+                return fill.isSetSchemeClr() ? new XSLFColor(fill, theme, null, slide).getColor() : null;
+            }
+            if (x.isSetBgRef() && x.getBgRef().getIdx() > 1000 && x.getBgRef().isSetSchemeClr()
+                    && themeFill(theme, (int) (x.getBgRef().getIdx() - 1001)) instanceof CTSolidColorFillProperties s) {
+                return new XSLFColor(s, theme, x.getBgRef().getSchemeClr(), slide).getColor();
+            }
+            return null;
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 }
