@@ -408,6 +408,27 @@ class DocxGraphicsTest {
     }
 
     @Test
+    void aPatternFillShowsItsForegroundColour() throws IOException {
+        String child = "<wps:wsp><wps:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"" + emu(200) + "\" cy=\""
+                + emu(200) + "\"/></a:xfrm><a:prstGeom prst=\"rect\"/><a:pattFill prst=\"dkVert\"><a:fgClr>"
+                + "<a:srgbClr val=\"00B050\"/></a:fgClr><a:bgClr><a:srgbClr val=\"FFFFFF\"/></a:bgClr></a:pattFill>"
+                + "</wps:spPr><wps:bodyPr/></wps:wsp>";
+        String group = "<w:p><w:r><w:drawing><wp:anchor distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\" simplePos=\"0\""
+                + " relativeHeight=\"2\" behindDoc=\"0\" locked=\"0\" layoutInCell=\"1\" allowOverlap=\"1\"><wp:simplePos"
+                + " x=\"0\" y=\"0\"/><wp:positionH relativeFrom=\"page\"><wp:posOffset>0</wp:posOffset></wp:positionH>"
+                + "<wp:positionV relativeFrom=\"page\"><wp:posOffset>0</wp:posOffset></wp:positionV><wp:extent cx=\""
+                + emu(400) + "\" cy=\"" + emu(100) + "\"/><wp:wrapNone/><wp:docPr id=\"3\" name=\"g\"/><a:graphic>"
+                + "<a:graphicData uri=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\"><wpg:wgp"
+                + " xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\"><wpg:grpSpPr><a:xfrm>"
+                + "<a:off x=\"0\" y=\"0\"/><a:ext cx=\"" + emu(400) + "\" cy=\"" + emu(100) + "\"/><a:chOff x=\"0\""
+                + " y=\"0\"/><a:chExt cx=\"" + emu(200) + "\" cy=\"" + emu(200) + "\"/></a:xfrm></wpg:grpSpPr>" + child
+                + "</wpg:wgp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r></w:p>";
+        BufferedImage page = raster(DocxDoc.render(dir, "pattern", doc().body(group).bytes()));
+        Color c = pixel(page, 200, 50);
+        assertTrue(c.getRed() < 200 && c.getGreen() > c.getRed() + 40, "pattern fill " + c);
+    }
+
+    @Test
     void linesGetTheirArrowheadsAndVmlLinesTheirEndPoints() throws IOException {
         String arrow = "<w:p><w:r><w:drawing><wp:anchor distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\" simplePos=\"0\""
                 + " relativeHeight=\"2\" behindDoc=\"0\" locked=\"0\" layoutInCell=\"1\" allowOverlap=\"1\"><wp:simplePos"
