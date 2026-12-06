@@ -122,6 +122,7 @@ final class Inline {
                     element(rPr, xml);
                 }
             }
+            case '\u0000' -> element(rPr, "<w:pgNum/>");
             case '\u0003' -> element(rPr, "<w:separator/>");
             case '\u0004' -> element(rPr, "<w:continuationSeparator/>");
             case '(' -> {
