@@ -180,6 +180,10 @@ final class OfficeFonts {
         } catch (IOException | RuntimeException e) {
             return Map.of();
         }
+        Style[] courier = m.get("courier new");
+        if (courier != null) {
+            m.putIfAbsent("courier", courier);
+        }
         return Collections.unmodifiableMap(m);
     }
 }
