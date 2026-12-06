@@ -22,6 +22,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Random;
 import java.util.function.Consumer;
@@ -38,7 +39,9 @@ import org.apache.pdfbox.rendering.PDFRenderer;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.apache.pdfbox.text.TextPosition;
 import org.apache.poi.ddf.EscherComplexProperty;
+import org.apache.poi.ddf.EscherContainerRecord;
 import org.apache.poi.ddf.EscherPropertyTypes;
+import org.apache.poi.ddf.EscherRecord;
 import org.apache.poi.ddf.EscherSimpleProperty;
 import org.apache.poi.hslf.usermodel.HSLFAutoShape;
 import org.apache.poi.hslf.usermodel.HSLFLine;
@@ -284,6 +287,47 @@ class PptRendererTest {
             }
         }
         assertTrue(red > 30 && light > 30, red + " red, " + light + " light");
+    }
+
+    @Test
+    void aLinePatternIsFoundThroughItsBlipStoreEntry() throws IOException {
+        BufferedImage blank = new BufferedImage(8, 8, BufferedImage.TYPE_BYTE_BINARY);
+        BufferedImage checker = new BufferedImage(8, 8, BufferedImage.TYPE_BYTE_BINARY);
+        for (int y = 0; y < 8; y++) {
+            for (int x = 0; x < 8; x++) {
+                blank.setRGB(x, y, 0xFFFFFF);
+                checker.setRGB(x, y, (x + y) % 2 == 0 ? 0xFFFFFF : 0);
+            }
+        }
+        ByteArrayOutputStream blankBmp = new ByteArrayOutputStream();
+        ImageIO.write(blank, "bmp", blankBmp);
+        ByteArrayOutputStream checkerBmp = new ByteArrayOutputStream();
+        ImageIO.write(checker, "bmp", checkerBmp);
+        Converted c = convert("store.ppt", deck(p -> {
+            picture(p, blankBmp.toByteArray(), PictureType.DIB);
+            picture(p, checkerBmp.toByteArray(), PictureType.DIB);
+            EscherContainerRecord store = p.getDocumentRecord().getPPDrawingGroup().getDggContainer()
+                    .getChildById(EscherContainerRecord.BSTORE_CONTAINER);
+            List<EscherRecord> entries = new ArrayList<>(store.getChildRecords());
+            Collections.reverse(entries);
+            store.setChildRecords(entries);
+            HSLFLine line = new HSLFLine();
+            line.setAnchor(new Rectangle2D.Double(100, 200, 400, 0));
+            line.setLineColor(Color.RED);
+            line.setLineBackgroundColor(Color.WHITE);
+            line.setLineWidth(12);
+            line.getEscherOptRecord().addEscherProperty(new EscherSimpleProperty(EscherPropertyTypes.LINESTYLE__LINETYPE, 1));
+            line.getEscherOptRecord().addEscherProperty(new EscherSimpleProperty(EscherPropertyTypes.LINESTYLE__FILLBLIP, 1));
+            line.getEscherOptRecord().sortProperties();
+            p.createSlide().addShape(line);
+        }));
+        BufferedImage page = c.render(0);
+        int red = 0;
+        for (int x = 150; x < 450; x++) {
+            Color px = new Color(page.getRGB(x, 200));
+            red += px.getRed() > 200 && px.getGreen() < 80 ? 1 : 0;
+        }
+        assertTrue(red > 30, red + " red");
     }
 
     @Test

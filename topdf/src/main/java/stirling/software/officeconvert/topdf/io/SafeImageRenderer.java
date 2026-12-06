@@ -28,11 +28,14 @@ import java.util.function.Consumer;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.graphics.form.PDFormXObject;
 import org.apache.poi.ddf.AbstractEscherOptRecord;
+import org.apache.poi.ddf.EscherBSERecord;
+import org.apache.poi.ddf.EscherContainerRecord;
 import org.apache.poi.ddf.EscherPropertyTypes;
 import org.apache.poi.ddf.EscherSimpleProperty;
 import org.apache.poi.hemf.draw.HemfImageRenderer;
 import org.apache.poi.hslf.usermodel.HSLFPictureData;
 import org.apache.poi.hslf.usermodel.HSLFSimpleShape;
+import org.apache.poi.hslf.usermodel.HSLFSlideShow;
 import org.apache.poi.hwmf.draw.HwmfImageRenderer;
 import org.apache.poi.sl.draw.BitmapImageRenderer;
 import org.apache.poi.sl.draw.DrawConnectorShape;
@@ -519,6 +522,15 @@ public final class SafeImageRenderer implements ImageRenderer {
 
         private static final Map<HSLFPictureData, Map<Long, Paint>> PATTERNS = new WeakHashMap<>();
 
+        private static EscherBSERecord storeEntry(HSLFSlideShow show, int index) {
+            EscherContainerRecord dgg = show.getDocumentRecord().getPPDrawingGroup().getDggContainer();
+            EscherContainerRecord store = dgg == null ? null : dgg.getChildById(EscherContainerRecord.BSTORE_CONTAINER);
+            if (store == null || index < 1 || index > store.getChildCount()) {
+                return null;
+            }
+            return store.getChild(index - 1) instanceof EscherBSERecord bse ? bse : null;
+        }
+
         private static Paint patterned(SimpleShape<?, ?> shape, Paint plain) {
             if (!(shape instanceof HSLFSimpleShape s) || plain == null) {
                 return plain;
@@ -532,11 +544,12 @@ public final class SafeImageRenderer implements ImageRenderer {
                 }
                 Color fore = s.getLineColor();
                 Color back = s.getLineBackgroundColor();
-                if (fore == null) {
+                EscherBSERecord entry = storeEntry(s.getSheet().getSlideShow(), b.getPropertyValue());
+                if (fore == null || entry == null) {
                     return plain;
                 }
                 for (HSLFPictureData pic : s.getSheet().getSlideShow().getPictureData()) {
-                    if (pic.getIndex() != b.getPropertyValue()) {
+                    if (pic.getOffset() != entry.getOffset()) {
                         continue;
                     }
                     long key = (long) fore.getRGB() << 32 | (back == null ? 0 : back.getRGB() & 0xFFFFFFFFL);

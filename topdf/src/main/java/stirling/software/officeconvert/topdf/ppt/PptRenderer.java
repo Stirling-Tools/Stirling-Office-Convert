@@ -116,7 +116,7 @@ public final class PptRenderer {
     private static void fixUp(HSLFSlideShow ppt) {
         try {
             TitleFooters.apply(ppt);
-            DefaultLines.apply(ppt);
+            defaultLines(ppt);
             SavedDates.apply(ppt);
             RtlParagraphs.apply(ppt);
         } catch (RuntimeException e) {
@@ -125,6 +125,14 @@ public final class PptRenderer {
             shadows(ppt);
             freeforms(ppt);
             shadeAngles(ppt);
+        }
+    }
+
+    private static void defaultLines(HSLFSlideShow ppt) {
+        try {
+            DefaultLines.apply(ppt);
+        } catch (RuntimeException e) {
+            return;
         }
     }
 
