@@ -279,6 +279,26 @@ class PptRendererTest {
     }
 
     @Test
+    void aWideRunOfSymbolsIsNotClippedAtItsMeasuredWidth() throws IOException {
+        Converted c = convert("symbols.ppt", deck(p -> {
+            HSLFTextRun run = text(p.createSlide(), "pppppppppppp", 20, 100, 690, 120).getTextParagraphs().get(0)
+                    .getTextRuns().get(0);
+            run.setFontFamily("Wingdings 3");
+            run.setFontSize(48d);
+        }));
+        BufferedImage page = c.render(0);
+        int right = -1;
+        for (int y = 100; y < 220; y++) {
+            for (int x = 20; x < 720; x++) {
+                if ((page.getRGB(x, y) & 0xff) < 128) {
+                    right = Math.max(right, x);
+                }
+            }
+        }
+        assertTrue(right > 540, "ink ends at " + right);
+    }
+
+    @Test
     void aParagraphThatOnlySetsItsBulletColourKeepsTheMastersBullet() throws IOException {
         Converted c = convert("inherit.ppt", deck(p -> {
             HSLFTextBox box = text(p.createSlide(), "Inherited bullet", 100, 100, 400, 100);

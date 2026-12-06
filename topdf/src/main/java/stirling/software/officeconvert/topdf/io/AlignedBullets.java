@@ -4,6 +4,7 @@ import java.awt.Graphics2D;
 import java.awt.geom.Rectangle2D;
 import java.text.AttributedCharacterIterator;
 
+import org.apache.poi.sl.draw.DrawShape;
 import org.apache.poi.sl.draw.DrawTextFragment;
 import org.apache.poi.sl.draw.DrawTextParagraph;
 import org.apache.poi.sl.usermodel.Insets2D;
@@ -35,7 +36,7 @@ final class AlignedBullets {
                 if (bullet == null || lines.isEmpty()) {
                     return bullet;
                 }
-                double offset = offset(lines.get(0).getWidth());
+                double offset = offset(graphics, lines.get(0).getWidth());
                 if (!(offset > 0)) {
                     return bullet;
                 }
@@ -47,9 +48,9 @@ final class AlignedBullets {
                 };
             }
 
-            private double offset(double line) {
+            private double offset(Graphics2D graphics, double line) {
                 TextShape<?, ?> shape = paragraph.getParentShape();
-                Rectangle2D anchor = shape == null ? null : shape.getAnchor();
+                Rectangle2D anchor = shape == null ? null : DrawShape.getAnchor(graphics, shape);
                 if (anchor == null) {
                     return 0;
                 }

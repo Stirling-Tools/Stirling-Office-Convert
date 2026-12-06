@@ -126,6 +126,20 @@ class PptSlideFixesTest {
     }
 
     @Test
+    void aSlideNumberFieldAfterAParagraphBreakReplacesItsOwnStar() throws IOException {
+        Path pdf = convert("number-field-break.ppt", deck(p -> {
+            HSLFTextBox box = text(p.createSlide(), "A\r**", 100, 100, 300, 80);
+            byte[] field = new byte[12];
+            LittleEndian.putUShort(field, 2, 0x0FD8);
+            LittleEndian.putInt(field, 4, 4);
+            LittleEndian.putInt(field, 8, 3);
+            box.getTextParagraphs().get(0).getTextboxWrapper()
+                    .appendChildRecord(org.apache.poi.hslf.record.Record.createRecordForType(0x0FD8, field, 0, 12));
+        }));
+        assertTrue(pageText(pdf, 1).contains("*1"), pageText(pdf, 1));
+    }
+
+    @Test
     void rightToLeftParagraphsAlignToTheRight() throws IOException {
         Path pdf = convert("rtl.ppt", deck(p -> {
             HSLFSlide slide = p.createSlide();

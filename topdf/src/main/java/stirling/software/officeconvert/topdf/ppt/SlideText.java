@@ -85,6 +85,7 @@ final class SlideText implements IPdfBoxGraphics2DFontTextDrawer {
         FontRenderContext frc = env.getFontRenderContext();
         List<Piece> pieces = new ArrayList<>();
         float total = 0;
+        float reach = 0;
         float largest = 1;
         for (int i = it.getBeginIndex(); i < it.getEndIndex(); ) {
             it.setIndex(i);
@@ -112,17 +113,20 @@ final class SlideText implements IPdfBoxGraphics2DFontTextDrawer {
             if (!(size > 0 && size <= 10_000) || !Float.isFinite(advance)) {
                 continue;
             }
-            pieces.add(new Piece(text, face(font), size, (float) t.getTranslateY(), advance, color, underline, strike,
-                    link));
+            FontFace face = face(font);
+            pieces.add(new Piece(text, face, size, (float) t.getTranslateY(), advance, color, underline, strike, link));
+            if (face.symbolStandIn() && !FontFace.needsShaping(text)) {
+                reach = Math.max(reach, total + TextStyle.of(face, size).width(text));
+            }
             total += Math.max(0, advance);
             largest = Math.max(largest, size);
         }
-        if (pieces.stream().allMatch(p -> p.text().isBlank() && !p.underline() && !p.strike())) {
+        if (pieces.stream().allMatch(p -> p.text().isBlank())) {
             return;
         }
         float pad = 2 * largest;
         float height = 2 * pad;
-        PdfCanvas canvas = job.output().newForm(Math.max(1, total), height, pad);
+        PdfCanvas canvas = job.output().newForm(Math.max(1, Math.max(total, reach)), height, pad);
         try (canvas) {
             float x = 0;
             for (Piece p : pieces) {

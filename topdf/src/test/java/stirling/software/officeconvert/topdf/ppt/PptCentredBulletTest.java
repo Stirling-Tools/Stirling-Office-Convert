@@ -9,10 +9,12 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.function.Function;
 
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.rendering.PDFRenderer;
+import org.apache.poi.hslf.usermodel.HSLFGroupShape;
 import org.apache.poi.hslf.usermodel.HSLFSlideShow;
 import org.apache.poi.hslf.usermodel.HSLFTextBox;
 import org.apache.poi.hslf.usermodel.HSLFTextParagraph;
@@ -30,11 +32,33 @@ class PptCentredBulletTest {
 
     @Test
     void aCentredParagraphKeepsItsBulletBesideTheText() throws IOException {
+        int[] edges = edges(show -> {
+            HSLFTextBox box = show.createSlide().createTextBox();
+            box.setAnchor(new Rectangle2D.Double(100, 100, 400, 60));
+            return box;
+        });
+        assertTrue(edges[0] > 220, "bullet at x=" + edges[0]);
+    }
+
+    @Test
+    void aCentredParagraphInAScaledGroupKeepsItsBulletBesideTheText() throws IOException {
+        int[] edges = edges(show -> {
+            HSLFGroupShape group = show.createSlide().createGroup();
+            group.setAnchor(new Rectangle2D.Double(100, 100, 400, 60));
+            group.setInteriorAnchor(new Rectangle2D.Double(0, 0, 800, 120));
+            HSLFTextBox box = new HSLFTextBox(group);
+            box.setAnchor(new Rectangle2D.Double(0, 0, 800, 120));
+            group.addShape(box);
+            return box;
+        });
+        assertTrue(edges[0] > 220 && edges[1] < 400, "ink from x=" + edges[0] + " to " + edges[1]);
+    }
+
+    private int[] edges(Function<HSLFSlideShow, HSLFTextBox> make) throws IOException {
         byte[] ppt;
         try (HSLFSlideShow show = new HSLFSlideShow(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            HSLFTextBox box = show.createSlide().createTextBox();
+            HSLFTextBox box = make.apply(show);
             box.setText("Hello");
-            box.setAnchor(new Rectangle2D.Double(100, 100, 400, 60));
             for (HSLFTextParagraph p : box.getTextParagraphs()) {
                 p.setBullet(true);
                 p.setBulletChar('■');
@@ -56,15 +80,17 @@ class PptCentredBulletTest {
         try (PDDocument d = Loader.loadPDF(pdf.toFile())) {
             BufferedImage img = new PDFRenderer(d).renderImageWithDPI(0, 72);
             int first = -1;
-            for (int x = 100; x < 500 && first < 0; x++) {
+            int last = -1;
+            for (int x = 100; x < 600; x++) {
                 for (int y = 100; y < 160; y++) {
                     if ((img.getRGB(x, y) & 0xFF) < 128) {
-                        first = x;
+                        first = first < 0 ? x : first;
+                        last = x;
                         break;
                     }
                 }
             }
-            assertTrue(first > 220, "bullet at x=" + first);
+            return new int[] {first, last};
         }
     }
 }

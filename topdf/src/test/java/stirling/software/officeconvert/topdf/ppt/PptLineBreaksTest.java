@@ -1,5 +1,6 @@
 package stirling.software.officeconvert.topdf.ppt;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Color;
@@ -24,6 +25,8 @@ import org.junit.jupiter.api.io.TempDir;
 import stirling.software.officeconvert.topdf.OfficeToPdf;
 
 class PptLineBreaksTest {
+
+    private static final String LINE_BREAKS = new String(new char[] {11, 11});
 
     @TempDir
     Path dir;
@@ -70,5 +73,48 @@ class PptLineBreaksTest {
         assertTrue(line > 15, "one break " + line);
         assertTrue(Math.abs(two - 2 * line) <= 2 && Math.abs(three - 3 * line) <= 2,
                 line + " " + two + " " + three);
+    }
+
+    @Test
+    void aBlankLineInADecoratedRunHasNoUnderlineOrStrike() throws IOException {
+        assertEquals(ink(false), ink(true));
+    }
+
+    private int ink(boolean decorated) throws IOException {
+        byte[] ppt;
+        try (HSLFSlideShow show = new HSLFSlideShow(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            HSLFTextBox box = show.createSlide().createTextBox();
+            box.setText("X");
+            box.setAnchor(new Rectangle2D.Double(100, 50, 400, 400));
+            box.setVerticalAlignment(VerticalAlignment.TOP);
+            HSLFTextRun breaks = box.appendText(LINE_BREAKS, false);
+            breaks.setUnderlined(decorated);
+            breaks.setStrikethrough(decorated);
+            HSLFTextRun last = box.appendText("X", false);
+            last.setUnderlined(false);
+            last.setStrikethrough(false);
+            for (HSLFTextParagraph p : box.getTextParagraphs()) {
+                for (HSLFTextRun r : p.getTextRuns()) {
+                    r.setFontSize(20.0);
+                    r.setFontColor(Color.BLACK);
+                }
+            }
+            show.write(out);
+            ppt = out.toByteArray();
+        }
+        Path in = dir.resolve("decorated.ppt");
+        Files.write(in, ppt);
+        Path pdf = dir.resolve("decorated.pdf");
+        OfficeToPdf.convert(in, pdf);
+        try (PDDocument d = Loader.loadPDF(pdf.toFile())) {
+            BufferedImage img = new PDFRenderer(d).renderImageWithDPI(0, 72);
+            int dark = 0;
+            for (int y = 50; y < 450; y++) {
+                for (int x = 100; x < 500; x++) {
+                    dark += (img.getRGB(x, y) & 0xFF) < 128 ? 1 : 0;
+                }
+            }
+            return dark;
+        }
     }
 }

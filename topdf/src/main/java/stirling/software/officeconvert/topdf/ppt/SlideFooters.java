@@ -77,7 +77,6 @@ final class SlideFooters {
                 }
                 at += original.length();
             }
-            at++;
         }
     }
 

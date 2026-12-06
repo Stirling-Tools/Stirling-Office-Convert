@@ -261,7 +261,8 @@ public final class PptRenderer {
             if (family == null || family.equalsIgnoreCase(name)) {
                 continue;
             }
-            String layout = AwtLayout.family(name, face);
+            String layout = job.fonts().substitute(name) == null ? AwtLayout.family(name, face)
+                    : awtHas(family) ? family : null;
             if (layout == null) {
                 continue;
             }

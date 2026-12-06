@@ -562,15 +562,16 @@ final class TextStyles {
     }
 
     static boolean listStyleFill(XSLFTextRun r) {
+        CTTextCharacterProperties def = listStyleRun(r);
+        return def != null && (def.isSetSolidFill() || def.isSetGradFill() || def.isSetNoFill());
+    }
+
+    static CTTextCharacterProperties listStyleRun(XSLFTextRun r) {
         XmlObject shape = r.getParagraph().getParentShape().getXmlObject();
         CTTextBody body = shape instanceof CTShape sp && sp.isSetTxBody() ? sp.getTxBody() : null;
         CTTextListStyle list = body == null || !body.isSetLstStyle() ? null : body.getLstStyle();
         CTTextParagraphProperties level = list == null ? null : level(list, r.getParagraph().getIndentLevel());
-        if (level == null || !level.isSetDefRPr()) {
-            return false;
-        }
-        CTTextCharacterProperties def = level.getDefRPr();
-        return def.isSetSolidFill() || def.isSetGradFill() || def.isSetNoFill();
+        return level == null || !level.isSetDefRPr() ? null : level.getDefRPr();
     }
 
     private static boolean hyperlinkUsesTextColor(CTHyperlink h) {
