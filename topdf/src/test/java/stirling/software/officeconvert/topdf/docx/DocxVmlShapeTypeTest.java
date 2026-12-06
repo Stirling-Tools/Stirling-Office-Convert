@@ -36,4 +36,18 @@ class DocxVmlShapeTypeTest {
             assertEquals(0, ink);
         }
     }
+
+    @Test
+    void aShapesOwnFillSwitchOverridesItsShapeType() throws IOException {
+        String body = "<w:p><w:r><w:pict><v:shapetype id=\"plain\" coordsize=\"21600,21600\" o:spt=\"1\""
+                + " path=\"m,l,21600r21600,l21600,xe\" filled=\"f\" stroked=\"f\"/><v:shape id=\"box\""
+                + " style=\"position:absolute;margin-left:100pt;margin-top:100pt;width:100pt;height:100pt;"
+                + "mso-position-horizontal-relative:page;mso-position-vertical-relative:page\" type=\"#plain\">"
+                + "<v:fill on=\"t\" color=\"red\"/></v:shape></w:pict></w:r></w:p>";
+        DocxDoc.Rendered r = DocxDoc.render(dir, "fillon", new DocxDoc().body(body).bytes());
+        try (PDDocument d = Loader.loadPDF(r.pdf().toFile())) {
+            int rgb = new PDFRenderer(d).renderImageWithDPI(0, 72).getRGB(150, 150) & 0xFFFFFF;
+            assertEquals(0xFF0000, rgb);
+        }
+    }
 }

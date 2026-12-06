@@ -41,25 +41,26 @@ final class ShapeText {
             ops.add(new Op.Group(0, 0, t, null, List.of(new Op.Text(0, 0, a.text(), style))));
         }
         if (a.outline() != null) {
-            ops.add(new Op.Path(t.createTransformedShape(outline(face, a.text(), em)), null, a.outline()));
+            ops.add(new Op.Path(t.createTransformedShape(outline(face, a.text(), ctx)), null, a.outline()));
         }
     }
 
-    private static Path2D outline(FontFace face, String text, float em) {
+    private static Path2D outline(FontFace face, String text, Ctx ctx) {
         Path2D out = new Path2D.Float();
         float pen = 0;
-        float scale = SIZE / em;
         for (int i = 0; i < text.length(); ) {
             int cp = text.codePointAt(i);
             i += Character.charCount(cp);
-            int glyph = face.covers(cp) ? face.glyph(cp) : 0;
-            Shape g = glyph > 0 ? face.glyphOutline(glyph) : null;
+            FontFace f = face.covers(cp) || Character.isWhitespace(cp) ? face : ctx.fonts.fallback(cp, face);
+            int glyph = f.covers(cp) ? f.glyph(cp) : 0;
+            Shape g = glyph > 0 ? f.glyphOutline(glyph) : null;
             if (g != null) {
-                float skew = face.syntheticItalic() ? 0.2126f * scale : 0;
-                out.append(new AffineTransform(scale * face.glyphScale(cp), 0, -skew, scale, pen, 0)
+                float scale = SIZE / Math.max(1, f.metrics().unitsPerEm());
+                float skew = f.syntheticItalic() ? 0.2126f * scale : 0;
+                out.append(new AffineTransform(scale * f.glyphScale(cp), 0, -skew, scale, pen, 0)
                         .createTransformedShape(g), false);
             }
-            pen += face.advance(cp, SIZE);
+            pen += f.advance(cp, SIZE);
         }
         return out;
     }

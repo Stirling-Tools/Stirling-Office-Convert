@@ -244,8 +244,8 @@ final class StackLayout extends Region {
         }
         float top = Float.isNaN(pageTop) ? 0 : pageTop;
         float left = pageLeft();
-        FloatLayout.Frame frame = new FloatLayout.Frame(page.pageW, page.pageH, left, page.right - shift, page.top,
-                page.bottom, left, width);
+        FloatLayout.Frame frame = new FloatLayout.Frame(page.pageW, page.pageH, left, page.bodyRight() - shift,
+                page.top, page.bottom, left, width);
         Rectangle2D.Float b = Exclusions.wrapBox(d, FloatLayout.position(d, frame, paraX, top + paraTop));
         b.x -= left;
         b.y -= top;

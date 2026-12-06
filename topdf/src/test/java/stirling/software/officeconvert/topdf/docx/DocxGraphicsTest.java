@@ -106,6 +106,61 @@ class DocxGraphicsTest {
     }
 
     @Test
+    void aTextPathOnAnUntypedShapeKeepsItsDefaultOutline() throws IOException {
+        String art = "<w:p><w:r><w:pict><v:shape id=\"wu\" style=\"position:absolute;"
+                + "margin-left:100pt;margin-top:200pt;width:300pt;height:120pt;z-index:-1;"
+                + "mso-position-horizontal-relative:page;mso-position-vertical-relative:page\">"
+                + "<v:textpath style=\"font-family:&quot;Liberation Sans&quot;;font-size:1pt\" string=\"HOLD\"/>"
+                + "</v:shape></w:pict></w:r></w:p>";
+        BufferedImage page = raster(DocxDoc.render(dir, "wordart-untyped", doc().body(art + DocxDoc.p("Body")).bytes()));
+        int dark = 0;
+        for (int y = 200; y < 320; y++) {
+            for (int x = 100; x < 400; x++) {
+                dark += (page.getRGB(x, y) & 0xFF) < 128 ? 1 : 0;
+            }
+        }
+        assertTrue(dark > 300 && dark < 6000, "outline pixels " + dark);
+    }
+
+    @Test
+    void aClearTextPathFillLeavesWhatIsBehindIt() throws IOException {
+        String at = "position:absolute;margin-left:100pt;margin-top:200pt;width:300pt;height:120pt;"
+                + "mso-position-horizontal-relative:page;mso-position-vertical-relative:page;";
+        String art = "<w:p><w:r><w:pict><v:rect id=\"bk\" style=\"" + at + "z-index:-2\" fillcolor=\"black\""
+                + " stroked=\"f\"/></w:pict></w:r><w:r><w:pict><v:shape id=\"wc\" type=\"#_x0000_t136\" style=\"" + at
+                + "z-index:-1\" stroked=\"f\"><v:fill opacity=\"0\"/><v:textpath style=\"font-family:&quot;Liberation"
+                + " Sans&quot;;font-size:1pt\" string=\"HOLD\"/></v:shape></w:pict></w:r></w:p>";
+        BufferedImage page = raster(DocxDoc.render(dir, "wordart-clear", doc().body(art + DocxDoc.p("Body")).bytes()));
+        int light = 0;
+        for (int y = 205; y < 315; y++) {
+            for (int x = 105; x < 395; x++) {
+                light += (page.getRGB(x, y) & 0xFF) > 128 ? 1 : 0;
+            }
+        }
+        assertEquals(0, light, "light pixels over the black box");
+    }
+
+    @Test
+    void anUnknownPercentPatternFallsBackInsteadOfFailing() throws IOException {
+        for (String prst : new String[] {"pct999999999999", "pct101"}) {
+            String shape = "<w:p><w:r><w:drawing><wp:anchor distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\""
+                    + " simplePos=\"0\" relativeHeight=\"2\" behindDoc=\"0\" locked=\"0\" layoutInCell=\"1\""
+                    + " allowOverlap=\"1\"><wp:simplePos x=\"0\" y=\"0\"/><wp:positionH relativeFrom=\"page\">"
+                    + "<wp:posOffset>0</wp:posOffset></wp:positionH><wp:positionV relativeFrom=\"page\"><wp:posOffset>0"
+                    + "</wp:posOffset></wp:positionV><wp:extent cx=\"" + emu(200) + "\" cy=\"" + emu(100) + "\"/>"
+                    + "<wp:wrapNone/><wp:docPr id=\"3\" name=\"s\"/><a:graphic><a:graphicData"
+                    + " uri=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\"><wps:wsp><wps:spPr>"
+                    + "<a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"" + emu(200) + "\" cy=\"" + emu(100) + "\"/>"
+                    + "</a:xfrm><a:prstGeom prst=\"rect\"/><a:pattFill prst=\"" + prst + "\"><a:fgClr><a:srgbClr"
+                    + " val=\"000000\"/></a:fgClr><a:bgClr><a:srgbClr val=\"FFFFFF\"/></a:bgClr></a:pattFill>"
+                    + "</wps:spPr><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>"
+                    + "</w:p>";
+            DocxDoc.Rendered r = DocxDoc.render(dir, prst, doc().body(shape + DocxDoc.p("Body")).bytes());
+            assertTrue(r.text(1).contains("Body"), prst);
+        }
+    }
+
+    @Test
     void wordArtIsSetAtTheShapeHeightAndStretchedAcrossItsWidth() throws IOException {
         String art = "<w:p><w:r><w:pict><v:shape id=\"wa\" type=\"#_x0000_t136\" style=\"position:absolute;"
                 + "margin-left:100pt;margin-top:200pt;width:300pt;height:120pt;z-index:-1;"

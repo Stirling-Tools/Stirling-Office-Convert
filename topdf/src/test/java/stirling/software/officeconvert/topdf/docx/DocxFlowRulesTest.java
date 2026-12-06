@@ -82,6 +82,16 @@ class DocxFlowRulesTest {
     }
 
     @Test
+    void aFooterFrameAboveTheMarginIsPlacedFromTheMargin() throws IOException {
+        String frame = "<w:p><w:pPr><w:framePr w:hAnchor=\"text\" w:vAnchor=\"margin\" w:xAlign=\"center\""
+                + " w:y=\"-720\"/></w:pPr><w:r><w:t>Folio</w:t></w:r></w:p>" + DocxDoc.p("Issued");
+        String sect = "<w:sectPr><w:footerReference w:type=\"default\" r:id=\"rIdf1xml\"/>" + LETTER + "</w:sectPr>";
+        DocxDoc.Rendered r = DocxDoc.render(dir, "footneg", new DocxDoc().styles(DEFAULTS).footer("f1.xml", frame)
+                .body(DocxDoc.p("Body")).section(sect).bytes());
+        assertTrue(r.word("Folio").y() < 120, "above the top margin: " + r.word("Folio"));
+    }
+
+    @Test
     void aPageBreakJustBeforeANextPageSectionBreakLeavesNoEmptyPage() throws IOException {
         String body = DocxDoc.p("One") + "<w:p><w:r><w:br w:type=\"page\"/></w:r></w:p>"
                 + para("<w:sectPr>" + LETTER + "</w:sectPr>", "") + DocxDoc.p("Two");

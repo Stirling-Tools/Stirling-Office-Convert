@@ -58,8 +58,9 @@ final class FrameFlow {
         }
         float x = (page ? 0 : stack.pageLeft()) + align(f.attr("xAlign"), area - width, f.attr("x"));
         String vAnchor = f.attr("vAnchor", "text");
-        boolean level = stack.inFooter() && vAnchor.equals("margin") && f.attr("yAlign") == null
-                && Ooxml.twips(f.attr("y"), 0) < 1;
+        float offset = Ooxml.twips(f.attr("y"), 0);
+        boolean level = stack.inFooter() && vAnchor.equals("margin") && f.attr("yAlign") == null && offset >= 0
+                && offset < 1;
         if (level) {
             vAnchor = "text";
         }

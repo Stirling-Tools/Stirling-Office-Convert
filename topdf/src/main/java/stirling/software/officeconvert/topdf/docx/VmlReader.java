@@ -341,27 +341,29 @@ final class VmlReader {
         Color fill = null;
         boolean filled = Ooxml.flag(inherited(s, "filled"), true);
         XEl fillEl = s.child("v:fill");
-        if (fillEl != null && !Ooxml.flag(fillEl.attr("on"), true)) {
-            filled = false;
+        if (fillEl != null && fillEl.attr("on") != null) {
+            filled = Ooxml.flag(fillEl.attr("on"), true);
         }
+        XEl textPath = s.child("v:textpath");
+        boolean art = textPath != null && s.is("v:shape");
+        boolean white = false;
         if (filled) {
             fill = Colors.vml(s.attr("fillcolor"));
             if (fill == null && fillEl != null) {
                 fill = Colors.vml(fillEl.attr("color"));
             }
-            if (fill == null && s.attr("fillcolor") == null && !s.is("v:line") && s.attr("type") == null) {
+            if (fill == null && (art || s.attr("fillcolor") == null && !s.is("v:line") && s.attr("type") == null)) {
                 fill = Color.WHITE;
+                white = true;
             }
             if (fill != null && fillEl != null && fillEl.attr("opacity") != null) {
                 float o = fraction(fillEl.attr("opacity"));
                 fill = new Color(fill.getRed(), fill.getGreen(), fill.getBlue(), Math.round(Math.max(0, Math.min(1, o)) * 255));
             }
         }
-        XEl textPath = s.child("v:textpath");
-        if (textPath != null && s.is("v:shape")) {
-            boolean lined = fill == null || s.attr("strokecolor") != null || s.attr("strokeweight") != null;
-            return wordArt(textPath, fill == null && filled ? Color.WHITE : fill, lined ? stroke(s) : null, rot, fh,
-                    fv);
+        if (art) {
+            boolean lined = fill == null || white || s.attr("strokecolor") != null || s.attr("strokeweight") != null;
+            return wordArt(textPath, fill, lined ? stroke(s) : null, rot, fh, fv);
         }
         Stroke stroke = stroke(s);
         XEl strokeEl = s.child("v:stroke");
@@ -405,8 +407,8 @@ final class VmlReader {
         Stroke stroke = null;
         boolean stroked = Ooxml.flag(inherited(s, "stroked"), true);
         XEl strokeEl = s.child("v:stroke");
-        if (strokeEl != null && !Ooxml.flag(strokeEl.attr("on"), true)) {
-            stroked = false;
+        if (strokeEl != null && strokeEl.attr("on") != null) {
+            stroked = Ooxml.flag(strokeEl.attr("on"), true);
         }
         if (stroked) {
             Color c = Colors.vml(s.attr("strokecolor"));

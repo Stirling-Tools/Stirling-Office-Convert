@@ -466,7 +466,7 @@ final class DrawingReader {
         if (prst == null) {
             return 0.25;
         }
-        if (prst.matches("pct\\d+")) {
+        if (prst.matches("pct(5|10|20|25|30|40|50|60|70|75|80|90)")) {
             return Integer.parseInt(prst.substring(3)) / 100.0;
         }
         return switch (prst) {

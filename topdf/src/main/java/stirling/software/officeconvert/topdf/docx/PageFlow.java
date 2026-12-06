@@ -339,7 +339,7 @@ final class PageFlow extends Region {
         breakTop = false;
         balanceBottom = 0;
         if (ctx.settings.mirrorMargins && p.number % 2 == 0) {
-            p.shift = sect.right - sect.left - sect.gutter;
+            p.shift = sect.bodyRight() - sect.bodyLeft();
         }
         pages.add(p);
         page = p;
