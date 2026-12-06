@@ -59,6 +59,26 @@ class LegacyDrawingTest {
         }
     }
 
+    @Test
+    void aWindowWithANegativeHeightIsDrawnTurnedOver() throws IOException {
+        ByteArrayOutputStream records = new ByteArrayOutputStream();
+        record(records, 0x020B, 40, 0);
+        record(records, 0x020C, -40, 100);
+        record(records, 0x02FC, 0, 0x00FF, 0, 0);
+        record(records, 0x012D, 0);
+        record(records, 0x041B, 0, 100, 20, 0);
+        record(records, 0x0000);
+        byte[] body = records.toByteArray();
+        ByteBuffer b = ByteBuffer.allocate(18 + body.length).order(ByteOrder.LITTLE_ENDIAN);
+        b.putShort((short) 1).putShort((short) 9).putShort((short) 0x0300).putInt((18 + body.length) / 2)
+                .putShort((short) 1).putInt(9).putShort((short) 0).put(body);
+        try (PDDocument doc = new PDDocument()) {
+            DecodedPicture p = PictureDecoder.decode(doc, b.array());
+            String content = content(p);
+            assertTrue(content.contains("1 0 0 sc") || content.contains("1 0 0 rg"), content);
+        }
+    }
+
     private static String content(DecodedPicture p) throws IOException {
         try (InputStream in = p.form().getContents()) {
             return new String(in.readAllBytes(), StandardCharsets.ISO_8859_1);
