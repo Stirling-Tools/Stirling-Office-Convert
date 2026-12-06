@@ -161,6 +161,16 @@ public final class PptRenderer {
     // A slide POI cannot draw whole is drawn again shape by shape, leaving out only what fails
     private static List<PDFormXObject> draw(RenderJob job, HSLFSlide slide, SlideFooters footers, SlideText text,
             float w, float h) throws IOException {
+        SafeImageRenderer.pictureFilters(PictureLevels::filter);
+        try {
+            return drawSlide(job, slide, footers, text, w, h);
+        } finally {
+            SafeImageRenderer.pictureFilters(null);
+        }
+    }
+
+    private static List<PDFormXObject> drawSlide(RenderJob job, HSLFSlide slide, SlideFooters footers, SlideText text,
+            float w, float h) throws IOException {
         List<HSLFTextShape> extra = footerShapes(slide, footers);
         try {
             List<PDFormXObject> forms = new ArrayList<>();

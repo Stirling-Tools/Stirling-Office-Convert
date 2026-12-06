@@ -195,6 +195,24 @@ class PptRendererTest {
                 centre + " " + expected);
     }
 
+    @Test
+    void aWashedOutPictureIsDrawnFaint() throws IOException {
+        byte[] ppt = deck(p -> {
+            HSLFSlide slide = p.createSlide();
+            HSLFPictureShape pic = slide.createPicture(picture(p, Fixtures.png(20, 20, Color.BLACK), PictureType.PNG));
+            pic.setAnchor(new Rectangle2D.Double(100, 100, 200, 200));
+            pic.setEscherProperty(EscherPropertyTypes.BLIP__CONTRASTSETTING, 0x4CCD);
+            pic.setEscherProperty(EscherPropertyTypes.BLIP__BRIGHTNESSSETTING, 0x599A);
+            HSLFPictureShape plain = slide.createPicture(picture(p, Fixtures.png(20, 20, Color.RED), PictureType.PNG));
+            plain.setAnchor(new Rectangle2D.Double(400, 100, 200, 200));
+        });
+        BufferedImage page = convert("washout.ppt", ppt).render(0);
+        Color c = new Color(page.getRGB(200, 200));
+        assertEquals(195, c.getRed(), 12, c.toString());
+        assertEquals(c.getRed(), c.getBlue(), 2, c.toString());
+        assertEquals(Color.RED.getRGB(), page.getRGB(500, 200));
+    }
+
     private static byte[] photo(int w, int h) {
         BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
         Random random = new Random(7);
