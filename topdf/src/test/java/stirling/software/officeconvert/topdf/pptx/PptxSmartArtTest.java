@@ -241,6 +241,7 @@ class PptxSmartArtTest {
         org.junit.jupiter.api.Assertions.assertEquals(SmartArtLayout.Kind.COLUMN, SmartArtLayout.kind(base + "vList2"));
         org.junit.jupiter.api.Assertions.assertEquals(SmartArtLayout.Kind.GRID, SmartArtLayout.kind(base + "default#1"));
         org.junit.jupiter.api.Assertions.assertEquals(SmartArtLayout.Kind.TREE, SmartArtLayout.kind(base + "orgChart1"));
+        org.junit.jupiter.api.Assertions.assertEquals(SmartArtLayout.Kind.CHEVRON, SmartArtLayout.kind(base + "chevron1"));
         org.junit.jupiter.api.Assertions.assertEquals(SmartArtLayout.Kind.SIDEWAYS_TREE,
                 SmartArtLayout.kind(base + "hierarchy2"));
         org.junit.jupiter.api.Assertions.assertEquals(SmartArtLayout.Kind.GRID, SmartArtLayout.kind(base + "arrow2"));

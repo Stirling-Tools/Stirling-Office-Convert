@@ -64,6 +64,7 @@ final class SmartArtLayout {
         ROW,
         COLUMN,
         GRID,
+        CHEVRON,
         TREE,
         SIDEWAYS_TREE
     }
@@ -113,7 +114,8 @@ final class SmartArtLayout {
     enum Form {
         ELLIPSE,
         ROUNDED,
-        SQUARE
+        SQUARE,
+        CHEVRON
     }
 
     record Box(float x, float y, float w, float h, Form form) {}
@@ -209,6 +211,9 @@ final class SmartArtLayout {
         if (n.startsWith("vlist") || n.startsWith("verticalcurvedlist") || n.startsWith("list")
                 || n.startsWith("vprocess") || n.startsWith("process2")) {
             return Kind.COLUMN;
+        }
+        if (n.equals("chevron1") || n.startsWith("chevron1#")) {
+            return Kind.CHEVRON;
         }
         if (n.startsWith("process") || n.startsWith("chevron") || n.startsWith("hlist") || n.startsWith("plist")
                 || n.startsWith("hprocess")) {
@@ -657,6 +662,17 @@ final class SmartArtLayout {
             return;
         }
         int n = top.size();
+        if (kind == Kind.CHEVRON) {
+            float cw = w / (n - (n - 1) * 0.08f);
+            float ch = Math.min(h, cw * 0.4f);
+            float y0 = y + (h - ch) / 2;
+            List<Box> arrows = new ArrayList<>();
+            for (int i = 0; i < n; i++) {
+                arrows.add(new Box(x + i * cw * 0.92f, y0, cw, ch, Form.CHEVRON));
+            }
+            nodes(top, arrows, true);
+            return;
+        }
         int cols = kind == Kind.ROW ? n : 1;
         int rows = (n + cols - 1) / cols;
         float gap = 0.1f;
@@ -783,6 +799,17 @@ final class SmartArtLayout {
                 canvas.ellipse(b.x(), b.y(), b.w(), b.h(), paint, line);
             } else if (b.form() == Form.SQUARE) {
                 canvas.rect(b.x(), b.y(), b.w(), b.h(), paint, line);
+            } else if (b.form() == Form.CHEVRON) {
+                float d = Math.min(b.h() / 2, b.w() / 3);
+                java.awt.geom.Path2D.Float arrow = new java.awt.geom.Path2D.Float();
+                arrow.moveTo(b.x(), b.y());
+                arrow.lineTo(b.x() + b.w() - d, b.y());
+                arrow.lineTo(b.x() + b.w(), b.y() + b.h() / 2);
+                arrow.lineTo(b.x() + b.w() - d, b.y() + b.h());
+                arrow.lineTo(b.x(), b.y() + b.h());
+                arrow.lineTo(b.x() + d, b.y() + b.h() / 2);
+                arrow.closePath();
+                canvas.draw(arrow, paint, line);
             } else {
                 float r = Math.min(b.w(), b.h()) * 0.1f;
                 canvas.roundRect(b.x(), b.y(), b.w(), b.h(), r, r, paint, line);
