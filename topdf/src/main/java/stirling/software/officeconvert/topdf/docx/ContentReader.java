@@ -24,6 +24,7 @@ final class ContentReader {
         final StringBuilder cached = new StringBuilder();
         List<Inline> resultOut;
         int resultSize;
+        XEl ffData;
     }
 
     private final DocxPackage pkg;
@@ -681,6 +682,7 @@ final class ContentReader {
                 if (fields.size() < 32) {
                     FieldState f = new FieldState();
                     f.rp = rp;
+                    f.ffData = k.child("w:ffData");
                     fields.push(f);
                 }
             }
@@ -703,7 +705,10 @@ final class ContentReader {
                         out.subList(f.resultSize, out.size()).clear();
                     }
                     boolean empty = !result || f.resultOut == out && out.size() == f.resultSize;
-                    if (empty && "EQ".equals(f.name) && !inInstruction() && computedParentAllowsOutput()) {
+                    String box = empty && "FORMCHECKBOX".equals(f.name) ? checkBox(f.ffData) : null;
+                    if (box != null && !inInstruction() && computedParentAllowsOutput()) {
+                        text(box, f.rp, out, fieldLinkInScope(link));
+                    } else if (empty && "EQ".equals(f.name) && !inInstruction() && computedParentAllowsOutput()) {
                         equation(f, out, fieldLinkInScope(link));
                     } else if (!result && "AUTONUM".equals(f.name) && !inInstruction() && computedParentAllowsOutput()) {
                         text(++autonum + autonumSeparator(f.instr.toString()), f.rp, out, fieldLinkInScope(link));
@@ -726,6 +731,17 @@ final class ContentReader {
 
     private static boolean resultHidden(String name) {
         return name.equals("SET") || name.equals("ASK");
+    }
+
+    private static String checkBox(XEl ffData) {
+        XEl box = ffData == null ? null : ffData.child("w:checkBox");
+        if (box == null) {
+            return null;
+        }
+        XEl checked = box.child("w:checked");
+        XEl def = box.child("w:default");
+        boolean on = checked != null ? Ooxml.on(checked) : def != null && Ooxml.on(def);
+        return on ? "\u2612" : "\u2610";
     }
 
     private boolean computedParentAllowsOutput() {

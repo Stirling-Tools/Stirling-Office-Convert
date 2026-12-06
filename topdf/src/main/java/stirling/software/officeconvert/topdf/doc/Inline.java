@@ -45,7 +45,7 @@ final class Inline {
                 }
                 char ch = src.charAt(cp);
                 switch (ch) {
-                    case '\u0013' -> fields.begin();
+                    case '\u0013' -> fields.begin(chp.getFcPic());
                     case '\u0014' -> separate(rPr);
                     case '\u0015' -> end(rPr);
                     default -> {
@@ -174,6 +174,10 @@ final class Inline {
         if (f != null && f.open) {
             element(rPr, "<w:fldChar w:fldCharType=\"end\"/>");
             f.open = false;
+        }
+        String box = f != null && !f.separated && fields.visible() ? Fields.checkBox(f, story.c.formData()) : null;
+        if (box != null) {
+            element(rPr, "<w:t xml:space=\"preserve\">" + box + "</w:t>");
         }
         if (f != null && !f.separated && fields.visible() && Fields.drawnWithoutResult(f)) {
             element(rPr, "<w:fldChar w:fldCharType=\"begin\"/>");

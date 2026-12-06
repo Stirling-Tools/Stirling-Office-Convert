@@ -37,6 +37,20 @@ final class Conv {
 
     private int ticks;
 
+    private byte[] formData;
+
+    byte[] formData() {
+        if (formData == null) {
+            try {
+                formData = src.doc.getDataStream();
+            } catch (RuntimeException e) {
+                formData = null;
+            }
+            formData = formData == null ? new byte[0] : formData;
+        }
+        return formData;
+    }
+
     Conv(Source src, Zip zip) {
         this.src = src;
         this.zip = zip;
