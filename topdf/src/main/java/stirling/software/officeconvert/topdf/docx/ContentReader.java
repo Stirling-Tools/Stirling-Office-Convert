@@ -505,6 +505,10 @@ final class ContentReader {
             return;
         }
         if (resultHidden(name)) {
+            List<Inline> hidden = new ArrayList<>();
+            inline(k.kids, hidden, paraRun, link);
+            hidden.removeIf(i -> !(i instanceof Inline.Bookmark));
+            out.addAll(hidden);
             return;
         }
         Inline.Link inner = name.equals("HYPERLINK") ? fieldLink(instr) : null;
@@ -661,7 +665,10 @@ final class ContentReader {
         RunProps rp = runProps(r.child("w:rPr"), paraRun);
         for (XEl k : r.kids) {
             switch (k.name) {
-                case "w:fldChar" -> fieldChar(k, rp, out, link);
+                case "w:fldChar" -> {
+                    fieldChar(k, rp, out, link);
+                    rp = runProps(r.child("w:rPr"), paraRun);
+                }
                 case "w:instrText" -> {
                     if (!fields.isEmpty() && !fields.peek().separated) {
                         FieldState f = fields.peek();
@@ -702,7 +709,7 @@ final class ContentReader {
                         separate(f);
                     }
                     if (result && resultHidden(f.name) && f.resultOut == out && out.size() >= f.resultSize) {
-                        out.subList(f.resultSize, out.size()).clear();
+                        out.subList(f.resultSize, out.size()).removeIf(i -> !(i instanceof Inline.Bookmark));
                     }
                     boolean empty = !result || f.resultOut == out && out.size() == f.resultSize;
                     String box = empty && "FORMCHECKBOX".equals(f.name) ? checkBox(f.ffData) : null;
@@ -763,7 +770,7 @@ final class ContentReader {
 
     private boolean computedParentAllowsOutput() {
         for (FieldState f : fields) {
-            if (f.computed) {
+            if (f.computed || f.separated && resultHidden(f.name)) {
                 return false;
             }
         }
@@ -787,12 +794,7 @@ final class ContentReader {
         if (inInstruction()) {
             return true;
         }
-        for (FieldState f : fields) {
-            if (f.computed) {
-                return true;
-            }
-        }
-        return false;
+        return !computedParentAllowsOutput();
     }
 
     private void cache(String text, RunProps rp) {

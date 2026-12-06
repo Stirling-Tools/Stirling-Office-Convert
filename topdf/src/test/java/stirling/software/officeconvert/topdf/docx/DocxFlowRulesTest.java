@@ -9,6 +9,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.file.Path;
 
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotation;
+import org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -57,6 +60,28 @@ class DocxFlowRulesTest {
                         + "<w:r><w:t>After</w:t></w:r></w:p>").bytes());
         assertTrue(r.text().contains("Before After"), r.text());
         assertFalse(r.text().contains("Hidden") || r.text().contains("Prompt"), r.text());
+    }
+
+    @Test
+    void setResultsAcrossParagraphsStayHiddenAndKeepTheirBookmarks() throws IOException {
+        String body = "<w:p>" + run("Before ") + "<w:r><w:fldChar w:fldCharType=\"begin\"/></w:r><w:r><w:instrText>"
+                + " SET total 10 </w:instrText></w:r><w:r><w:fldChar w:fldCharType=\"separate\"/></w:r>" + run("HiddenOne")
+                + "</w:p><w:p><w:bookmarkStart w:id=\"1\" w:name=\"markOne\"/>" + run("HiddenTwo")
+                + "<w:r><w:fldChar w:fldCharType=\"end\"/></w:r>" + run("After") + "</w:p>"
+                + "<w:p><w:fldSimple w:instr=\" SET other 5 \"><w:bookmarkStart w:id=\"2\" w:name=\"markTwo\"/>"
+                + run("HiddenThree") + "</w:fldSimple></w:p>"
+                + "<w:p><w:hyperlink w:anchor=\"markOne\">" + run("JumpOne") + "</w:hyperlink></w:p>"
+                + "<w:p><w:hyperlink w:anchor=\"markTwo\">" + run("JumpTwo") + "</w:hyperlink></w:p>";
+        DocxDoc.Rendered r = render("setparas", "", body);
+        assertTrue(r.text().contains("Before") && r.text().contains("After") && r.text().contains("JumpTwo"), r.text());
+        assertFalse(r.text().contains("Hidden"), r.text());
+        int links = 0;
+        try (PDDocument d = r.open()) {
+            for (PDAnnotation a : d.getPage(0).getAnnotations()) {
+                links += a instanceof PDAnnotationLink ? 1 : 0;
+            }
+        }
+        assertEquals(2, links);
     }
 
     @Test

@@ -106,7 +106,11 @@ final class Conv {
     }
 
     boolean full(StringBuilder part) {
-        if (part.length() > MAX_PART_CHARS) {
+        return full(part.length());
+    }
+
+    boolean full(long chars) {
+        if (chars > MAX_PART_CHARS) {
             if (!truncated) {
                 truncated = true;
                 lost = true;

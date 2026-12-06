@@ -33,6 +33,8 @@ final class Fields {
 
         String name;
         int formData = -1;
+
+        boolean shown;
     }
 
     private final Deque<Frame> stack = new ArrayDeque<>();
@@ -90,6 +92,21 @@ final class Fields {
                 }
                 return;
             }
+        }
+    }
+
+    void picture(int fc) {
+        for (Frame f : stack) {
+            if (!f.separated) {
+                f.formData = fc;
+                return;
+            }
+        }
+    }
+
+    void shown() {
+        for (Frame f : stack) {
+            f.shown = true;
         }
     }
 

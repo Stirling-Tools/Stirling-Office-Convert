@@ -47,9 +47,12 @@ final class Inline {
                 switch (ch) {
                     case '\u0013' -> fields.begin(chp.getFcPic());
                     case '\u0014' -> separate(rPr);
-                    case '\u0015' -> end(rPr);
+                    case '\u0015' -> end(rPr, deleted);
                     default -> {
                         if (!fields.visible()) {
+                            if (ch == '\u0001' && special) {
+                                fields.picture(chp.getFcPic());
+                            }
                             fields.code(ch);
                         } else if (!deleted) {
                             character(ch, cp, special, chp, rPr);
@@ -75,6 +78,7 @@ final class Inline {
     }
 
     private void character(char ch, int cp, boolean special, CharacterProperties chp, String rPr) throws IOException {
+        fields.shown();
         Fields.Frame l = fields.link();
         if (l != link) {
             flush();
@@ -169,15 +173,15 @@ final class Inline {
         f.open = true;
     }
 
-    private void end(String rPr) {
+    private void end(String rPr, boolean deleted) {
         Fields.Frame f = fields.end();
         if (f != null && f.open) {
             element(rPr, "<w:fldChar w:fldCharType=\"end\"/>");
             f.open = false;
         }
-        String box = f != null && !f.separated && fields.visible() ? Fields.checkBox(f, story.c.formData()) : null;
-        String choice = box == null && f != null && !f.separated && fields.visible()
-                ? Fields.dropDownChoice(f, story.c.formData()) : null;
+        boolean value = f != null && !f.shown && !deleted && fields.visible();
+        String box = value ? Fields.checkBox(f, story.c.formData()) : null;
+        String choice = box == null && value ? Fields.dropDownChoice(f, story.c.formData()) : null;
         if (box != null) {
             element(rPr, "<w:t xml:space=\"preserve\">" + box + "</w:t>");
         } else if (choice != null) {

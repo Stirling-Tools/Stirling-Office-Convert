@@ -50,6 +50,33 @@ class DocxTocHyperlinkTest {
         }
     }
 
+    @Test
+    void delimitersInsideARunSwitchTheHyperlinkStyleForTheTextAfterThem() throws IOException {
+        String rPr = "<w:rPr><w:rStyle w:val=\"Hyperlink\"/><w:sz w:val=\"48\"/></w:rPr>";
+        String body = "<w:p><w:r><w:fldChar w:fldCharType=\"begin\"/></w:r><w:r><w:instrText xml:space=\"preserve\">"
+                + " TOC \\o \"1-3\" \\h \\z \\u </w:instrText></w:r><w:r>" + rPr + "<w:fldChar w:fldCharType=\"separate\"/>"
+                + "<w:t>Contents</w:t></w:r></w:p><w:p><w:r>" + rPr + "<w:fldChar w:fldCharType=\"end\"/>"
+                + "<w:t>Elsewhere</w:t></w:r></w:p>";
+        String style = "<w:style w:type=\"character\" w:styleId=\"Hyperlink\"><w:name w:val=\"Hyperlink\"/>"
+                + "<w:rPr><w:color w:val=\"0000FF\"/><w:u w:val=\"single\"/></w:rPr></w:style>";
+        DocxDoc.Rendered r = DocxDoc.render(dir, "tocrun", new DocxDoc().styles(style).body(body).bytes());
+        float toc = -1;
+        float other = -1;
+        for (DocxDoc.Word w : r.words()) {
+            if (w.text().startsWith("Contents")) {
+                toc = w.y();
+            } else if (w.text().startsWith("Elsewhere")) {
+                other = w.y();
+            }
+        }
+        assertTrue(toc > 0 && other > 0, toc + " " + other);
+        try (PDDocument d = Loader.loadPDF(r.pdf().toFile())) {
+            BufferedImage img = new PDFRenderer(d).renderImageWithDPI(0, 72);
+            assertEquals(0, blue(img, toc));
+            assertTrue(blue(img, other) > 20);
+        }
+    }
+
     private static int blue(BufferedImage img, float baseline) {
         int n = 0;
         for (int y = Math.max(0, (int) baseline - 24); y < Math.min(img.getHeight(), (int) baseline + 6); y++) {

@@ -1,5 +1,6 @@
 package stirling.software.officeconvert.topdf.doc;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -30,5 +31,39 @@ class DocFormCheckboxTest {
                 WordFixture.run("\u0015", Sprms.special()), WordFixture.run(" end")), 0).build();
         String xml = DocTest.body(doc);
         assertTrue(xml.contains("☒"), xml);
+    }
+
+    @Test
+    void theFormDataPointerOnThePictureCharacterIsUsed() throws IOException {
+        byte[] data = new byte[240];
+        System.arraycopy(formData(false), 0, data, 0, 120);
+        System.arraycopy(formData(true), 0, data, 120, 120);
+        byte[] doc = new WordFixture().data(data).para(List.of(WordFixture.run("Agree "),
+                WordFixture.run("\u0013", Sprms.special()), WordFixture.run(" FORMCHECKBOX "),
+                WordFixture.run("\u0001", Sprms.special(), Sprms.u32(0x6A03, 120)),
+                WordFixture.run("\u0015", Sprms.special()), WordFixture.run(" end")), 0).build();
+        String xml = DocTest.body(doc);
+        assertTrue(xml.contains("☒") && !xml.contains("☐"), xml);
+    }
+
+    @Test
+    void aSeparatedCheckBoxWithAnEmptyResultShowsItsState() throws IOException {
+        byte[] doc = new WordFixture().data(formData(true)).para(List.of(WordFixture.run("Agree "),
+                WordFixture.run("\u0013", Sprms.special(), Sprms.u32(0x6A03, 0)), WordFixture.run(" FORMCHECKBOX "),
+                WordFixture.run("\u0014", Sprms.special()), WordFixture.run("\u0015", Sprms.special()),
+                WordFixture.run(" end")), 0).build();
+        String xml = DocTest.body(doc);
+        assertTrue(xml.contains("☒"), xml);
+    }
+
+    @Test
+    void aDeletedCheckBoxShowsNothing() throws IOException {
+        byte[] del = Sprms.u8(0x0800, 1);
+        byte[] doc = new WordFixture().data(formData(true)).para(List.of(WordFixture.run("Agree "),
+                WordFixture.run("\u0013", Sprms.special(), Sprms.u32(0x6A03, 0), del),
+                WordFixture.run(" FORMCHECKBOX ", del), WordFixture.run("\u0015", Sprms.special(), del),
+                WordFixture.run(" end")), 0).build();
+        String xml = DocTest.body(doc);
+        assertFalse(xml.contains("☒") || xml.contains("☐"), xml);
     }
 }

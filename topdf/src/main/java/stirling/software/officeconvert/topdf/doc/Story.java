@@ -83,8 +83,8 @@ final class Story {
         int i = from;
         while (i < to) {
             c.checkpoint();
-            if (c.full(out)) {
-                return;
+            if (c.full((long) out.length() + carried.length())) {
+                break;
             }
             Par p = ps.get(i);
             if (p.level() > depth) {
