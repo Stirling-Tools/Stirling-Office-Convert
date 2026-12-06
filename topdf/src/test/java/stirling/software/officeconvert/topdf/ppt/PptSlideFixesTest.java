@@ -33,6 +33,7 @@ import org.apache.poi.ddf.EscherArrayProperty;
 import org.apache.poi.ddf.EscherPropertyTypes;
 import org.apache.poi.hslf.record.SlideAtomLayout;
 import org.apache.poi.hslf.usermodel.HSLFAutoShape;
+import org.apache.poi.hslf.usermodel.HSLFBackground;
 import org.apache.poi.hslf.usermodel.HSLFFill;
 import org.apache.poi.hslf.usermodel.HSLFFreeformShape;
 import org.apache.poi.hslf.usermodel.HSLFShape;
@@ -398,6 +399,75 @@ class PptSlideFixesTest {
                 Color c = new Color(img.getRGB(90 + 130 * i, 350));
                 assertTrue(c.getRed() + c.getGreen() + c.getBlue() > 150, types[i] + " " + c);
             }
+        }
+    }
+
+    @Test
+    void aMasterBackgroundShadeColourTableIsTurnedOnce() throws IOException {
+        byte[] ppt = deck(p -> {
+            p.createSlide();
+            HSLFBackground bg = p.getSlideMasters().get(0).getBackground();
+            HSLFFill f = bg.getFill();
+            f.setFillType(7);
+            f.setForegroundColor(Color.RED);
+            f.setBackgroundColor(Color.BLUE);
+            bg.setEscherProperty(EscherPropertyTypes.FILL__FOCUS, 100);
+            EscherArrayProperty table = new EscherArrayProperty(EscherPropertyTypes.FILL__SHADECOLORS, true, 0);
+            table.setNumberOfElementsInArray(2);
+            table.setNumberOfElementsInMemory(2);
+            table.setSizeOfElements(8);
+            int[][] entries = {{0x0000FF, 0}, {0xFF0000, 0x10000}};
+            for (int i = 0; i < entries.length; i++) {
+                byte[] e = new byte[8];
+                LittleEndian.putInt(e, 0, entries[i][0]);
+                LittleEndian.putInt(e, 4, entries[i][1]);
+                table.setElement(i, e);
+            }
+            bg.getEscherOptRecord().addEscherProperty(table);
+            bg.getEscherOptRecord().sortProperties();
+        });
+        Path pdf = convert("master-table.ppt", ppt);
+        try (PDDocument d = Loader.loadPDF(pdf.toFile())) {
+            java.awt.image.BufferedImage img = new org.apache.pdfbox.rendering.PDFRenderer(d).renderImageWithDPI(0, 72);
+            Color top = new Color(img.getRGB(360, 5));
+            Color bottom = new Color(img.getRGB(360, 535));
+            assertTrue(top.getRed() > top.getBlue() && bottom.getBlue() > bottom.getRed(), top + " " + bottom);
+        }
+    }
+
+    @Test
+    void aShadeColourTableStartsAtTheFarEndForAFullFocus() throws IOException {
+        byte[] ppt = deck(p -> {
+            HSLFSlide slide = p.createSlide();
+            HSLFAutoShape r = new HSLFAutoShape(ShapeType.RECT);
+            r.setAnchor(new Rectangle2D.Double(100, 100, 400, 200));
+            r.setLineColor(null);
+            HSLFFill f = r.getFill();
+            f.setFillType(7);
+            f.setForegroundColor(Color.RED);
+            f.setBackgroundColor(Color.BLUE);
+            r.setEscherProperty(EscherPropertyTypes.FILL__FOCUS, 100);
+            EscherArrayProperty table = new EscherArrayProperty(EscherPropertyTypes.FILL__SHADECOLORS, true, 0);
+            table.setNumberOfElementsInArray(2);
+            table.setNumberOfElementsInMemory(2);
+            table.setSizeOfElements(8);
+            int[][] entries = {{0x0000FF, 0}, {0xFF0000, 0x10000}};
+            for (int i = 0; i < entries.length; i++) {
+                byte[] e = new byte[8];
+                LittleEndian.putInt(e, 0, entries[i][0]);
+                LittleEndian.putInt(e, 4, entries[i][1]);
+                table.setElement(i, e);
+            }
+            r.getEscherOptRecord().addEscherProperty(table);
+            r.getEscherOptRecord().sortProperties();
+            slide.addShape(r);
+        });
+        Path pdf = convert("shade-table.ppt", ppt);
+        try (PDDocument d = Loader.loadPDF(pdf.toFile())) {
+            java.awt.image.BufferedImage img = new org.apache.pdfbox.rendering.PDFRenderer(d).renderImageWithDPI(0, 72);
+            Color top = new Color(img.getRGB(300, 110));
+            Color bottom = new Color(img.getRGB(300, 290));
+            assertTrue(top.getRed() > top.getBlue() && bottom.getBlue() > bottom.getRed(), top + " " + bottom);
         }
     }
 
