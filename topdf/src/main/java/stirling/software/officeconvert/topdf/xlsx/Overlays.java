@@ -10,6 +10,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Consumer;
 
 import javax.xml.namespace.QName;
 
@@ -348,8 +349,11 @@ final class Overlays {
                 XmlObject[] sqref = cf.selectPath(NS + "./xm:sqref");
                 List<CellRangeAddress> ranges = ranges(List.of(sqref.length == 0 ? "" : text(sqref[0])));
                 for (XmlObject r : cf.selectPath(NS + "./x14:cfRule")) {
+                    if (rules.size() > 1000) {
+                        return;
+                    }
                     CTCfRule rule = extendedRule(r, grid);
-                    if (rule != null && rules.size() <= 1000) {
+                    if (rule != null) {
                         rules.add(new Object[] {rule, ranges});
                     }
                 }
@@ -370,6 +374,13 @@ final class Overlays {
         }
     }
 
+    private static void flag(XmlObject r, String name, Consumer<Boolean> set) {
+        String v = attribute(r, name).strip();
+        if (!v.isEmpty()) {
+            set.accept(v.equals("1") || v.equalsIgnoreCase("true"));
+        }
+    }
+
     private CTCfRule extendedRule(XmlObject r, Grid grid) {
         XmlObject[] dxf = r.selectPath(NS + "./x14:dxf");
         STCfType.Enum type = STCfType.Enum.forString(attribute(r, "type"));
@@ -386,6 +397,16 @@ final class Overlays {
             }
             String priority = attribute(r, "priority");
             rule.setPriority(Integer.parseInt(priority.isEmpty() ? "0" : priority));
+            flag(r, "aboveAverage", rule::setAboveAverage);
+            flag(r, "equalAverage", rule::setEqualAverage);
+            flag(r, "bottom", rule::setBottom);
+            flag(r, "percent", rule::setPercent);
+            if (!attribute(r, "stdDev").isEmpty()) {
+                rule.setStdDev(Integer.parseInt(attribute(r, "stdDev")));
+            }
+            if (!attribute(r, "rank").isEmpty()) {
+                rule.setRank(Long.parseLong(attribute(r, "rank")));
+            }
             List<String> formulas = new ArrayList<>();
             for (XmlObject f : r.selectPath(NS + "./xm:f")) {
                 formulas.add(text(f));

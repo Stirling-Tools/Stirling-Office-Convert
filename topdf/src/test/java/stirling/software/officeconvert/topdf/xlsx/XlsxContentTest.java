@@ -323,6 +323,42 @@ class XlsxContentTest {
     }
 
     @Test
+    void extendedAverageAndRankRulesKeepTheirSelection() throws Exception {
+        String styles = "<fonts count=\"1\"><font><sz val=\"11\"/><name val=\"Arial\"/></font></fonts><fills count=\"2\">"
+                + "<fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill>"
+                + "</fills><borders count=\"1\"><border/></borders><cellXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\""
+                + " fillId=\"0\" borderId=\"0\"/></cellXfs>";
+        String dxf = "<x14:dxf><fill><patternFill><bgColor rgb=\"FFFF0000\"/></patternFill></fill></x14:dxf>";
+        String ext = "<extLst><ext uri=\"{78C0D931-6437-407d-A8EE-F0AAD7539E65}\" xmlns:x14=\"http://schemas.microsoft"
+                + ".com/office/spreadsheetml/2009/9/main\"><x14:conditionalFormattings><x14:conditionalFormatting"
+                + " xmlns:xm=\"http://schemas.microsoft.com/office/excel/2006/main\"><x14:cfRule type=\"aboveAverage\""
+                + " priority=\"1\" aboveAverage=\"0\">" + dxf + "</x14:cfRule><xm:sqref>A1:A3</xm:sqref>"
+                + "</x14:conditionalFormatting><x14:conditionalFormatting xmlns:xm=\"http://schemas.microsoft.com/office"
+                + "/excel/2006/main\"><x14:cfRule type=\"top10\" priority=\"2\" rank=\"1\" bottom=\"1\">" + dxf
+                + "</x14:cfRule><xm:sqref>B1:B20</xm:sqref></x14:conditionalFormatting>"
+                + "</x14:conditionalFormattings></ext></extLst>";
+        StringBuilder data = new StringBuilder("<sheetData>");
+        for (int i = 1; i <= 20; i++) {
+            data.append("<row r=\"").append(i).append("\">");
+            if (i <= 3) {
+                data.append(RawXlsx.number("A" + i, 0, Integer.toString(i * 11)));
+            }
+            data.append(RawXlsx.number("B" + i, 0, Integer.toString(100 + i))).append("</row>");
+        }
+        data.append("</sheetData>");
+        RawXlsx x = new RawXlsx().styles(styles).sheet("S", data + ext);
+        Path in = stirling.software.officeconvert.topdf.testing.Fixtures.write(dir, "x14avg.xlsx", x.bytes());
+        Path out = dir.resolve("x14avg.pdf");
+        stirling.software.officeconvert.topdf.OfficeToPdf.convert(in, out);
+        java.awt.image.BufferedImage img = page(out);
+        for (String word : new String[] {"11", "22", "33", "101", "102", "120"}) {
+            int[] at = find(img, word, out);
+            java.awt.Color c = at(img, at[0] - 2, at[1]);
+            assertEquals(word.equals("11") || word.equals("101"), c.getGreen() < 100, word + " " + c);
+        }
+    }
+
+    @Test
     void aConditionalNumberFormatRewritesTheMatchedValues() throws Exception {
         String styles = "<fonts count=\"1\"><font><sz val=\"11\"/><name val=\"Arial\"/></font></fonts><fills count=\"2\">"
                 + "<fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill>"
