@@ -1,0 +1,51 @@
+package stirling.software.officeconvert.topdf.xlsx;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+
+import java.awt.image.BufferedImage;
+import java.nio.file.Path;
+
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.rendering.PDFRenderer;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class AlternateContentStylesTest {
+
+    @TempDir
+    Path dir;
+
+    private static final String HEAD = "<fonts count=\"1\"><font><sz val=\"11\"/><name val=\"Calibri\"/></font></fonts>"
+            + "<fills count=\"2\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill"
+            + " patternType=\"gray125\"/></fill></fills><borders count=\"2\"><border/>";
+
+    private static final String TAIL = "</borders><cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\""
+            + " borderId=\"0\"/></cellStyleXfs><cellXfs count=\"2\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\""
+            + " borderId=\"0\" xfId=\"0\"/><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"1\" xfId=\"0\""
+            + " applyBorder=\"1\"/></cellXfs>";
+
+    private static final String BORDER = "<border><top style=\"thick\"/></border>";
+
+    private static final String SHEET = "<sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>Top</t></is></c>"
+            + "</row><row r=\"2\"><c r=\"A2\" s=\"1\" t=\"inlineStr\"><is><t>Ruled</t></is></c></row></sheetData>";
+
+    private int[] pixels(String name, String borders) throws Exception {
+        byte[] xlsx = new RawXlsx().styles(HEAD + borders + TAIL).sheet("S", SHEET).bytes();
+        XlsxTesting.convert(dir, name, xlsx);
+        try (PDDocument doc = Loader.loadPDF(dir.resolve(name + ".pdf").toFile())) {
+            BufferedImage img = new PDFRenderer(doc).renderImage(0, 1.5f);
+            return img.getRGB(0, 0, img.getWidth(), img.getHeight(), null, 0, img.getWidth());
+        }
+    }
+
+    @Test
+    void aStyleInsideAlternateContentKeepsItsFallback() throws Exception {
+        int[] plain = pixels("plain.xlsx", BORDER);
+        int[] wrapped = pixels("wrapped.xlsx", "<mc:AlternateContent"
+                + " xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\"><mc:Choice Requires=\"hs\">"
+                + "<border><top style=\"thick\"/></border></mc:Choice><mc:Fallback>" + BORDER
+                + "</mc:Fallback></mc:AlternateContent>");
+        assertArrayEquals(plain, wrapped);
+    }
+}
