@@ -204,7 +204,7 @@ final class DocxPackage {
                 job.losePart();
             }
             XEl bg = outside.child("w:background");
-            if (bg != null && settings.displayBackgroundShape && !"auto".equals(bg.attr("color"))) {
+            if (bg != null && !"auto".equals(bg.attr("color"))) {
                 pageColor = Colors.attribute(bg, theme);
             }
         }
