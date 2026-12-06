@@ -123,6 +123,15 @@ public final class PptRenderer {
         } finally {
             shadows(ppt);
             freeforms(ppt);
+            bullets(ppt);
+        }
+    }
+
+    private static void bullets(HSLFSlideShow ppt) {
+        try {
+            BulletFlags.apply(ppt);
+        } catch (RuntimeException e) {
+            return;
         }
     }
 
