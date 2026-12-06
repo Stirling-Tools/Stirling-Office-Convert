@@ -23,7 +23,8 @@ class PptxDualEmfTest {
     @Test
     void aDualMetafileWhosePlusRecordsCannotBeDrawnShowsItsPlainRecords() throws IOException {
         String pic = "<p:pic " + Decks.NS + "><p:nvPicPr><p:cNvPr id=\"7\" name=\"Picture 7\"/><p:cNvPicPr/><p:nvPr/>"
-                + "</p:nvPicPr><p:blipFill><a:blip r:embed=\"rIdEmf\"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>"
+                + "</p:nvPicPr><p:blipFill><a:blip r:embed=\"rIdEmf\"/><a:stretch><a:fillRect/></a:stretch>"
+                + "</p:blipFill>"
                 + "<p:spPr><a:xfrm><a:off x=\"914400\" y=\"914400\"/><a:ext cx=\"1828800\" cy=\"1828800\"/></a:xfrm>"
                 + "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr></p:pic>";
         Fixtures.Zip z = Fixtures.edit(Decks.slideXml(pic));
