@@ -118,6 +118,7 @@ public final class PptRenderer {
             TitleFooters.apply(ppt);
             SavedDates.apply(ppt);
             RtlParagraphs.apply(ppt);
+            TextAnchors.apply(ppt);
         } catch (RuntimeException e) {
             return;
         } finally {
