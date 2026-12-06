@@ -27,6 +27,7 @@ import org.apache.poi.sl.draw.DrawFactory;
 import org.apache.poi.sl.draw.DrawFreeformShape;
 import org.apache.poi.sl.draw.DrawShape;
 import org.apache.poi.sl.draw.DrawTextBox;
+import org.apache.poi.sl.draw.DrawTextParagraph;
 import org.apache.poi.sl.draw.DrawTextShape;
 import org.apache.poi.sl.draw.Drawable;
 import org.apache.poi.sl.draw.ImageRenderer;
@@ -41,6 +42,7 @@ import org.apache.poi.sl.usermodel.Shape;
 import org.apache.poi.sl.usermodel.Sheet;
 import org.apache.poi.sl.usermodel.SimpleShape;
 import org.apache.poi.sl.usermodel.TextBox;
+import org.apache.poi.sl.usermodel.TextParagraph;
 import org.apache.poi.sl.usermodel.TextShape;
 import org.apache.poi.util.Units;
 
@@ -418,6 +420,11 @@ public final class SafeImageRenderer implements ImageRenderer {
                     return outlines(getShape(), graphics);
                 }
             };
+        }
+
+        @Override
+        public DrawTextParagraph getDrawable(TextParagraph<?, ?, ?> paragraph) {
+            return TextShadows.paragraph(paragraph);
         }
 
         @Override
