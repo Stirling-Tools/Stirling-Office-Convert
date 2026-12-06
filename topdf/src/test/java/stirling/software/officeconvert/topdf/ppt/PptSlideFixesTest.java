@@ -267,7 +267,7 @@ class PptSlideFixesTest {
             LittleEndian.putUShort(guides, 0, 2);
             LittleEndian.putUShort(guides, 2, 2);
             LittleEndian.putUShort(guides, 4, 8);
-            LittleEndian.putShort(guides, 8, (short) -5000);
+            LittleEndian.putUShort(guides, 12, 5000);
             LittleEndian.putShort(guides, 16, (short) 5000);
             EscherComplexProperty table = new EscherComplexProperty(EscherPropertyTypes.GEOMETRY__PGUIDES, false,
                     guides.length);

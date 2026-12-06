@@ -94,7 +94,8 @@ final class GuideShapes {
         int top = (int) value(opt, EscherPropertyTypes.GEOMETRY__TOP, 0);
         int right = (int) value(opt, EscherPropertyTypes.GEOMETRY__RIGHT, 21600);
         int bottom = (int) value(opt, EscherPropertyTypes.GEOMETRY__BOTTOM, 21600);
-        if (right <= left || bottom <= top) {
+        if (right <= left || bottom <= top || (long) right - left > Integer.MAX_VALUE
+                || (long) bottom - top > Integer.MAX_VALUE) {
             return;
         }
         for (int[] p : outPoints) {
@@ -163,11 +164,9 @@ final class GuideShapes {
             return null;
         }
         double[] adjust = new double[ADJUST.length];
-        boolean[] known = new boolean[ADJUST.length];
         for (int i = 0; i < ADJUST.length; i++) {
             if (opt.lookup(ADJUST[i]) instanceof EscherSimpleProperty p) {
                 adjust[i] = p.getPropertyValue();
-                known[i] = true;
             }
         }
         double[] geo = {value(opt, EscherPropertyTypes.GEOMETRY__LEFT, 0), value(opt, EscherPropertyTypes.GEOMETRY__TOP, 0),
@@ -180,10 +179,10 @@ final class GuideShapes {
             for (int k = 0; k < 3; k++) {
                 int raw = LittleEndian.getUShort(e, 2 + 2 * k);
                 if ((sgf & (0x2000 << k)) == 0) {
-                    p[k] = (short) raw;
+                    p[k] = raw;
                     continue;
                 }
-                Double v = special(raw, out, i, adjust, known, geo);
+                Double v = special(raw, out, i, adjust, geo);
                 if (v == null) {
                     return null;
                 }
@@ -198,20 +197,19 @@ final class GuideShapes {
         return out;
     }
 
-    private static Double special(int raw, double[] done, int upTo, double[] adjust, boolean[] known, double[] geo) {
+    private static Double special(int raw, double[] done, int upTo, double[] adjust, double[] geo) {
         if ((raw & 0x400) != 0) {
             int g = raw & 0x3FF;
             return g < upTo ? done[g] : null;
         }
         if (raw >= 0x147 && raw <= 0x150) {
-            int a = raw - 0x147;
-            return known[a] ? adjust[a] : null;
+            return adjust[raw - 0x147];
         }
         return switch (raw) {
-            case 0x140 -> geo[0];
-            case 0x141 -> geo[1];
-            case 0x142 -> geo[2];
-            case 0x143 -> geo[3];
+            case 0x140 -> (geo[0] + geo[2]) / 2;
+            case 0x141 -> (geo[1] + geo[3]) / 2;
+            case 0x142 -> geo[2] - geo[0];
+            case 0x143 -> geo[3] - geo[1];
             default -> null;
         };
     }
@@ -232,7 +230,7 @@ final class GuideShapes {
             case 11 -> a * Math.cos(Math.atan2(c, b));
             case 12 -> a * Math.sin(Math.atan2(c, b));
             case 13 -> Math.sqrt(Math.max(0, a));
-            case 14 -> a + b * FIXED - c * FIXED;
+            case 14 -> a + b * FIXED + c * FIXED;
             case 15 -> b == 0 ? 0.0 : c * Math.sqrt(Math.max(0, 1 - (a / b) * (a / b)));
             case 16 -> a * Math.tan(Math.toRadians(b / FIXED));
             default -> null;
