@@ -282,7 +282,9 @@ final class BlipFills {
         canvas.save();
         try {
             canvas.clip(clip);
-            if (fill.isSetTile() && tile(canvas, pic, fill.getTile(), box, alpha)) {
+            CTTileInfoProperties tiling = fill.isSetTile() ? fill.getTile()
+                    : fill.isSetStretch() ? null : CTTileInfoProperties.Factory.newInstance();
+            if (tiling != null && tile(canvas, pic, tiling, box, alpha)) {
                 return;
             }
             Rectangle2D r = stretched(fill, box);
