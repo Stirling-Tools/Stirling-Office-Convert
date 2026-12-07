@@ -323,11 +323,16 @@ class PptRendererTest {
         }));
         BufferedImage page = c.render(0);
         int red = 0;
+        int light = 0;
         for (int x = 150; x < 450; x++) {
             Color px = new Color(page.getRGB(x, 200));
-            red += px.getRed() > 200 && px.getGreen() < 80 ? 1 : 0;
+            if (px.getRed() > 200 && px.getGreen() < 80) {
+                red++;
+            } else if (px.getGreen() > 120) {
+                light++;
+            }
         }
-        assertTrue(red > 30, red + " red");
+        assertTrue(red > 30 && light > 30, red + " red, " + light + " light");
     }
 
     @Test
