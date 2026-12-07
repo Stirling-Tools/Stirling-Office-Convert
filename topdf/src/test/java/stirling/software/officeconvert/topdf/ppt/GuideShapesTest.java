@@ -54,6 +54,16 @@ class GuideShapesTest {
         assertNotNull(opt.lookup(EscherPropertyTypes.GEOMETRY__PGUIDES));
     }
 
+    @Test
+    void aVertexThatWouldWrapWhenRebasedIsLeftAlone() {
+        EscherOptRecord opt = shape(new int[][] {{0x2000, 0x142, 0, 0}});
+        set(opt, EscherPropertyTypes.GEOMETRY__LEFT, -1_500_000_000);
+        set(opt, EscherPropertyTypes.GEOMETRY__RIGHT, 0);
+        set(opt, EscherPropertyTypes.GEOMETRY__BOTTOM, 2_000_000_000);
+        GuideShapes.fix(opt);
+        assertNotNull(opt.lookup(EscherPropertyTypes.GEOMETRY__PGUIDES));
+    }
+
     private static EscherOptRecord shape(int[][] guides) {
         EscherOptRecord opt = new EscherOptRecord();
         byte[] table = new byte[6 + 8 * guides.length];

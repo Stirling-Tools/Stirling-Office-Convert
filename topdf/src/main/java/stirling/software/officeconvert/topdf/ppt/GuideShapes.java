@@ -99,6 +99,12 @@ final class GuideShapes {
             return;
         }
         for (int[] p : outPoints) {
+            if ((long) p[0] - left > Integer.MAX_VALUE || (long) p[1] - top > Integer.MAX_VALUE
+                    || (long) p[0] - left < Integer.MIN_VALUE || (long) p[1] - top < Integer.MIN_VALUE) {
+                return;
+            }
+        }
+        for (int[] p : outPoints) {
             p[0] -= left;
             p[1] -= top;
         }
