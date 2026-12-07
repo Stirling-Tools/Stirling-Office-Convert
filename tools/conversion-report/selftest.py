@@ -1,3 +1,4 @@
+import json
 import os
 import pathlib
 import sys
@@ -174,6 +175,29 @@ def version_cases():
     ]
 
 
+def reference_list_cases():
+    with tempfile.TemporaryDirectory() as folder:
+        root = pathlib.Path(folder)
+        (root / "word").mkdir()
+        (root / "word" / "index.jsonl").write_text("\n".join(json.dumps(r) for r in [
+            {"corpus": "pub", "file": "b.doc", "digest": "d1", "status": "ok"},
+            {"corpus": "pub", "file": "a.doc", "digest": "d2", "status": "ok"},
+            {"corpus": "pub", "file": "c.doc", "digest": "d3", "status": "timeout"},
+            {"corpus": "priv", "file": "secret/x.doc", "digest": "d4", "status": "ok"},
+            {"corpus": "gone", "file": "y.doc", "digest": "d5", "status": "ok"}]) + "\n")
+        (root / "corpora.tsv").write_text("id\tpath\text\tconv\tvisibility\npub\tp\tdoc\tpdf\tpublic\n"
+                                          "priv\tq\tdoc\tpdf\tinternal\n")
+        got = fidelity.reference_files(root, root / "corpora.tsv")
+        only = fidelity.reference_files(root, root / "corpora.tsv", {"priv"})
+    return [
+        ("office references listed", got == ["corpus\tconversion\tfile", "priv\tpdf\td4", "pub\tpdf\ta.doc",
+                                             "pub\tpdf\tb.doc"]),
+        ("private references by digest", only == ["corpus\tconversion\tfile", "priv\tpdf\td4"]),
+        ("outcomes from status", [fidelity.outcome(s) for s in ("ok", "unsupported", "invalid", "timeout", "x")]
+         == ["ok", "refused", "failed", "timeout", None]),
+    ]
+
+
 def main():
     ok = True
     for name, test, md, want in olmocr_cases():
@@ -181,7 +205,7 @@ def main():
         ok &= got == want
         print(f"olmocr   {name:32s} {'PASS' if got == want else 'FAIL'}")
     for group, cases in (("analysis", analysis_cases()), ("measure", printed_text_cases()),
-                         ("report", version_cases())):
+                         ("report", version_cases()), ("fidelity", reference_list_cases())):
         for name, passed in cases:
             ok &= passed
             print(f"{group:8s} {name:32s} {'PASS' if passed else 'FAIL'}")

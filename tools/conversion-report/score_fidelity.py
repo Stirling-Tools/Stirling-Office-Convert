@@ -2,7 +2,7 @@ import concurrent.futures, difflib, hashlib, html, json, os, re, shutil, signal,
 from collections import Counter
 from pathlib import Path
 
-SCORER_VERSION = "2026-12-05.7"
+SCORER_VERSION = "2026-12-07.1"
 MAX_PAGES = 20
 MAX_PAGE_WORDS = 50_000
 LAYOUT_TOLERANCE_PT = 18.0
@@ -183,6 +183,49 @@ def unembedded_fonts(pdf):
     rc, out, _ = sh(["pdffonts", "-l", str(MAX_PAGES), str(pdf)], timeout=60)
     rows = out.decode("utf-8", "replace").splitlines()[2:]
     return any(len(r.split()) >= 5 and r.split()[-5] == "no" and "Type 3" not in r for r in rows)
+
+
+def fonts_embedded(pdf):
+    rc, out, _ = sh(["pdffonts", "-f", "1", "-l", str(MAX_PAGES), str(pdf)], timeout=60)
+    rows = [r for r in out.decode("utf-8", "replace").splitlines()[2:] if len(r.split()) >= 5]
+    if rc != 0 or not rows:
+        return None
+    return round(sum(r.split()[-5] == "yes" or "Type 3" in r for r in rows) / len(rows), 4)
+
+
+def show_object(pdf, ref):
+    rc, out, _ = sh(["qpdf", f"--show-object={ref}", str(pdf)], timeout=60)
+    return out.decode("latin-1") if rc in (0, 3) else ""
+
+
+def tagged(pdf):
+    root = re.search(r"/Root\s+(\d+)\s+(\d+)\s+R", show_object(pdf, "trailer"))
+    catalog = show_object(pdf, f"{root.group(1)},{root.group(2)}") if root else ""
+    mark = re.search(r"/MarkInfo\s*(?:(<<.*?>>)|(\d+)\s+(\d+)\s+R)", catalog, re.S)
+    if mark and mark.group(2):
+        mark_info = show_object(pdf, f"{mark.group(2)},{mark.group(3)}")
+    else:
+        mark_info = mark.group(1) if mark else ""
+    return bool(re.search(r"/StructTreeRoot\b", catalog)) and bool(re.search(r"/Marked\s+true\b", mark_info))
+
+
+def pdf_measures(src, out, row):
+    try:
+        row["sourceBytes"] = src.stat().st_size
+        row["outputBytes"] = sum(f.stat().st_size for f in out.rglob("*") if f.is_file()) if out.is_dir() else out.stat().st_size
+        row["fontsEmbedded"] = fonts_embedded(out)
+        row["tagged"] = tagged(out)
+    except Exception as e:
+        row["measureError"] = f"{type(e).__name__}: {str(e)[:200]}"
+
+
+OUTCOMES = {"ok": "ok", "partial": "ok", "refused": "refused", "password": "refused", "unsupported": "refused",
+            "crash": "failed", "invalid": "failed", "timeout": "timeout", "stuck": "timeout"}
+PDF_IMPORT = {"txt", "html", "md", "epub"}
+
+
+def outcome(status):
+    return OUTCOMES.get(status)
 
 
 def pdf_text(pdf):
@@ -717,12 +760,17 @@ ODF = {"odt", "ods", "odp", "odg", "fodt", "fods", "fodp", "fodg"}
 
 
 def score(job):
-    src, out, conv, key, workdir, engine = job
+    src, out, conv, key, workdir, engine, status = job
     t0 = time.time()
     d = Path(tempfile.mkdtemp(dir=workdir))
-    row = {"corpus": key[0], "conversion": conv, "file": key[2], "output": output_digest(out), "scorer": SCORER_VERSION}
+    row = {"corpus": key[0], "conversion": conv, "file": key[2], "output": output_digest(out), "scorer": SCORER_VERSION,
+           "outcome": outcome(status)}
+    ext = src.suffix.lower().lstrip(".")
+    if engine == "libreoffice" and ext == "pdf" and conv in PDF_IMPORT:
+        row["note"] = "pdf-import-frames"
+    if conv == "pdf" or conv.startswith("pdfa-"):
+        pdf_measures(src, out, row)
     try:
-        ext = src.suffix.lower().lstrip(".")
         src_text = None
         if ext == "pdf":
             ref, row["kind"] = src, "direct" if conv.startswith("pdfa-") or conv == "svg" else "text"
@@ -799,8 +847,8 @@ def score(job):
     return row
 
 
-def make_pdf(path, pages_, size=(612, 792), rotate=0):
-    objs = [b"<< /Type /Catalog /Pages 2 0 R >>", None, b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+def make_pdf(path, pages_, size=(612, 792), rotate=0, catalog=b"", extra=()):
+    objs = [b"<< /Type /Catalog /Pages 2 0 R " + catalog + b">>", None, b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
     kids = []
     for items in pages_:
         ops = [b"BT /F1 10 Tf"]
@@ -813,6 +861,7 @@ def make_pdf(path, pages_, size=(612, 792), rotate=0):
         objs.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {size[0]} {size[1]}] /Rotate {rotate} "
                     f"/Resources << /Font << /F1 3 0 R >> >> /Contents {len(objs)} 0 R >>".encode())
         kids.append(len(objs))
+    objs += list(extra)
     objs[1] = f"<< /Type /Pages /Kids [{' '.join(f'{k} 0 R' for k in kids)}] /Count {len(kids)} >>".encode()
     out, offsets = b"%PDF-1.4\n", []
     for i, o in enumerate(objs, 1):
@@ -873,7 +922,38 @@ def selftest(workdir):
         print(f"{name:30s} " + " ".join(f"{k}={v}" for k, v in got.items()) + ("  PASS" if not bad else f"  FAIL {bad}"))
     ok &= package_selftest(d)
     ok &= image_selftest(d)
+    ok &= pdf_measure_selftest(d, a)
     shutil.rmtree(d, ignore_errors=True)
+    return ok
+
+
+def pdf_measure_selftest(d, plain):
+    tree = b"/StructTreeRoot << /Type /StructTreeRoot >> "
+    direct = make_pdf(d / "tag.pdf", [[]], catalog=tree + b"/MarkInfo << /Marked true >> ")
+    indirect = make_pdf(d / "tagi.pdf", [[]], catalog=tree + b"/MarkInfo 6 0 R ", extra=[b"<< /Marked true >>"])
+    packed = d / "tagp.pdf"
+    sh(["qpdf", "--object-streams=generate", str(indirect), str(packed)])
+    unmarked = make_pdf(d / "tagm.pdf", [[]], catalog=tree + b"/MarkInfo << /Marked false >> ")
+    marked_only = make_pdf(d / "tagn.pdf", [[]], catalog=b"/MarkInfo << /Marked true >> ")
+    row, embedded = {}, d / "embedded.pdf"
+    sh(["gs", "-q", "-dSAFER", "-dBATCH", "-dNOPAUSE", "-sDEVICE=pdfwrite", f"-sOutputFile={embedded}",
+        "-c", "<</NeverEmbed []>> setdistillerparams", "-f", str(plain)], timeout=180)
+    pdf_measures(plain, embedded, row)
+    (d / "o.txt").write_text("")
+    notes = [score((plain, d / "o.txt", "txt", ("c", "txt", "f"), d, e, "ok")).get("note") for e in ("libreoffice", "office-convert")]
+    checks = {
+        "pdf import frames noted": (notes, ["pdf-import-frames", None]),
+        "tagged direct, indirect, packed": ([tagged(p) for p in (direct, indirect, packed)], [True, True, True]),
+        "untagged, unmarked, no tree": ([tagged(p) for p in (plain, unmarked, marked_only)], [False, False, False]),
+        "fonts embedded share": ((fonts_embedded(plain), row.get("fontsEmbedded"), fonts_embedded(d / "images.pdf")), (0.0, 1.0, None)),
+        "pdf sizes recorded": (row.get("sourceBytes") == plain.stat().st_size and row.get("outputBytes", 0) > 0, True),
+        "outcome from status": ([outcome(s) for s in ("partial", "password", "crash", "stuck", "unvalidated")],
+                                ["ok", "refused", "failed", "timeout", None]),
+    }
+    ok = True
+    for name, (got, want) in checks.items():
+        ok &= got == want
+        print(f"{name:30s} {'PASS' if got == want else f'FAIL got {got!r}'}")
     return ok
 
 
@@ -961,9 +1041,25 @@ def output_digest(path):
     return h.hexdigest()[:16]
 
 
+def reference_files(ref_root, corpora_tsv, only=None):
+    rows = [l.split("\t") for l in Path(corpora_tsv).read_text().splitlines()[1:] if l.strip()]
+    public = {f[0]: len(f) >= 5 and f[4] == "public" for f in rows}
+    keys = set()
+    for index in sorted(Path(ref_root).glob("*/index.jsonl")):
+        for line in index.read_text().splitlines():
+            r = json.loads(line) if line.strip() else {}
+            if r.get("status") == "ok" and r.get("corpus") in public and (not only or r["corpus"] in only):
+                keys.add((r["corpus"], "pdf", r["file"] if public[r["corpus"]] else r["digest"]))
+    return ["corpus\tconversion\tfile"] + ["\t".join(k) for k in sorted(keys)]
+
+
 def main():
     opts = dict(a[2:].split("=", 1) if "=" in a else (a[2:], "1") for a in sys.argv[1:] if a.startswith("--"))
     workdir = Path(opts.get("tmp", "/tmp"))
+    if "reference-files" in opts:
+        only = set(opts["only"].split(",")) if "only" in opts else None
+        print("\n".join(reference_files(opts["reference-files"], opts["corpora"], only)))
+        return
     if "selftest" in opts:
         sys.exit(0 if selftest(workdir) else 1)
     if "svg-jobs" in opts:
@@ -995,11 +1091,11 @@ def main():
             continue
         kept = shard / "keep" / r["corpus"] / (r["file"] + "." + r["conversion"])
         if kept.exists():
-            groups.setdefault((r["corpus"], r["conversion"]), []).append((r["file"], kept))
+            groups.setdefault((r["corpus"], r["conversion"]), []).append((r["file"], kept, r["status"]))
     jobs = []
     for (corpus, conv), items in sorted(groups.items()):
         items.sort(key=lambda it: hashlib.sha1(it[0].encode()).hexdigest())
-        for f, kept in items[:limit] if limit > 0 else items:
+        for f, kept, status in items[:limit] if limit > 0 else items:
             previous = done.get((corpus, conv, f))
             if previous is None or previous[1] != SCORER_VERSION or previous[0] != output_digest(kept):
                 if corpus in private and corpus not in sources:
@@ -1007,7 +1103,7 @@ def main():
                                        for p in corpora[corpus].rglob("*") if p.is_file()}
                 src = sources[corpus].get(f) if corpus in private else corpora[corpus] / f
                 if src is not None:
-                    jobs.append((src, kept, conv, (corpus, conv, f), workdir, engine))
+                    jobs.append((src, kept, conv, (corpus, conv, f), workdir, engine, status))
     print(f"{len(jobs)} outputs to score, {len(done)} already done", flush=True)
     workers = int(opts.get("workers", "2"))
     with open(out, "a") as fh, concurrent.futures.ProcessPoolExecutor(workers) as pool:
