@@ -10,6 +10,8 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.List;
 
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
@@ -23,6 +25,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import stirling.software.officeconvert.topdf.OfficeToPdf;
+import stirling.software.officeconvert.topdf.font.FontFace;
+import stirling.software.officeconvert.topdf.font.FontLibrary;
+import stirling.software.officeconvert.topdf.font.FontSet;
+import stirling.software.officeconvert.topdf.testing.TestFonts;
 
 class PptTextShadowTest {
 
@@ -63,7 +69,8 @@ class PptTextShadowTest {
         }
     }
 
-    private int[] ink(String text, String family, boolean bold, boolean italic, boolean shadowed) throws IOException {
+    private int[] ink(String text, String family, boolean bold, boolean italic, boolean shadowed,
+            OfficeToPdf.Options options) throws IOException {
         byte[] ppt;
         try (HSLFSlideShow show = new HSLFSlideShow(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             HSLFTextBox box = show.createSlide().createTextBox();
@@ -85,7 +92,7 @@ class PptTextShadowTest {
         Path in = dir.resolve("ink.ppt");
         Files.write(in, ppt);
         Path pdf = dir.resolve("ink.pdf");
-        OfficeToPdf.convert(in, pdf);
+        OfficeToPdf.convert(in, pdf, options);
         try (PDDocument d = Loader.loadPDF(pdf.toFile())) {
             BufferedImage img = new PDFRenderer(d).renderImageWithDPI(0, 72);
             int left = Integer.MAX_VALUE;
@@ -105,9 +112,18 @@ class PptTextShadowTest {
     }
 
     private void shadowMatchesText(String text, String family, boolean bold, boolean italic) throws IOException {
-        int[] text0 = ink(text, family, bold, italic, false);
-        int[] shadow = ink(text, family, bold, italic, true);
-        assertTrue(shadow[2] > 150, "shadow ink " + shadow[2]);
+        shadowMatchesText(text, family, bold, italic, OfficeToPdf.Options.defaults());
+    }
+
+    private OfficeToPdf.Options isolated(Path fonts) {
+        return OfficeToPdf.Options.defaults().fonts(FontSet.builder().directory(fonts).systemFonts(false).build());
+    }
+
+    private void shadowMatchesText(String text, String family, boolean bold, boolean italic,
+            OfficeToPdf.Options options) throws IOException {
+        int[] text0 = ink(text, family, bold, italic, false, options);
+        int[] shadow = ink(text, family, bold, italic, true, options);
+        assertTrue(shadow[2] > text0[2] / 20, "shadow" + Arrays.toString(shadow) + " text " + Arrays.toString(text0));
         assertTrue(shadow[1] - text0[1] >= 0 && shadow[1] - text0[1] <= 4,
                 "shadow ends at " + shadow[1] + ", text at " + text0[1]);
     }
@@ -124,6 +140,26 @@ class PptTextShadowTest {
 
     @Test
     void aSyntheticStyleIsAppliedToTheShadow() throws IOException {
-        shadowMatchesText("Shadow", "Carlito", true, true);
+        Path fonts = Files.createDirectories(dir.resolve("regular-only"));
+        Files.write(fonts.resolve("Plain.ttf"), TestFonts.renamed("Shadow Plain"));
+        FontFace face = FontLibrary.of(List.of(fonts)).find("Shadow Plain", true, true);
+        assertTrue(face.syntheticBold() && face.syntheticItalic(), face.family());
+        shadowMatchesText("Shadow", "Shadow Plain", true, true, isolated(fonts));
+    }
+
+    @Test
+    void aNarrowStandInIsAppliedToTheShadow() throws IOException {
+        Path fonts = Files.createDirectories(dir.resolve("bundled-only"));
+        FontFace face = FontLibrary.of(List.of(fonts)).find("Arial Narrow", false, false);
+        assertTrue(face.glyphStretch() < 0.9f || face.scaledPerGlyph(), face.family());
+        shadowMatchesText("MMMMMM", "Arial Narrow", false, false, isolated(fonts));
+    }
+
+    @Test
+    void aFittedSymbolCastsAShadowOfItsOwnSize() throws IOException {
+        Path fonts = Files.createDirectories(dir.resolve("symbols"));
+        FontFace face = FontLibrary.of(List.of(fonts)).find("Wingdings", false, false);
+        assertTrue(face.symbolFit(0xF0A7) != null, face.family());
+        shadowMatchesText("", "Wingdings", false, false, isolated(fonts));
     }
 }

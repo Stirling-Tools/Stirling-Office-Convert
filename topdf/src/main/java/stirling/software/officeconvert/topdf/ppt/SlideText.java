@@ -221,7 +221,12 @@ final class SlideText implements IPdfBoxGraphics2DFontTextDrawer {
             int cp = text.codePointAt(i);
             int glyph = face.covers(cp) ? face.glyph(cp) : 0;
             Shape g = glyph > 0 ? face.glyphOutline(glyph) : null;
-            if (g != null) {
+            float[] fit = g != null && face.symbolStandIn() ? face.symbolFit(cp) : null;
+            if (fit != null) {
+                out.append(new AffineTransform(fit[0] * th * scale, 0, -skew * fit[1] * scale, fit[1] * scale,
+                        pen + fit[2] * size * th + skew * fit[3] * size, baseline - fit[3] * size)
+                        .createTransformedShape(g), false);
+            } else if (g != null) {
                 float sx = scale * th * (face.scaledPerGlyph() ? face.glyphScale(cp) : face.glyphStretch());
                 out.append(new AffineTransform(sx, 0, -skew * scale, scale, pen, baseline).createTransformedShape(g),
                         false);
