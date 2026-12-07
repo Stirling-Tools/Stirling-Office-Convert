@@ -141,6 +141,48 @@ class DocxGraphicsTest {
     }
 
     @Test
+    void aTextPathWithItsOwnStrokeKeepsItsOutline() throws IOException {
+        String art = "<w:p><w:r><w:pict><v:shape id=\"ws\" type=\"#_x0000_t136\" style=\"position:absolute;"
+                + "margin-left:100pt;margin-top:200pt;width:300pt;height:120pt;z-index:-1;"
+                + "mso-position-horizontal-relative:page;mso-position-vertical-relative:page\" fillcolor=\"red\">"
+                + "<v:stroke on=\"t\" color=\"blue\"/><v:textpath style=\"font-family:&quot;Liberation Sans&quot;;"
+                + "font-size:1pt\" string=\"HOLD\"/></v:shape></w:pict></w:r></w:p>";
+        BufferedImage page = raster(DocxDoc.render(dir, "wordart-stroke", doc().body(art + DocxDoc.p("Body")).bytes()));
+        int blue = 0;
+        for (int y = 200; y < 320; y++) {
+            for (int x = 100; x < 400; x++) {
+                Color c = new Color(page.getRGB(x, y));
+                blue += c.getBlue() > 150 && c.getRed() < 100 ? 1 : 0;
+            }
+        }
+        assertTrue(blue > 100, "blue outline pixels " + blue);
+    }
+
+    @Test
+    void aPatternWithAClearBackgroundLeavesWhatIsBehindItDark() throws IOException {
+        String body = "<w:p>" + anchoredRect(2, "<a:solidFill><a:srgbClr val=\"000000\"/></a:solidFill>")
+                + anchoredRect(3, "<a:pattFill prst=\"pct50\"><a:fgClr><a:srgbClr val=\"000000\"/></a:fgClr><a:bgClr>"
+                        + "<a:srgbClr val=\"FFFFFF\"><a:alpha val=\"0\"/></a:srgbClr></a:bgClr></a:pattFill>")
+                + "</w:p>";
+        BufferedImage page = raster(DocxDoc.render(dir, "pattern-clear", doc().body(body + DocxDoc.p("Body")).bytes()));
+        Color c = pixel(page, 100, 50);
+        assertTrue(c.getRed() < 40 && c.getGreen() < 40 && c.getBlue() < 40, "under a clear pattern " + c);
+    }
+
+    private static String anchoredRect(int z, String fill) {
+        return "<w:r><w:drawing><wp:anchor distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\" simplePos=\"0\""
+                + " relativeHeight=\"" + z + "\" behindDoc=\"0\" locked=\"0\" layoutInCell=\"1\" allowOverlap=\"1\">"
+                + "<wp:simplePos x=\"0\" y=\"0\"/><wp:positionH relativeFrom=\"page\"><wp:posOffset>0</wp:posOffset>"
+                + "</wp:positionH><wp:positionV relativeFrom=\"page\"><wp:posOffset>0</wp:posOffset></wp:positionV>"
+                + "<wp:extent cx=\"" + emu(200) + "\" cy=\"" + emu(100) + "\"/><wp:wrapNone/><wp:docPr id=\"" + (10 + z)
+                + "\" name=\"r\"/><a:graphic><a:graphicData"
+                + " uri=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\"><wps:wsp><wps:spPr>"
+                + "<a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"" + emu(200) + "\" cy=\"" + emu(100) + "\"/></a:xfrm>"
+                + "<a:prstGeom prst=\"rect\"/>" + fill + "</wps:spPr><wps:bodyPr/></wps:wsp></a:graphicData>"
+                + "</a:graphic></wp:anchor></w:drawing></w:r>";
+    }
+
+    @Test
     void anUnknownPercentPatternFallsBackInsteadOfFailing() throws IOException {
         for (String prst : new String[] {"pct999999999999", "pct101"}) {
             String shape = "<w:p><w:r><w:drawing><wp:anchor distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\""

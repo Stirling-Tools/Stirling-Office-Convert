@@ -454,12 +454,18 @@ final class DrawingReader {
         fg = fg == null ? Color.BLACK : fg;
         bg = bg == null ? Color.WHITE : bg;
         double t = patternCoverage(patt.attr("prst"));
-        return new Color(mix(fg.getRed(), bg.getRed(), t), mix(fg.getGreen(), bg.getGreen(), t),
-                mix(fg.getBlue(), bg.getBlue(), t), mix(fg.getAlpha(), bg.getAlpha(), t));
+        double wf = t * fg.getAlpha();
+        double wb = (1 - t) * bg.getAlpha();
+        double a = wf + wb;
+        if (a <= 0) {
+            return new Color(0, 0, 0, 0);
+        }
+        return new Color(mix(fg.getRed(), bg.getRed(), wf, wb), mix(fg.getGreen(), bg.getGreen(), wf, wb),
+                mix(fg.getBlue(), bg.getBlue(), wf, wb), (int) Math.round(Math.min(255, a)));
     }
 
-    private static int mix(int a, int b, double t) {
-        return (int) Math.round(a * t + b * (1 - t));
+    private static int mix(int a, int b, double wa, double wb) {
+        return (int) Math.max(0, Math.min(255, Math.round((a * wa + b * wb) / (wa + wb))));
     }
 
     private static double patternCoverage(String prst) {

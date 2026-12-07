@@ -92,6 +92,29 @@ class DocxFlowRulesTest {
     }
 
     @Test
+    void aDrawingInAFooterFrameStaysWithTheFrame() throws IOException {
+        long w = 20 * 12700;
+        long h = 10 * 12700;
+        String box = "<w:r><w:drawing><wp:anchor distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\" simplePos=\"0\""
+                + " relativeHeight=\"2\" behindDoc=\"0\" locked=\"0\" layoutInCell=\"1\" allowOverlap=\"1\">"
+                + "<wp:simplePos x=\"0\" y=\"0\"/><wp:positionH relativeFrom=\"page\"><wp:posOffset>0</wp:posOffset>"
+                + "</wp:positionH><wp:positionV relativeFrom=\"paragraph\"><wp:posOffset>0"
+                + "</wp:posOffset></wp:positionV><wp:extent cx=\"" + w + "\" cy=\"" + h + "\"/><wp:wrapNone/>"
+                + "<wp:docPr id=\"5\" name=\"b\"/><a:graphic><a:graphicData"
+                + " uri=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\"><wps:wsp><wps:spPr>"
+                + "<a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"" + w + "\" cy=\"" + h + "\"/></a:xfrm><a:prstGeom"
+                + " prst=\"rect\"/><a:solidFill><a:srgbClr val=\"FF0000\"/></a:solidFill></wps:spPr><wps:bodyPr/>"
+                + "</wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>";
+        String frame = "<w:p><w:pPr><w:framePr w:w=\"1335\" w:hAnchor=\"text\" w:vAnchor=\"margin\" w:x=\"9000\""
+                + " w:y=\"14600\"/></w:pPr>" + box + "<w:r><w:t>Folio</w:t></w:r></w:p>";
+        String sect = "<w:sectPr><w:footerReference w:type=\"default\" r:id=\"rIdf1xml\"/>" + LETTER + "</w:sectPr>";
+        DocxDoc.Rendered r = DocxDoc.render(dir, "footdrawing", new DocxDoc().styles(DEFAULTS)
+                .footer("f1.xml", frame).body(DocxDoc.p("Body")).section(sect).bytes());
+        java.awt.Color c = new java.awt.Color(DocxPaginationTest.page(r, 0).getRGB(455, 735));
+        assertTrue(c.getRed() > 200 && c.getGreen() < 80, "the box beside its frame: " + c);
+    }
+
+    @Test
     void aPageBreakJustBeforeANextPageSectionBreakLeavesNoEmptyPage() throws IOException {
         String body = DocxDoc.p("One") + "<w:p><w:r><w:br w:type=\"page\"/></w:r></w:p>"
                 + para("<w:sectPr>" + LETTER + "</w:sectPr>", "") + DocxDoc.p("Two");

@@ -362,7 +362,10 @@ final class VmlReader {
             }
         }
         if (art) {
-            boolean lined = fill == null || white || s.attr("strokecolor") != null || s.attr("strokeweight") != null;
+            XEl se = s.child("v:stroke");
+            boolean lined = fill == null || white || s.attr("strokecolor") != null || s.attr("strokeweight") != null
+                    || Ooxml.flag(s.attr("stroked"), false)
+                    || se != null && (Ooxml.flag(se.attr("on"), false) || se.attr("color") != null);
             return wordArt(textPath, fill, lined ? stroke(s) : null, rot, fh, fv);
         }
         Stroke stroke = stroke(s);
