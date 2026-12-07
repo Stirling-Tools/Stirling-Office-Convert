@@ -546,33 +546,53 @@ class XlsTest {
     @Test
     void anOpenFreeformDrawsItsArrowhead() throws Exception {
         int[][] pts = {{0, 0}, {100, 50}, {0, 100}};
-        java.util.List<java.awt.image.BufferedImage> pages = new java.util.ArrayList<>();
-        for (int arrow : new int[] {0, 1}) {
-            byte[] data = freeformXls(pts, null, false, 0, arrow);
-            Path in = Fixtures.write(dir, "arrow" + arrow + ".xls", data);
-            Path out = dir.resolve("arrow" + arrow + ".pdf");
-            OfficeToPdf.convert(in, out, OfficeToPdf.Options.defaults());
-            try (PDDocument doc = Loader.loadPDF(out.toFile())) {
-                pages.add(new PDFRenderer(doc).renderImage(0, 4f));
-            }
+        int extra = ink(freeformPage("arrow1", pts, null, 0, 1)) - ink(freeformPage("arrow0", pts, null, 0, 0));
+        assertTrue(extra > 15, "the arrowhead adds ink: " + extra);
+    }
+
+    @Test
+    void aCurveWhoseControlsSitOnItsEndsStillGetsBothArrowheads() throws Exception {
+        int[][] pts = {{0, 0}, {0, 0}, {100, 100}, {100, 100}};
+        int[] codes = {0x4000, 0x2001, 0x8000};
+        int extra = ink(freeformPage("curve3", pts, codes, -1, 3)) - ink(freeformPage("curve0", pts, codes, -1, 0));
+        assertTrue(extra > 30, "both arrowheads add ink: " + extra);
+    }
+
+    @Test
+    void aTrailingMoveDoesNotMoveTheTailArrowhead() throws Exception {
+        java.awt.image.BufferedImage trailing = freeformPage("trailing", new int[][] {{0, 0}, {100, 0}, {100, 100}},
+                new int[] {0x4000, 0x0001, 0x4000, 0x8000}, -1, 1);
+        java.awt.image.BufferedImage plain = freeformPage("plain", new int[][] {{0, 0}, {100, 0}},
+                new int[] {0x4000, 0x0001, 0x8000}, -1, 1);
+        assertEquals(ink(plain), ink(trailing));
+    }
+
+    private java.awt.image.BufferedImage freeformPage(String name, int[][] pts, int[] codes, int shapePath, int arrows)
+            throws Exception {
+        Path in = Fixtures.write(dir, name + ".xls", freeformXls(pts, codes, false, shapePath, arrows));
+        Path out = dir.resolve(name + ".pdf");
+        OfficeToPdf.convert(in, out, OfficeToPdf.Options.defaults());
+        try (PDDocument doc = Loader.loadPDF(out.toFile())) {
+            return new PDFRenderer(doc).renderImage(0, 4f);
         }
+    }
+
+    private static int ink(java.awt.image.BufferedImage img) {
         int dark = 0;
-        for (int k = 0; k < 2; k++) {
-            java.awt.image.BufferedImage img = pages.get(k);
-            for (int y = 0; y < img.getHeight(); y++) {
-                for (int x = 0; x < img.getWidth(); x++) {
-                    dark += (img.getRGB(x, y) & 0xFF) < 80 && (img.getRGB(x, y) >> 16 & 0xFF) < 80 ? (k == 0 ? -1 : 1) : 0;
-                }
+        for (int y = 0; y < img.getHeight(); y++) {
+            for (int x = 0; x < img.getWidth(); x++) {
+                int rgb = img.getRGB(x, y);
+                dark += (rgb & 0xFF) < 80 && (rgb >> 16 & 0xFF) < 80 ? 1 : 0;
             }
         }
-        assertTrue(dark > 15, "the arrowhead adds ink: " + dark);
+        return dark;
     }
 
     private String freeform(int[][] pts, int[] codes, boolean wide, int shapePath) throws Exception {
         return parts(freeformXls(pts, codes, wide, shapePath, 0)).get("xl/drawings/drawing1.xml");
     }
 
-    private byte[] freeformXls(int[][] pts, int[] codes, boolean wide, int shapePath, int tailArrow)
+    private byte[] freeformXls(int[][] pts, int[] codes, boolean wide, int shapePath, int arrows)
             throws Exception {
         return xls(wb -> {
             HSSFSheet s = wb.createSheet("Free");
@@ -621,11 +641,15 @@ class XlsTest {
                     org.apache.poi.ddf.EscherPropertyTypes.GEOMETRY__RIGHT, 100));
             opt.addEscherProperty(new org.apache.poi.ddf.EscherSimpleProperty(
                     org.apache.poi.ddf.EscherPropertyTypes.GEOMETRY__BOTTOM, 100));
-            if (tailArrow > 0) {
+            if ((arrows & 1) != 0) {
                 opt.setEscherProperty(new org.apache.poi.ddf.EscherSimpleProperty(
-                        org.apache.poi.ddf.EscherPropertyTypes.LINESTYLE__LINEENDARROWHEAD, tailArrow));
-                shape.setNoFill(true);
+                        org.apache.poi.ddf.EscherPropertyTypes.LINESTYLE__LINEENDARROWHEAD, 1));
             }
+            if ((arrows & 2) != 0) {
+                opt.setEscherProperty(new org.apache.poi.ddf.EscherSimpleProperty(
+                        org.apache.poi.ddf.EscherPropertyTypes.LINESTYLE__LINESTARTARROWHEAD, 1));
+            }
+            shape.setNoFill(true);
         });
     }
 

@@ -312,30 +312,48 @@ final class DrawingPainter {
         double[] afterStart = null;
         double[] end = null;
         double[] beforeEnd = null;
+        double[] cursor = null;
         for (java.awt.geom.PathIterator it = shape.getPathIterator(null); !it.isDone(); it.next()) {
             int type = it.currentSegment(c);
             if (type == java.awt.geom.PathIterator.SEG_CLOSE) {
                 return;
             }
-            int last = type == java.awt.geom.PathIterator.SEG_CUBICTO ? 4
-                    : type == java.awt.geom.PathIterator.SEG_QUADTO ? 2 : 0;
             if (type == java.awt.geom.PathIterator.SEG_MOVETO) {
-                if (start == null) {
-                    start = new double[] {c[0], c[1]};
-                }
-            } else {
-                if (afterStart == null) {
-                    afterStart = new double[] {c[0], c[1]};
-                }
-                beforeEnd = last == 0 ? end : new double[] {c[last - 2], c[last - 1]};
+                cursor = new double[] {c[0], c[1]};
+                start = start == null ? cursor : start;
+                continue;
             }
-            end = new double[] {c[last], c[last + 1]};
+            if (cursor == null) {
+                continue;
+            }
+            int count = type == java.awt.geom.PathIterator.SEG_CUBICTO ? 3
+                    : type == java.awt.geom.PathIterator.SEG_QUADTO ? 2 : 1;
+            double[][] pts = new double[count + 1][];
+            pts[0] = cursor;
+            for (int k = 0; k < count; k++) {
+                pts[k + 1] = new double[] {c[2 * k], c[2 * k + 1]};
+            }
+            for (int k = 1; afterStart == null && k <= count; k++) {
+                afterStart = distinct(pts[k], start) ? pts[k] : null;
+            }
+            for (int k = count - 1; k >= 0; k--) {
+                if (distinct(pts[k], pts[count])) {
+                    end = pts[count];
+                    beforeEnd = pts[k];
+                    break;
+                }
+            }
+            cursor = pts[count];
         }
         if (start == null || afterStart == null || beforeEnd == null) {
             return;
         }
         arrow(item.head(), (float) afterStart[0], (float) afterStart[1], (float) start[0], (float) start[1], stroke);
         arrow(item.tail(), (float) beforeEnd[0], (float) beforeEnd[1], (float) end[0], (float) end[1], stroke);
+    }
+
+    private static boolean distinct(double[] a, double[] b) {
+        return Math.abs(a[0] - b[0]) > 1e-6 || Math.abs(a[1] - b[1]) > 1e-6;
     }
 
     private void arrow(String type, float fromX, float fromY, float tipX, float tipY, Stroke stroke)
