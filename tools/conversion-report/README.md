@@ -145,8 +145,8 @@ python3 fetch.py --list                # sources, licences, and corpora with no 
 ```
 
 Git sources are fetched shallow at the pinned commit with blobs on demand, and only the picked files are checked out.
-Archives go to `_dl/` and are checked against their sha256 before anything is extracted; members with absolute paths,
-`..` or links are refused. Each folder is built under `_x/` and moved into place only when its file count and
+Archives go to `_dl/` and are checked against their sha256 before anything is extracted; members with absolute paths
+or `..` are refused and links are skipped. Each folder is built under `_x/` and moved into place only when its file count and
 `tree_sha256` match, so an interrupted run leaves no half-built corpus and simply resumes. A folder that already
 exists is checked, not refetched (`--force` rebuilds it). The tree digest is the sha256 of the sorted
 `path<TAB>sha256` lines of every file. Fetching only lists archives and copies bytes; no corpus file is opened outside
