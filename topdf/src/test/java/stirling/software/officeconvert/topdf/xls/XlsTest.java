@@ -567,6 +567,13 @@ class XlsTest {
         assertEquals(ink(plain), ink(trailing));
     }
 
+    @Test
+    void aZeroLengthFirstPathDoesNotAimItsHeadAtTheNextPath() throws Exception {
+        int[][] pts = {{0, 0}, {0, 0}, {50, 50}, {100, 50}};
+        int[] codes = {0x4000, 0x0001, 0x4000, 0x0001, 0x8000};
+        assertEquals(ink(freeformPage("nohead", pts, codes, -1, 0)), ink(freeformPage("head", pts, codes, -1, 2)));
+    }
+
     private java.awt.image.BufferedImage freeformPage(String name, int[][] pts, int[] codes, int shapePath, int arrows)
             throws Exception {
         Path in = Fixtures.write(dir, name + ".xls", freeformXls(pts, codes, false, shapePath, arrows));

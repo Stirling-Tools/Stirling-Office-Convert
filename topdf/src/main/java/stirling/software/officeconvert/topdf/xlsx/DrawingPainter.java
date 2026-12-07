@@ -313,6 +313,7 @@ final class DrawingPainter {
         double[] end = null;
         double[] beforeEnd = null;
         double[] cursor = null;
+        boolean firstPath = true;
         for (java.awt.geom.PathIterator it = shape.getPathIterator(null); !it.isDone(); it.next()) {
             int type = it.currentSegment(c);
             if (type == java.awt.geom.PathIterator.SEG_CLOSE) {
@@ -320,6 +321,7 @@ final class DrawingPainter {
             }
             if (type == java.awt.geom.PathIterator.SEG_MOVETO) {
                 cursor = new double[] {c[0], c[1]};
+                firstPath = start == null;
                 start = start == null ? cursor : start;
                 continue;
             }
@@ -333,7 +335,7 @@ final class DrawingPainter {
             for (int k = 0; k < count; k++) {
                 pts[k + 1] = new double[] {c[2 * k], c[2 * k + 1]};
             }
-            for (int k = 1; afterStart == null && k <= count; k++) {
+            for (int k = 1; firstPath && afterStart == null && k <= count; k++) {
                 afterStart = distinct(pts[k], start) ? pts[k] : null;
             }
             for (int k = count - 1; k >= 0; k--) {
@@ -345,11 +347,19 @@ final class DrawingPainter {
             }
             cursor = pts[count];
         }
-        if (start == null || afterStart == null || beforeEnd == null) {
-            return;
+        if (start != null && afterStart != null) {
+            aimedArrow(item.head(), afterStart, start, stroke);
         }
-        arrow(item.head(), (float) afterStart[0], (float) afterStart[1], (float) start[0], (float) start[1], stroke);
-        arrow(item.tail(), (float) beforeEnd[0], (float) beforeEnd[1], (float) end[0], (float) end[1], stroke);
+        if (beforeEnd != null) {
+            aimedArrow(item.tail(), beforeEnd, end, stroke);
+        }
+    }
+
+    private void aimedArrow(String type, double[] from, double[] tip, Stroke stroke) throws IOException {
+        double dx = tip[0] - from[0];
+        double dy = tip[1] - from[1];
+        double len = Math.hypot(dx, dy);
+        arrow(type, (float) (tip[0] - dx / len), (float) (tip[1] - dy / len), (float) tip[0], (float) tip[1], stroke);
     }
 
     private static boolean distinct(double[] a, double[] b) {
