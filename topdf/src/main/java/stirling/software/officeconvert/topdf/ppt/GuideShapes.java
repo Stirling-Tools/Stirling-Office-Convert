@@ -87,7 +87,11 @@ final class GuideShapes {
         }
         List<int[]> outPoints = new ArrayList<>();
         List<Integer> outSegments = new ArrayList<>();
-        if (!trace(segments, points, outPoints, outSegments)) {
+        try {
+            if (!trace(segments, points, outPoints, outSegments)) {
+                return;
+            }
+        } catch (ArithmeticException e) {
             return;
         }
         int left = (int) value(opt, EscherPropertyTypes.GEOMETRY__LEFT, 0);
@@ -312,18 +316,18 @@ final class GuideShapes {
                     return false;
                 }
             }
-            if (outPoints.size() > MAX_POINTS) {
+            if (outPoints.size() > MAX_POINTS || outSegments.size() > MAX_POINTS) {
                 return false;
             }
         }
         if (outSegments.isEmpty() || outSegments.get(outSegments.size() - 1) != 0x8000) {
             outSegments.add(0x8000);
         }
-        return !outPoints.isEmpty();
+        return !outPoints.isEmpty() && outSegments.size() <= MAX_POINTS;
     }
 
     private static void move(double[] p, List<int[]> points, List<Integer> segments) {
-        points.add(new int[] {(int) Math.round(p[0]), (int) Math.round(p[1])});
+        points.add(new int[] {Math.toIntExact(Math.round(p[0])), Math.toIntExact(Math.round(p[1]))});
         segments.add(0x4000);
     }
 
@@ -332,7 +336,7 @@ final class GuideShapes {
             move(p, points, segments);
             return;
         }
-        points.add(new int[] {(int) Math.round(p[0]), (int) Math.round(p[1])});
+        points.add(new int[] {Math.toIntExact(Math.round(p[0])), Math.toIntExact(Math.round(p[1]))});
         segments.add(0x0001);
     }
 

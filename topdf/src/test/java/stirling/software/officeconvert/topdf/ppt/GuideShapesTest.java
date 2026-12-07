@@ -64,7 +64,33 @@ class GuideShapesTest {
         assertNotNull(opt.lookup(EscherPropertyTypes.GEOMETRY__PGUIDES));
     }
 
+    @Test
+    void aGuideCoordinateBeyondIntRangeIsLeftAlone() {
+        EscherOptRecord opt = shape(new int[][] {{0x0001, 60000, 60000, 1}});
+        GuideShapes.fix(opt);
+        assertNotNull(opt.lookup(EscherPropertyTypes.GEOMETRY__PGUIDES));
+    }
+
+    @Test
+    void aTraceWithMoreSegmentsThanAnArrayHoldsIsLeftAlone() {
+        int pairs = 3900;
+        int[] path = new int[1 + 2 * pairs + 1];
+        path[0] = 0x4000;
+        for (int i = 0; i < pairs; i++) {
+            path[1 + 2 * i] = 0x2001;
+            path[2 + 2 * i] = 0x6001;
+        }
+        path[path.length - 1] = 0x8000;
+        EscherOptRecord opt = shape(new int[][] {{0x0000, 0, 0, 0}}, path, 1 + 3 * pairs);
+        GuideShapes.fix(opt);
+        assertNotNull(opt.lookup(EscherPropertyTypes.GEOMETRY__PGUIDES));
+    }
+
     private static EscherOptRecord shape(int[][] guides) {
+        return shape(guides, new int[] {0x4000, 0x0001, 0x8000}, 2);
+    }
+
+    private static EscherOptRecord shape(int[][] guides, int[] path, int count) {
         EscherOptRecord opt = new EscherOptRecord();
         byte[] table = new byte[6 + 8 * guides.length];
         LittleEndian.putUShort(table, 0, guides.length);
@@ -80,17 +106,21 @@ class GuideShapesTest {
         opt.addEscherProperty(p);
         int last = guides.length - 1;
         EscherArrayProperty v = new EscherArrayProperty(EscherPropertyTypes.GEOMETRY__VERTICES, false, 0);
-        v.setNumberOfElementsInArray(2);
-        v.setNumberOfElementsInMemory(2);
+        v.setNumberOfElementsInArray(count);
+        v.setNumberOfElementsInMemory(count);
         v.setSizeOfElements(8);
         byte[] a = new byte[8];
         LittleEndian.putInt(a, 0, 0x80000000);
         LittleEndian.putInt(a, 4, 0x80000000 | last);
         v.setElement(0, a);
-        v.setElement(1, new byte[8]);
+        for (int i = 1; i < count; i++) {
+            byte[] e = new byte[8];
+            LittleEndian.putInt(e, 0, i % 1000);
+            LittleEndian.putInt(e, 4, i % 777);
+            v.setElement(i, e);
+        }
         opt.addEscherProperty(v);
         EscherArrayProperty s = new EscherArrayProperty(EscherPropertyTypes.GEOMETRY__SEGMENTINFO, false, 0);
-        int[] path = {0x4000, 0x0001, 0x8000};
         s.setNumberOfElementsInArray(path.length);
         s.setNumberOfElementsInMemory(path.length);
         s.setSizeOfElements(2);
