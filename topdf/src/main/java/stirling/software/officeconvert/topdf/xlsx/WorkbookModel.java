@@ -200,15 +200,18 @@ final class WorkbookModel {
         }
     }
 
+    private static final String ATTRIBUTES = "(?:[^>\"'/]|\"[^\"]*\"|'[^']*'|/(?!>))*";
+
     private static final Pattern ALTERNATE = Pattern.compile(
-            "<([A-Za-z_][\\w.-]*:)?AlternateContent\\b([^>]*)>(.*?)</\\1?AlternateContent\\s*>", Pattern.DOTALL);
+            "<([A-Za-z_][\\w.-]*:)?AlternateContent\\b(" + ATTRIBUTES + ")>(.*?)</\\1?AlternateContent\\s*>",
+            Pattern.DOTALL);
 
     private static final Pattern FALLBACK = Pattern.compile(
-            "<([A-Za-z_][\\w.-]*:)?Fallback\\b([^>]*?)(?:/>|>(.*?)</\\1?Fallback\\s*>)", Pattern.DOTALL);
+            "<([A-Za-z_][\\w.-]*:)?Fallback\\b(" + ATTRIBUTES + ")(?:/>|>(.*?)</\\1?Fallback\\s*>)", Pattern.DOTALL);
 
     private static final Pattern XMLNS = Pattern.compile("\\s(xmlns(?::[\\w.-]+)?)\\s*=\\s*(\"[^\"]*\"|'[^']*')");
 
-    private static final Pattern TAG = Pattern.compile("<(/?)([A-Za-z_][\\w.:-]*)([^>]*?)(/?)>");
+    private static final Pattern TAG = Pattern.compile("<(/?)([A-Za-z_][\\w.:-]*)(" + ATTRIBUTES + ")(/?)>");
 
     static byte[] withoutAlternateContent(byte[] xml) {
         String text = new String(xml, StandardCharsets.ISO_8859_1);

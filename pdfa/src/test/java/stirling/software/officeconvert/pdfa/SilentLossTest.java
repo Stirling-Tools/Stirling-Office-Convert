@@ -171,6 +171,21 @@ class SilentLossTest {
     }
 
     @Test
+    void anOversizedFirstIdIsNotKept() throws Exception {
+        RawPdf raw = RawPdf.page(RawPdf.helvetica(), "BT /F1 12 Tf 72 700 Td (Id) Tj ET");
+        raw.trailerExtra = "/ID[<" + "AB".repeat(40_000) + "><>]";
+        Path in = dir.resolve("long-id.pdf");
+        Files.write(in, raw.bytes());
+        Path out = dir.resolve("long-id-out.pdf");
+        PdfToPdfA.convert(in, out);
+        VeraPdf.assertCompliant(out, PdfALevel.A2B);
+        try (PDDocument d = Loader.loadPDF(out.toFile())) {
+            COSArray id = d.getDocument().getDocumentID();
+            assertTrue(((org.apache.pdfbox.cos.COSString) id.getObject(0)).getBytes().length <= 32767);
+        }
+    }
+
+    @Test
     void anIdWithAnEmptySecondPartKeepsItsFirstPart() throws Exception {
         RawPdf raw = RawPdf.page(RawPdf.helvetica(), "BT /F1 12 Tf 72 700 Td (Id) Tj ET");
         raw.trailerExtra = "/ID[<0123456789ABCDEF0123456789ABCDEF><>]";

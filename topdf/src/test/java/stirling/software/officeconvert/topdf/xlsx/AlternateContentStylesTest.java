@@ -64,6 +64,17 @@ class AlternateContentStylesTest {
     }
 
     @Test
+    void aGreaterThanSignInsideAQuotedValueStaysInTheValue() {
+        String xml = "<x:styleSheet xmlns:x=\"S\"><mc:AlternateContent xmlns:mc=\"M\"><mc:Choice Requires=\"a\"/>"
+                + "<mc:Fallback xmlns=\"S\"><numFmt numFmtId=\"164\" formatCode=\"[>100]0;0\"/></mc:Fallback>"
+                + "</mc:AlternateContent></x:styleSheet>";
+        String out = new String(WorkbookModel.withoutAlternateContent(xml.getBytes(StandardCharsets.ISO_8859_1)),
+                StandardCharsets.ISO_8859_1);
+        assertEquals("<x:styleSheet xmlns:x=\"S\"><numFmt numFmtId=\"164\" formatCode=\"[>100]0;0\" xmlns=\"S\""
+                + " xmlns:mc=\"M\"/></x:styleSheet>", out);
+    }
+
+    @Test
     void stylesInADeclaredSingleByteEncodingKeepTheirBytes() {
         Charset cp1252 = Charset.forName("windows-1252");
         String head = "<?xml version=\"1.0\" encoding=\"windows-1252\"?><styleSheet><numFmts count=\"1\"><numFmt"

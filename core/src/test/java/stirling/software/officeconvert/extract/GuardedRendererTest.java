@@ -94,6 +94,58 @@ public class GuardedRendererTest {
     }
 
     @Test
+    void aSoftMaskThatCannotBeBuiltDoesNotShiftLaterGroups() throws Exception {
+        BufferedImage reference = rotatedGroupPage("q /X0 Do Q");
+        BufferedImage image;
+        try {
+            image = rotatedGroupPage("q /GS0 gs 0 0 100 100 re f Q q /X0 Do Q");
+        } catch (IOException e) {
+            return;
+        }
+        for (int y = 0; y < reference.getHeight(); y += 4) {
+            for (int x = 0; x < reference.getWidth(); x += 4) {
+                assertEquals(reference.getRGB(x, y) & 0xFFFFFF, image.getRGB(x, y) & 0xFFFFFF, x + "," + y);
+            }
+        }
+    }
+
+    private BufferedImage rotatedGroupPage(String content) throws Exception {
+        try (PDDocument doc = new PDDocument()) {
+            PDPage page = page(doc, content);
+            page.setRotation(90);
+            COSStream mask = doc.getDocument().createCOSStream();
+            mask.setItem(COSName.TYPE, COSName.XOBJECT);
+            mask.setItem(COSName.SUBTYPE, COSName.FORM);
+            mask.setItem(COSName.BBOX, numbers(0, 0, 612, 792));
+            COSDictionary maskGroup = new COSDictionary();
+            maskGroup.setItem(COSName.S, COSName.TRANSPARENCY);
+            maskGroup.setItem(COSName.CS, new COSArray());
+            mask.setItem(COSName.GROUP, maskGroup);
+            write(mask, "0 g 0 0 612 792 re f");
+            COSDictionary smask = new COSDictionary();
+            smask.setItem(COSName.S, COSName.ALPHA);
+            smask.setItem(COSName.G, mask);
+            COSDictionary gs = new COSDictionary();
+            gs.setItem(COSName.SMASK, smask);
+            COSDictionary states = new COSDictionary();
+            states.setItem(COSName.getPDFName("GS0"), gs);
+            page.getResources().getCOSObject().setItem(COSName.EXT_G_STATE, states);
+            COSStream form = doc.getDocument().createCOSStream();
+            form.setItem(COSName.TYPE, COSName.XOBJECT);
+            form.setItem(COSName.SUBTYPE, COSName.FORM);
+            form.setItem(COSName.BBOX, numbers(0, 0, 612, 792));
+            COSDictionary group = new COSDictionary();
+            group.setItem(COSName.S, COSName.TRANSPARENCY);
+            form.setItem(COSName.GROUP, group);
+            write(form, "1 0 0 rg 300 100 100 50 re f");
+            COSDictionary xobjects = new COSDictionary();
+            xobjects.setItem(COSName.getPDFName("X0"), form);
+            page.getResources().getCOSObject().setItem(COSName.XOBJECT, xobjects);
+            return new Watched(doc).draw(0, 1, ImageType.RGB);
+        }
+    }
+
+    @Test
     void aTilingPatternThatCannotBeReadDoesNotSilentlyDropLaterDrawing() throws Exception {
         try (PDDocument doc = new PDDocument()) {
             PDPage page = page(doc, "/Pattern cs /P0 scn 0 0 50 50 re f 1 0 0 rg 300 300 100 100 re f");

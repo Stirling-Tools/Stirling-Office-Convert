@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 
+import org.apache.fontbox.cff.CFFCIDFont;
 import org.apache.fontbox.ttf.TrueTypeFont;
 import org.apache.pdfbox.cos.COSArray;
 import org.apache.pdfbox.cos.COSDictionary;
@@ -210,23 +211,60 @@ final class FontRebuild {
 
     private static GeneralPath cffOutline(PDFont font, int code) throws IOException {
         GeneralPath p = font instanceof PDVectorFont v ? v.getNormalizedPath(code) : null;
-        List<Number> m = null;
+        AffineTransform t = null;
         if (p != null && font instanceof PDType0Font t0 && t0.getDescendantFont() instanceof PDCIDFontType0 c0
                 && c0.getCFFFont() != null) {
-            m = c0.getCFFFont().getFontMatrix();
+            t = matrix(c0.getCFFFont().getFontMatrix());
+            if (t != null && c0.getCFFFont() instanceof CFFCIDFont cid && !perFd(t, cid, c0.codeToGID(code))) {
+                return p;
+            }
         } else if (p != null && font instanceof PDType1CFont c && c.getCFFType1Font() != null) {
-            m = c.getCFFType1Font().getFontMatrix();
+            t = matrix(c.getCFFType1Font().getFontMatrix());
         }
-        if (m == null || m.size() < 6 || (float) m.get(0).doubleValue() == 0.001f && m.get(1).doubleValue() == 0
-                && m.get(2).doubleValue() == 0 && (float) m.get(3).doubleValue() == 0.001f
-                && m.get(4).doubleValue() == 0 && m.get(5).doubleValue() == 0) {
+        if (t == null || (float) t.getScaleX() == 0.001f && (float) t.getScaleY() == 0.001f && t.getShearX() == 0
+                && t.getShearY() == 0 && t.getTranslateX() == 0 && t.getTranslateY() == 0) {
             return p;
         }
+        AffineTransform units = AffineTransform.getScaleInstance(1000, 1000);
+        units.concatenate(t);
         GeneralPath scaled = new GeneralPath(p);
-        scaled.transform(new AffineTransform(m.get(0).doubleValue() * 1000, m.get(1).doubleValue() * 1000,
-                m.get(2).doubleValue() * 1000, m.get(3).doubleValue() * 1000, m.get(4).doubleValue() * 1000,
-                m.get(5).doubleValue() * 1000));
+        scaled.transform(units);
         return scaled;
+    }
+
+    private static boolean perFd(AffineTransform t, CFFCIDFont cid, int gid) {
+        int fd = cid.getFdSelect() == null ? 0 : cid.getFdSelect().getFDIndex(gid);
+        List<Map<String, Object>> dicts = cid.getFontDicts();
+        if (fd <= 0 || fd >= dicts.size()) {
+            return true;
+        }
+        AffineTransform first = matrix(dicts.get(0).get("FontMatrix"));
+        AffineTransform own = matrix(dicts.get(fd).get("FontMatrix"));
+        try {
+            if (first != null) {
+                t.concatenate(first.createInverse());
+            }
+        } catch (java.awt.geom.NoninvertibleTransformException e) {
+            return false;
+        }
+        if (own != null) {
+            t.concatenate(own);
+        }
+        return true;
+    }
+
+    private static AffineTransform matrix(Object o) {
+        if (!(o instanceof List<?> m) || m.size() < 6) {
+            return null;
+        }
+        double[] v = new double[6];
+        for (int i = 0; i < 6; i++) {
+            if (!(m.get(i) instanceof Number n)) {
+                return null;
+            }
+            v[i] = n.doubleValue();
+        }
+        return new AffineTransform(v);
     }
 
     private static AffineTransform unitsOf(FontProgram program, int unitsPerEm) {

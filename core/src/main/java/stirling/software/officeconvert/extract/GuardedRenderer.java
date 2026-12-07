@@ -193,7 +193,8 @@ public class GuardedRenderer extends PDFRenderer {
             try {
                 super.processOperator(operator, operands);
             } catch (IOException e) {
-                if (e.getClass() != IOException.class || getGraphics() != g) {
+                if (e.getClass() != IOException.class || getGraphics() != g
+                        || getGraphicsState().getSoftMask() != null) {
                     throw e;
                 }
                 dropPath(operator, g, smoothing);
