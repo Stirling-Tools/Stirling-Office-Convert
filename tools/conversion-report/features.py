@@ -7,6 +7,7 @@ import sys
 import zipfile
 from concurrent.futures import ProcessPoolExecutor
 
+VERSION = "2026-12-07.1"
 TIMEOUT = 60
 PRODUCERS = [("word", r"microsoft.*word|word for"), ("office", r"microsoft"), ("libreoffice", r"libreoffice|openoffice"),
              ("tex", r"tex|dvipdf|xetex|luatex"), ("ghostscript", r"ghostscript|gpl ghostscript"),
@@ -21,6 +22,8 @@ OFFICE_MARKERS = {
     "xlsx": [("merged-cells", b"<mergeCell "), ("formulas", b"<f>"), ("hidden-sheets", b'state="hidden"'),
              ("print-area", b"_xlnm.Print_Area")],
 }
+FAMILY = {"docm": "docx", "dotx": "docx", "dotm": "docx", "xlsm": "xlsx", "xltx": "xlsx", "xltm": "xlsx",
+          "pptm": "pptx", "ppsx": "pptx", "ppsm": "pptx", "potx": "pptx", "potm": "pptx"}
 
 
 def run(cmd):
@@ -81,6 +84,7 @@ def pdf_features(path):
 
 
 def office_features(path, ext):
+    ext = FAMILY.get(ext, ext)
     tags = set()
     try:
         with zipfile.ZipFile(path) as z:
@@ -114,9 +118,9 @@ def describe(job):
             "size-<10m" if size < 10_000_000 else "size-10m+"]
     if ext == "pdf":
         tags += pdf_features(path)
-    elif ext in OFFICE_MARKERS:
+    elif FAMILY.get(ext, ext) in OFFICE_MARKERS:
         tags += office_features(path, ext)
-    return {"corpus": corpus, "file": key, "tags": tags}
+    return {"corpus": corpus, "file": key, "tags": tags, "version": VERSION}
 
 
 def main():
@@ -130,7 +134,8 @@ def main():
         for line in target.read_text().splitlines():
             if line.strip():
                 r = json.loads(line)
-                done.add((r["corpus"], r["file"]))
+                if r.get("version") == VERSION:
+                    done.add((r["corpus"], r["file"]))
     jobs = []
     for line in corpora_tsv.read_text().splitlines()[1:]:
         cols = line.split("\t")

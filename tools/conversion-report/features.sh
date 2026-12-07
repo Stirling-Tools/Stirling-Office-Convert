@@ -4,14 +4,15 @@ here=$(cd "$(dirname "$0")" && pwd)
 run=$1
 corpus=${CORPUS:-$HOME/corpus}
 image=${IMAGE:-stirlingtools/stirling-pdf:3.5.0}
-target=$here/results/features.jsonl
+target=${OUT:-$here/results/features.jsonl}
 keys=$(mktemp)
 cat "$here"/results/"$run"/*/*/files.jsonl | python3 -I -c '
 import json, sys
 for line in sys.stdin:
     if line.strip():
         r = json.loads(line)
-        print(r["corpus"] + "\t" + r["file"])' | sort -u > "$keys"
+        print(r["corpus"] + "\t" + r["file"])' | sort -u | awk -F '\t' -v n="${LIMIT:-0}" -v only="${ONLY:-}" \
+  '(only == "" || index("," only ",", "," $1 ",")) && (n == 0 || c[$1]++ < n)' > "$keys"
 touch "$target"
 docker run --rm --network=none --read-only --cap-drop=ALL --security-opt no-new-privileges --hostname localhost \
   --user "$(id -u):$(id -g)" --cpus="${CPUS:-8}" --memory="${MEM:-8g}" --tmpfs /tmp:rw,size=1g \
