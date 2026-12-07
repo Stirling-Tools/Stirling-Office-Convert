@@ -64,9 +64,11 @@ def render_first(pdf, prefix, scale=("-scale-to", str(SCALE))):
 
 
 def soffice_pdf(src, work, profile):
+    local = work / ("in" + src.suffix.lower())
+    shutil.copyfile(src, local)
     bounded(["soffice", f"-env:UserInstallation=file://{profile}", "--headless", "--norestore", "--convert-to", "pdf",
-             "--outdir", str(work), str(src)], timeout=180, capped=False)
-    out = work / (src.stem + ".pdf")
+             "--outdir", str(work), str(local)], timeout=180, capped=False)
+    out = work / "in.pdf"
     return out if out.exists() else None
 
 

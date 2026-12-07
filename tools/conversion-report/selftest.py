@@ -231,9 +231,15 @@ def scenario_cases():
               {"engine": "libreoffice", "corpus": "c", "conversion": "docx", "file": "x", "status": "ok",
                "note": "pdf-import-frames"}]
     info = {"poi-office": {"tuning": "in-sample"}, "pdfjs": {"tuning": "held-out"}}
+    props = "\n".join(report.output_properties(
+        [{"engine": "e", "corpus": "c", "conversion": "pdf", "file": "f", "status": "ok", "inputBytes": 10,
+          "outputBytes": 20}, {"engine": "e", "corpus": "c", "conversion": "pdf", "file": "g", "status": "crash"}],
+        [{"engine": "e", "corpus": "c", "conversion": "pdf", "file": "f", "fontsEmbedded": 0.5, "tagged": True}], ["e"]))
     return [("scenario lists ahead feature", "| Ahead | `tables` | Text kept | 25 |" in section),
             ("scenario empty without features", "No source files have been described" in
              "\n".join(report.scenarios_section(items, False))),
+            ("output properties shown", "| To PDF | e | 2.00x | 50% of 1 | 100% of 1 | 0 | 1 | 0 |" in props
+             and "Missing glyphs" not in props),
             ("frames detected by engine or note", all(analysis.frames(r) for r in frames)),
             ("frames text not counted elsewhere",
              "text" not in analysis.per_file_measures("libreoffice", frames[:1], [], {})[("c", "md", "x")]),

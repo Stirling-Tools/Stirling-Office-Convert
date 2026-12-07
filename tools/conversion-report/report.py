@@ -179,24 +179,29 @@ def fidelity_value(rows, key):
     return (statistics.mean(v), len(v)) if v else (None, 0)
 
 
-def fidelity_table(first, fid, engines):
+def fidelity_table(first, fid, engines, info=None):
     if not fid:
         return []
-    out = [f"| {first} | Engine | Scored | " + " | ".join(n for _, n in FIDELITY) + " |",
-           "|---|---|---:|" + "---:|" * len(FIDELITY)]
+    scopes = ("held-out", "in-sample") if info is not None else (None,)
+    out = [f"| {first} | Engine |" + (" Corpora |" if info is not None else "") + " Scored | "
+           + " | ".join(n for _, n in FIDELITY) + " |",
+           "|---|---|" + ("---|" if info is not None else "") + "---:|" + "---:|" * len(FIDELITY)]
     by_conv = defaultdict(list)
     for r in fid:
         by_conv[r["conversion"]].append(r)
     for conv in [k for k in NAMES if k in by_conv]:
         for e in engines:
-            rs = [r for r in by_conv[conv] if r["engine"] == e and r.get("kind") != "reference-self"]
-            if not rs:
-                continue
-            cells = []
-            for key, _ in FIDELITY:
-                m, _ = fidelity_value(rs, key)
-                cells.append("–" if m is None else f"{m:.2f}")
-            out.append(f"| {NAMES[conv]} | {engine_name(e)} | {len(rs)} | " + " | ".join(cells) + " |")
+            for scope in scopes:
+                rs = [r for r in by_conv[conv] if r["engine"] == e and r.get("kind") != "reference-self"
+                      and (scope is None or in_sample(info, r["corpus"]) == (scope == "in-sample"))]
+                if not rs:
+                    continue
+                cells = []
+                for key, _ in FIDELITY:
+                    m, _ = fidelity_value(rs, key)
+                    cells.append("–" if m is None else f"{m:.2f}")
+                out.append(f"| {NAMES[conv]} | {engine_name(e)} |" + (f" {scope} |" if scope else "")
+                           + f" {len(rs)} | " + " | ".join(cells) + " |")
     return out
 
 
@@ -500,7 +505,7 @@ def lead_bullets(comps, items):
                 (abs(a - b), f"**{name}** against {other}: {engine_name(REFERENCE)} converts {100 * a:.1f}% of {n} "
                              f"files, {other} {100 * b:.1f}% ({where(c)})."))
         k, x, y, wins, losses = c["text"]
-        if k >= MIN_PAIRS and not c["frames"] and abs(x - y) >= 0.02:
+        if k >= MIN_PAIRS and not c["frames"] and abs(x - y) >= 0.02 and (x > y) == (wins > losses):
             sides[REFERENCE if x > y else c["against"]].append(
                 (abs(x - y), f"**{name}** against {other}: text kept {100 * x:.1f}% against {100 * y:.1f}% on {k} files "
                              f"both converted; {engine_name(REFERENCE)} better on {wins}, {other} on {losses} "
@@ -538,7 +543,7 @@ def lead_bullets(comps, items):
     return out
 
 
-def weak_points(rows, fid, scores, cs):
+def weak_points(rows, fid, scores, cs, info):
     found = []
     by_conv = defaultdict(list)
     for r in rows:
@@ -560,8 +565,10 @@ def weak_points(rows, fid, scores, cs):
         for key, label in (("visual", "visual"), ("layout", "layout")):
             m, n = fidelity_value(fs, key)
             if m is not None and n >= MIN_PAIRS and m < 0.8 and conv != "svg":
+                tuned = sum(in_sample(info, f["corpus"]) for f in fs if f.get(key) is not None)
+                scope = "" if not tuned else " all from in-sample corpora" if tuned == n else f", {tuned} in-sample"
                 found.append((m, f"**{NAMES.get(conv, conv)}** scores {m:.2f} {label} against its reference over "
-                                 f"{n} sampled files."))
+                                 f"{n} sampled files{scope}."))
     olm = scores.get("olmocr", {}).get(REFERENCE)
     if olm:
         for suite, v in olm["suites"].items():
@@ -597,7 +604,7 @@ def opening(rows, comps, items, fid, scores, cs, engines, info):
             out.append(f"\n## Where {engine_name(e)} leads\n")
             out.extend(f"- {b}" for b in bullets[e])
     out.append(f"\n## {engine_name(REFERENCE)}'s own weak points\n")
-    out.extend(f"- {b}" for b in weak_points(rows, fid, scores, cs) or ["None measured."])
+    out.extend(f"- {b}" for b in weak_points(rows, fid, scores, cs, info) or ["None measured."])
     out.append("")
     return out
 
@@ -915,7 +922,7 @@ def index_page(machines, rows, scores, engines, info, label, fid=(), counts=None
     if any(frames(r) and r["status"] in OK for r in rows):
         out.append("\n" + FRAMES_TEXT)
     out.extend(head_to_head_table(by_conv, engines, info))
-    table = fidelity_table("Conversion", fid, engines)
+    table = fidelity_table("Conversion", fid, engines, info)
     if table:
         out.append("\n## Fidelity\n")
         out.extend(table)
@@ -955,9 +962,12 @@ def public_only(info, items):
     return [r for r in items if is_public(info, r["corpus"])]
 
 
-def clean_public_target(target):
-    for f in list(target.glob("*.md")) + list((target / "issues").glob("*.tsv")):
-        f.unlink()
+def clean_public_target(target, ids):
+    names = [target / n for n in ("README.md", "causes.md", "examples.md")] + [target / f"{c}.md" for c in ids]
+    names += [target / "issues" / f"{c}.tsv" for c in ids | {"all", "waived", "changes"}]
+    for f in names:
+        if f.is_file():
+            f.unlink()
 
 
 def main():
@@ -980,6 +990,7 @@ def write(args):
     machines, rows, scores = load(res / args.label, [res / o for o in args.overlay])
     fid = load_fidelity(res / (args.fidelity or f"{args.label}-fid"))
     info = corpora()
+    ids = set(info) | {r["corpus"] for r in rows}
     if args.public:
         rows, fid = public_only(info, rows), public_only(info, fid)
     mixed = mixed_versions(rows, fid)
@@ -1017,7 +1028,7 @@ def write(args):
     issues_dir = target / "issues"
     issues_dir.mkdir(exist_ok=True)
     if args.public:
-        clean_public_target(target)
+        clean_public_target(target, ids)
     (issues_dir / "all.tsv").write_text(issues_tsv(found))
     (issues_dir / "waived.tsv").write_text(issues_tsv(waived, ISSUE_COLUMNS + ("reasons",)))
     if changes is not None:

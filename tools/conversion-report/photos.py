@@ -170,8 +170,8 @@ def render_panel(pdf, width, work, name):
 def page_pdf(path, conv, work, profile):
     import triage
     if conv in ROUNDTRIP:
-        (work / "rt").mkdir(exist_ok=True)
-        return triage.soffice_pdf(path, work / "rt", profile)
+        work.mkdir(parents=True, exist_ok=True)
+        return triage.soffice_pdf(path, work, profile)
     return path
 
 
@@ -195,13 +195,13 @@ def render(args):
         src = corpora[p["corpus"]] / p["file"]
         ref = src if p["reference"] == "source" else sf.office_reference(p["corpus"], src, src.suffix.lower()[1:])[0]
         lane = results / p["lane"]
-        views = [ref, page_pdf(lane / p["ourOutput"], p["conversion"], work, profile),
-                 page_pdf(lane / p["theirOutput"], p["conversion"], work, profile)]
+        views = [ref, page_pdf(lane / p["ourOutput"], p["conversion"], work / "ours", profile),
+                 page_pdf(lane / p["theirOutput"], p["conversion"], work / "theirs", profile)]
         if all(v is not None and v.exists() for v in views):
             pdfs[p["id"]] = (p, views, work)
         else:
             print(f"skip {p['id']}: no page to render", flush=True)
-    (out / "examples").mkdir(parents=True, exist_ok=True)
+    out.mkdir(parents=True, exist_ok=True)
     for width in WIDTHS:
         images = {}
         for pid, (p, views, work) in pdfs.items():
@@ -210,9 +210,9 @@ def render(args):
                 images[pid] = png(*compose(panels, int(width * 1.42)))
         if sum(map(len, images.values())) <= BUDGET or width == WIDTHS[-1]:
             break
-    with open(out / "examples" / "index.jsonl", "w") as index:
+    with open(out / "index.jsonl", "w") as index:
         for pid, data in images.items():
-            (out / "examples" / f"{pid}.png").write_bytes(data)
+            (out / f"{pid}.png").write_bytes(data)
             index.write(json.dumps({**pdfs[pid][0], "image": f"examples/{pid}.png", "panelWidth": width,
                                     "bytes": len(data)}) + "\n")
     print(f"{len(images)} images, {sum(map(len, images.values()))} bytes, panels {width} px", flush=True)
