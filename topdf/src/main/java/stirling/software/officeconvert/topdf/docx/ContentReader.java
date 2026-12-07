@@ -852,6 +852,13 @@ final class ContentReader {
         StringBuilder piece = new StringBuilder();
         for (int i = 0; i <= value.length(); i++) {
             char ch = i < value.length() ? value.charAt(i) : '\n';
+            if (ch == '\r' && i + 1 < value.length() && value.charAt(i + 1) == '\n') {
+                continue;
+            }
+            if ((ch == '\n' || ch == '\r') && !multiLine && i < value.length()) {
+                piece.append(' ');
+                continue;
+            }
             if (ch != '\t' && ch != '\n' && ch != '\r') {
                 piece.append(ch);
                 continue;

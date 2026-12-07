@@ -61,6 +61,22 @@ class DocxRendererTest {
     }
 
     @Test
+    void aBrokenStoreDoesNotStopOtherBindings() throws IOException {
+        String app = "w:prefixMappings=\"xmlns:ns0='http://schemas.openxmlformats.org/officeDocument/2006/"
+                + "extended-properties'\" w:xpath=\"/ns0:Properties[0000000001]/ns0:Company[1]\""
+                + " w:storeItemID=\"{6668398D-A668-4E3E-A5EB-62B293D839F1}\"";
+        String body = "<w:p><w:sdt><w:sdtPr><w:dataBinding " + app + "/><w:text/></w:sdtPr><w:sdtContent><w:r><w:t>"
+                + "Old company</w:t></w:r></w:sdtContent></w:sdt></w:p>";
+        DocxDoc doc = new DocxDoc().body(body);
+        doc.zip().put("docProps/core.xml", "<cp:coreProperties broken");
+        doc.zip().put("docProps/app.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+                + "<Properties xmlns=\"http://schemas.openxmlformats.org/officeDocument/2006/extended-properties\">"
+                + "<Company>Acme&#10;Corp</Company></Properties>");
+        String text = DocxDoc.render(dir, "brokenstore", doc.bytes()).text();
+        assertTrue(text.contains("Acme Corp") && !text.contains("Old"), text);
+    }
+
+    @Test
     void unsupportedBindingsKeepTheSavedContent() throws IOException {
         String ns = "w:prefixMappings=\"xmlns:ns0='http://schemas.openxmlformats.org/package/2006/metadata/core-properties'"
                 + " xmlns:ns1='http://purl.org/dc/elements/1.1/'\" w:storeItemID=\"{6C3C8BC8-F283-45AE-878A-BAB7291924A1}\"";

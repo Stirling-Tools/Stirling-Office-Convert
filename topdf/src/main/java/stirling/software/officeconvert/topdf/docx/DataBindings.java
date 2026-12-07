@@ -26,7 +26,7 @@ final class DataBindings {
 
     private static final Pattern PREFIX = Pattern.compile("xmlns:([\\w.-]+)\\s*=\\s*['\"]([^'\"]*)['\"]");
 
-    private static final Pattern STEP = Pattern.compile("(?:([\\w.-]+):)?([\\w.-]+)(?:\\[(\\d{1,9})])?");
+    private static final Pattern STEP = Pattern.compile("(?:([\\w.-]+):)?([\\w.-]+)(?:\\[0*(\\d{1,9})])?");
 
     private static final int MAX_STORES = 64;
 
@@ -90,30 +90,42 @@ final class DataBindings {
     private Document store(String id) throws InterruptedIOException {
         if (stores == null) {
             stores = new HashMap<>();
+            put(CORE, "core-properties");
+            put(APP, "extended-properties");
+            List<String> parts;
             try {
-                put(CORE, zip.packageRelationships().first("core-properties"));
-                put(APP, zip.packageRelationships().first("extended-properties"));
-                for (String part : zip.partNames()) {
-                    if (stores.size() >= MAX_STORES) {
-                        break;
-                    }
-                    if (part.matches("/?customXml/item\\d+\\.xml")) {
-                        Relationship props = zip.relationships(part).first("customXmlProps");
-                        String item = props == null || props.part() == null || !zip.exists(props.part()) ? null
-                                : zip.xml(props.part()).getDocumentElement().getAttributeNS(
-                                        "http://schemas.openxmlformats.org/officeDocument/2006/customXml", "itemID");
-                        if (item != null && !item.isEmpty()) {
-                            stores.putIfAbsent(item.strip().toUpperCase(Locale.ROOT), zip.xml(part));
-                        }
+                parts = List.copyOf(zip.partNames());
+            } catch (RuntimeException e) {
+                parts = List.of();
+            }
+            int tried = 0;
+            for (String part : parts) {
+                if (stores.size() >= MAX_STORES || tried >= 4 * MAX_STORES) {
+                    break;
+                }
+                if (part.matches("/?customXml/item\\d+\\.xml")) {
+                    tried++;
+                    try {
+                        customItem(part);
+                    } catch (InterruptedIOException e) {
+                        throw e;
+                    } catch (IOException | RuntimeException e) {
+                        continue;
                     }
                 }
-            } catch (InterruptedIOException e) {
-                throw e;
-            } catch (IOException | RuntimeException e) {
-                return stores.get(id);
             }
         }
         return stores.get(id);
+    }
+
+    private void customItem(String part) throws IOException {
+        Relationship props = zip.relationships(part).first("customXmlProps");
+        String item = props == null || props.part() == null || !zip.exists(props.part()) ? null
+                : zip.xml(props.part()).getDocumentElement().getAttributeNS(
+                        "http://schemas.openxmlformats.org/officeDocument/2006/customXml", "itemID");
+        if (item != null && !item.isEmpty()) {
+            stores.putIfAbsent(item.strip().toUpperCase(Locale.ROOT), zip.xml(part));
+        }
     }
 
     String placeholder(String docPart) throws InterruptedIOException {
@@ -158,9 +170,16 @@ final class DataBindings {
         return b.toString();
     }
 
-    private void put(String id, Relationship r) throws IOException {
-        if (r != null && r.part() != null && zip.exists(r.part())) {
-            stores.put(id, zip.xml(r.part()));
+    private void put(String id, String type) throws InterruptedIOException {
+        try {
+            Relationship r = zip.packageRelationships().first(type);
+            if (r != null && r.part() != null && zip.exists(r.part())) {
+                stores.put(id, zip.xml(r.part()));
+            }
+        } catch (InterruptedIOException e) {
+            throw e;
+        } catch (IOException | RuntimeException e) {
+            stores.remove(id);
         }
     }
 }
