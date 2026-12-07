@@ -53,6 +53,17 @@ class AlternateContentStylesTest {
     }
 
     @Test
+    void aStartTagPaddedWithManySpacesStillConverts() throws Exception {
+        String pad = " ".repeat(20_000);
+        int[] plain = pixels("plain-pad.xlsx", BORDER);
+        int[] padded = pixels("padded.xlsx", "<mc:AlternateContent" + pad
+                + " xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\"" + pad + "><mc:Choice"
+                + " Requires=\"hs\"><border><bottom style=\"thick\"/></border></mc:Choice><mc:Fallback" + pad + ">"
+                + "<border" + pad + "><top style=\"thick\"" + pad + "/></border></mc:Fallback></mc:AlternateContent>");
+        assertArrayEquals(plain, padded);
+    }
+
+    @Test
     void theKeptFallbackKeepsTheNamespacesItWasDeclaredIn() {
         String xml = "<x:styleSheet xmlns:x=\"S\"><x:borders><mc:AlternateContent xmlns:mc=\"M\"><mc:Choice"
                 + " Requires=\"a\"><border/></mc:Choice><mc:Fallback xmlns=\"S\"><border><top/></border><border"
