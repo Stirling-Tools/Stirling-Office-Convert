@@ -180,3 +180,26 @@ page count moving away from the reference, a scored file losing its score, or a 
 candidate. It refuses rows of different scorer versions unless given `--allow-mixed-versions`. The exceptions file
 has one accepted change per line (corpus, conversion, file, reason; `*` patterns allowed, the reason is required);
 accepted changes stay listed with their reason, and entries that matched nothing are reported.
+
+## Getting the corpora
+
+`corpora-sources.tsv` says where every corpus in `corpora.tsv` comes from: a git repository pinned to a commit, a
+Hugging Face dataset pinned to a revision, or an archive pinned by sha256, with the regex that picks files, how member
+paths map to the folder (`strip=N`, `flat`, `suffix=`, `every=N` for every Nth file by sorted name), the licence as
+the source states it ("unverified" where no licence text was read) and a `tree_sha256` of the resulting folder. Rows
+of kind `none` are corpora that cannot be fetched: generated, internal, or not on the machine that wrote the file.
+
+```sh
+python3 fetch.py                       # fetch every missing corpus into ~/corpus
+python3 fetch.py --root /data/c lo-qa  # one corpus (or source) into another root
+python3 fetch.py --verify              # check existing folders against tree_sha256, fetch nothing
+python3 fetch.py --list                # sources, licences, and corpora with no source row
+```
+
+Git sources are fetched shallow at the pinned commit with blobs on demand, and only the picked files are checked out.
+Archives go to `_dl/` and are checked against their sha256 before anything is extracted; members with absolute paths
+or `..` are refused and links are skipped. Each folder is built under `_x/` and moved into place only when its file count and
+`tree_sha256` match, so an interrupted run leaves no half-built corpus and simply resumes. A folder that already
+exists is checked, not refetched (`--force` rebuilds it). The tree digest is the sha256 of the sorted
+`path<TAB>sha256` lines of every file. Fetching only lists archives and copies bytes; no corpus file is opened outside
+a container.

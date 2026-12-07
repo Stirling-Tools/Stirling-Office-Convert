@@ -10,6 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import analysis
 import compare
 import photos
+import fetch
 import report
 import score_fidelity as fidelity
 import score_olmocr as olm
@@ -165,6 +166,89 @@ def printed_text_cases():
          and wrapped.count("第") == 1),
         ("soft hyphen joined", fidelity.words("con\u00adversion") == ["conversion"]),
     ]
+
+
+def manifest(*rows):
+    return "\t".join(fetch.COLUMNS) + "\n" + "".join("\t".join(r) + "\n" for r in rows)
+
+
+def manifest_refused(*rows):
+    try:
+        fetch.parse_sources(manifest(*rows))
+    except fetch.ManifestError:
+        return True
+    return False
+
+
+def fetch_cases():
+    rev, sha = "a" * 40, "b" * 64
+    git = ["g", "c1,c2", "git", "https://example.org/r.git", rev, "", "x/g", r"\.pdf$", "", "", "2", "", "MIT", ""]
+    arc = ["a", "c3", "archive", "https://example.org/a.zip", "", sha, "x/a", r"^t/", "/cmds$", "strip=1,suffix=.eml",
+           "", sha, "", ""]
+    none = ["n", "c4", "none", "", "", "", "-", "", "", "", "", "", "", "internal"]
+    rows = fetch.parse_sources(manifest(git, arc, none))
+    names = ["t/b", "t/a", "t/cmds", "u/c", "t/d/e"]
+    every = dict(rows[1], options=fetch.parse_options("flat,every=2"), exclude="")
+    with tempfile.TemporaryDirectory() as d:
+        for rel, data in (("p/q.txt", b"1"), ("r.txt", b"2")):
+            os.makedirs(os.path.dirname(os.path.join(d, rel)) or d, exist_ok=True)
+            open(os.path.join(d, rel), "wb").write(data)
+        first = fetch.tree_digest(d)
+        open(os.path.join(d, "r.txt"), "wb").write(b"3")
+        changed = fetch.tree_digest(d)[0] != first[0]
+    with tempfile.TemporaryDirectory() as d:
+        open(os.path.join(d, "corpora.tsv"), "w").write("id\tpath\ttuning\nc1\tp\theld-out\nc5\tq\theld-out\n")
+        gaps = fetch.uncovered(rows, fetch.corpus_ids(os.path.join(d, "corpora.tsv")))
+    unsafe = False
+    try:
+        fetch.targets(["ok", "../evil"], rows[1])
+    except fetch.ManifestError:
+        unsafe = True
+    return [
+        ("manifest parses", [r["source"] for r in rows] == ["g", "a", "n"] and rows[0]["corpora"] == ["c1", "c2"]),
+        ("options parsed", rows[1]["options"] == {"strip": 1, "suffix": ".eml"}),
+        ("strip, suffix and exclude", fetch.targets(names, rows[1]) == [("t/a", "a.eml"), ("t/b", "b.eml"),
+                                                                       ("t/d/e", "d/e.eml")]),
+        ("every nth sorted member", [t for _, t in fetch.targets(["t/3", "t/1", "t/2", "t/4"], every)] == ["1", "3"]),
+        ("unsafe member refused", unsafe),
+        ("flat collision refused", _collides(rows[1])),
+        ("tree digest counts and changes", first[1] == 2 and changed),
+        ("corpora.tsv read by header", gaps == ["c5"]),
+        ("bad header refused", _bad_header(git)),
+        ("unknown kind refused", manifest_refused(git[:2] + ["svn"] + git[3:])),
+        ("short git rev refused", manifest_refused(git[:4] + ["abc123"] + git[5:])),
+        ("bad archive sha refused", manifest_refused(arc[:5] + ["xyz"] + arc[6:])),
+        ("unverified archive sha allowed", not manifest_refused(arc[:5] + ["unverified"] + arc[6:])),
+        ("duplicate source refused", manifest_refused(git, git)),
+        ("shared dest refused", manifest_refused(git, ["h"] + git[1:])),
+        ("http url refused", manifest_refused(git[:3] + ["http://example.org/r.git"] + git[4:])),
+        ("absolute dest refused", manifest_refused(git[:6] + ["/etc"] + git[7:])),
+        ("bad option refused", manifest_refused(arc[:9] + ["strip=x"] + arc[10:])),
+        ("wrong field count refused", manifest_refused(git[:-1])),
+        ("repo manifest parses", _repo_manifest()),
+    ]
+
+
+def _collides(row):
+    try:
+        fetch.targets(["t/a/x", "t/b/x"], dict(row, options={"flat": True}, exclude=""))
+    except fetch.ManifestError:
+        return True
+    return False
+
+
+def _bad_header(row):
+    try:
+        fetch.parse_sources("source\tkind\n" + "\t".join(row) + "\n")
+    except fetch.ManifestError:
+        return True
+    return False
+
+
+def _repo_manifest():
+    here = os.path.dirname(os.path.abspath(__file__))
+    rows = fetch.load_sources(os.path.join(here, "corpora-sources.tsv"))
+    return not fetch.uncovered(rows, fetch.corpus_ids(os.path.join(here, "corpora.tsv")))
 
 
 def version_cases():
@@ -343,7 +427,8 @@ def main():
     for group, cases in (("analysis", analysis_cases()), ("measure", printed_text_cases()),
                          ("report", version_cases()), ("compare", compare_cases()),
                          ("fidelity", reference_list_cases()), ("report", public_report_cases()),
-                         ("report", scenario_cases()), ("photos", photo_cases())):
+                         ("report", scenario_cases()), ("photos", photo_cases()),
+                         ("fetch", fetch_cases())):
         for name, passed in cases:
             ok &= passed
             print(f"{group:8s} {name:32s} {'PASS' if passed else 'FAIL'}")
