@@ -17,6 +17,7 @@ sh score.sh score_olmocr.py <bench_data> results/m5pro/<engine>/benchmarks/keep/
 sh score.sh score_icdar.py <icdar dir> results/m5pro/<engine>/benchmarks/keep/icdar2013 \
   results/m5pro/<engine>/benchmarks/icdar2013-score.json
 LIMIT=30 sh fid-chain.sh m5pro-fid <engine> <shard>...   # sampled fidelity run, outputs kept and scored
+REFS=1 sh fid-chain.sh m5pro-ref <engine> <shard>...     # every file with an Office reference, for the regression gate
 sh features.sh m5pro                                 # describe every source file once (cached)
 python3 report.py m5pro ../../docs/conversion-results
 ```
@@ -82,6 +83,13 @@ page count. It resumes, and a file that hangs the app is killed after `--timeout
 It runs on the host, not in the container: macros are turned off in Office's settings first, and each file is copied
 into the app's own sandbox folder. Word for Mac rejects AppleScript `save as` from 16.70 on, so Word sources need
 another route; Excel is not wired in yet.
+
+The sampled fidelity run takes 30 files per corpus and conversion (`LIMIT`, passed to the runner as `--limit`). `REFS=1`
+replaces the sample with every source whose reference exported cleanly: `python3 score_fidelity.py
+--reference-files=results/office-ref --corpora=corpora.tsv [--only=<corpus>,...]` writes that list (public corpora by
+path, others by digest) to `results/<label>/office-refs.tsv`, and the runner converts exactly those files (`FILES=`).
+`REF_CORPORA=` narrows it to some corpora. The references cover the shards `benchmarks-0`, `benchmarks-1`,
+`office-public`, `lo-qa-0`, `lo-qa-1`, `govdocs1-003` and `govdocs1-004`; pass all of them for a full run. `OFFICE_REF=<dir>` reads references from another folder, mounted read-only.
 
 ## Adding a corpus
 

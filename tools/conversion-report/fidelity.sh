@@ -9,7 +9,9 @@ if [ "${1:-}" = "--selftest" ]; then
 fi
 shard=$(cd "$1" && pwd); result=$2; shift 2
 touch "$result"
-docker run $flags -v "$here:/score/src:ro" -v "$corpus:/corpus:ro" -v "$shard:/score/shard:ro" \
+refs=""
+[ -n "${OFFICE_REF:-}" ] && refs="-v $(cd "$OFFICE_REF" && pwd):/score/office-ref:ro -e OFFICE_REF=/score/office-ref"
+docker run $flags $refs -v "$here:/score/src:ro" -v "$corpus:/corpus:ro" -v "$shard:/score/shard:ro" \
   -v "$(cd "$(dirname "$result")" && pwd)/$(basename "$result"):/score/result.jsonl" \
   --entrypoint python3 "$image" -I /score/src/score_fidelity.py --corpora=/score/src/corpora.tsv --corpus-root=/corpus \
   --shard=/score/shard --out=/score/result.jsonl "$@"
