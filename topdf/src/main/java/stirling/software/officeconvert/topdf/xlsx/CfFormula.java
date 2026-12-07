@@ -42,7 +42,7 @@ final class CfFormula {
 
     private static final int COLS = 16_384;
 
-    private static final Pattern DECIMAL = Pattern.compile("[+-]?(\\d+\\.?\\d*|\\.\\d+)([eE][+-]?\\d+)?");
+    private static final Pattern DECIMAL = Pattern.compile("[+-]?+(?>\\d++\\.?+\\d*+|\\.\\d++)(?>[eE][+-]?+\\d++)?+");
 
     private static final class Unsupported extends RuntimeException {
         Unsupported() {

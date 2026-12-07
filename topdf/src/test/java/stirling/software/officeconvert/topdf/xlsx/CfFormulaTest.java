@@ -1,7 +1,9 @@
 package stirling.software.officeconvert.topdf.xlsx;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
@@ -13,7 +15,15 @@ class CfFormulaTest {
             "0:0", new CellText(CellText.Kind.NUMBER, List.of(new TextRun("1", null)), null, true, 1),
             "1:0", new CellText(CellText.Kind.NUMBER, List.of(new TextRun("0", null)), null, true, 0),
             "0:2", new CellText(CellText.Kind.TEXT, List.of(new TextRun("x", null)), null, true, 0),
-            "0:3", new CellText(CellText.Kind.BOOLEAN, List.of(new TextRun("TRUE", null)), null, true, 0));
+            "0:3", new CellText(CellText.Kind.BOOLEAN, List.of(new TextRun("TRUE", null)), null, true, 0),
+            "0:4", new CellText(CellText.Kind.TEXT, List.of(new TextRun("1".repeat(32_000) + "x", null)), null, true,
+                    0));
+
+    @Test
+    void longNumericTextWithABadTailFailsFast() {
+        assertTimeoutPreemptively(Duration.ofSeconds(2), () -> assertEquals(null, eval("E1+0>0")));
+        assertEquals(true, eval("\"12.5e1\"+0=125"));
+    }
 
     private static Boolean eval(String formula, int anchorRow, int anchorCol, int row, int col) {
         CfFormula.Node node = CfFormula.parse(formula);
