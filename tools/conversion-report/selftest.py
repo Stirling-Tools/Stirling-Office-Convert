@@ -6,6 +6,7 @@ import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import analysis
+import compare
 import report
 import score_fidelity as fidelity
 import score_olmocr as olm
@@ -174,6 +175,54 @@ def version_cases():
     ]
 
 
+def compare_cases():
+    def side(*specs, scorer="1"):
+        rows = []
+        for f, status, visual, pages, ref in specs:
+            rows.append({"engine": "office-convert", "corpus": "c", "conversion": "pdf", "file": f, "status": status,
+                         "pages": pages})
+            if visual is not None:
+                rows.append({"corpus": "c", "conversion": "pdf", "file": f, "scorer": scorer,
+                             "kind": "reference-office", "visual": visual, "pagesIn": ref, "pagesOut": pages})
+        return compare.index(rows)
+
+    def run(base, cand, allow=(), files=None):
+        lines, items, code = compare.compare(base, cand, 0.02, [dict(a, used=0) for a in allow], files)
+        return code, {(it["key"][2], it["change"]) for it in items}
+
+    base = side(("a", "ok", 0.90, 2, 2), ("b", "ok", 0.50, 3, 3), ("c", "partial", None, 1, None))
+    same = run(base, side(("a", "ok", 0.90, 2, 2), ("b", "ok", 0.50, 3, 3), ("c", "partial", None, 1, None)))
+    down = run(base, side(("a", "ok", 0.88, 2, 2)))
+    under = run(base, side(("a", "ok", 0.8801, 2, 2)))
+    up = run(base, side(("a", "ok", 0.92, 2, 2), ("c", "ok", 0.70, 1, 1)))
+    flip = run(base, side(("b", "timeout", None, None, None)))
+    away = run(base, side(("a", "ok", 0.90, 3, 2)))
+    toward = run(side(("a", "ok", 0.90, 4, 2)), side(("a", "ok", 0.90, 3, 2)))
+    allowed = run(base, side(("a", "ok", 0.80, 2, 2)), [{"key": ("c", "pdf", "a"), "reason": "known"}])
+    missing = run(base, side(("a", "ok", 0.90, 2, 2)), files=[("c", "pdf", "a"), ("c", "pdf", "b")])
+    mixed = compare.compare(base, side(("a", "ok", 0.90, 2, 2), scorer="2"))[2]
+    bad_allow = pathlib.Path(tempfile.mkdtemp()) / "allow.tsv"
+    bad_allow.write_text("c\tpdf\ta\t\n")
+    try:
+        compare.read_allow(bad_allow)
+        refused = False
+    except ValueError:
+        refused = True
+    return [
+        ("unchanged run passes", same == (0, set())),
+        ("drop of exactly 0.02 fails", down == (1, {("a", "down")})),
+        ("drop under 0.02 passes", under == (0, set())),
+        ("ups and gains pass", up[0] == 0 and {("a", "up"), ("c", "non-ok->ok")} <= up[1]),
+        ("ok to timeout fails", flip[0] == 1 and {("b", "ok->non-ok"), ("b", "new timeout")} <= flip[1]),
+        ("pages away from reference fail", away == (1, {("a", "pages away")})),
+        ("pages toward reference pass", toward == (0, {("a", "pages")})),
+        ("accepted exception passes", allowed == (0, {("a", "down")})),
+        ("missing expected file fails", missing == (1, {("b", "missing")})),
+        ("mixed scorer versions refused", mixed == 2),
+        ("exception without reason refused", refused),
+    ]
+
+
 def main():
     ok = True
     for name, test, md, want in olmocr_cases():
@@ -181,7 +230,7 @@ def main():
         ok &= got == want
         print(f"olmocr   {name:32s} {'PASS' if got == want else 'FAIL'}")
     for group, cases in (("analysis", analysis_cases()), ("measure", printed_text_cases()),
-                         ("report", version_cases())):
+                         ("report", version_cases()), ("compare", compare_cases())):
         for name, passed in cases:
             ok &= passed
             print(f"{group:8s} {name:32s} {'PASS' if passed else 'FAIL'}")

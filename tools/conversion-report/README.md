@@ -128,3 +128,43 @@ per-file failures into worklist rows. Add known-good and known-bad cases to `sel
 
 `score_olmocr.py` ports the test checks of olmOCR-Bench (github.com/allenai/olmocr, Apache License 2.0) to the Python
 standard library. The benchmark data is not included; download it separately and pass its folder to the scorer.
+
+## Regression gate
+
+`gate.sh` converts a tier of files with a build, scores them against the Office references and compares the result
+with a baseline run of the same tier:
+
+```sh
+sh gate.sh <main jar> quick results/gate-main                          # baseline: run and score, no comparison
+sh gate.sh <branch jar> quick results/gate-fix results/gate-main      # candidate, compared with the baseline
+ALLOW=exceptions.tsv sh gate.sh <branch jar> quick results/gate-fix results/gate-main
+```
+
+It needs the Office references under `results/office-ref/`. Exit 0 passes, 1 is a regression, 2 means the two runs
+cannot be compared (different scorer versions or a bad exceptions file) and 3 a run or scoring failure. `CPUS`, `MEM`,
+`WORKERS`, `THRESHOLD` and `LABEL` pass through. Make the baseline with the same scorer as the candidate, simplest by
+running both through `gate.sh` from the same checkout.
+
+Tiers are `FILES=` worklists (corpus, conversion, file, why):
+
+- `tiers/quick.tsv`: about 300 public files with an Office reference. Every file named in the validation notes of
+  PRs #212-#229 (`tiers/pinned.tsv`, built by `python3 tiers/build.py pinned`), then a sample taking the files with
+  the smallest SHA-256 of their key from each corpus and extension in turn. Rebuild with `python3 tiers/build.py quick`.
+- `full`: every file with an Office reference, built from `results/office-ref/*/index.jsonl` at run time by
+  `python3 tiers/build.py full`.
+
+`compare.py` does the comparison and can be run on its own over any runs, run folders, `fidelity.jsonl` or
+`files.jsonl` files (a `fidelity.jsonl` brings its sibling `files.jsonl` for status):
+
+```sh
+python3 compare.py --baseline results/a/fidelity.jsonl results/b/fidelity.jsonl --candidate results/fix \
+  --files tiers/quick.tsv --allow exceptions.tsv --tsv changes.tsv
+```
+
+Rows are matched by corpus, conversion and file. Per corpus it shows the median visual score before and after, files
+up or down by at least `--threshold` (0.02), status changes, new failures and timeouts, and page count changes with
+the reference page count. The gate fails on a file down by the threshold, a status going from ok to anything else, a
+page count moving away from the reference, a scored file losing its score, or a file in `--files` missing from the
+candidate. It refuses rows of different scorer versions unless given `--allow-mixed-versions`. The exceptions file
+has one accepted change per line (corpus, conversion, file, reason; `*` patterns allowed, the reason is required);
+accepted changes stay listed with their reason, and entries that matched nothing are reported.
