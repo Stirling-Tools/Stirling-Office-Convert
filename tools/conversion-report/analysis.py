@@ -23,15 +23,23 @@ MIN_SLICE = 20
 MIN_GAP = 0.05
 SLOWER_RATIO = 1.5
 SLOWER_MS = 250
+FRAMES_NOTE = "pdf-import-frames"
+FRAMES_CONVERSIONS = {"txt", "html", "md", "epub"}
 
 
-def load_features(path):
+def frames(r):
+    return bool(r.get("frames") or FRAMES_NOTE in (r.get("note") or "")
+                or (r["engine"] == "libreoffice" and r["conversion"] in FRAMES_CONVERSIONS))
+
+
+def load_features(path, version=None):
     features = {}
     if path.exists():
         for line in path.read_text().splitlines():
             if line.strip():
                 r = json.loads(line)
-                features[(r["corpus"], r["file"])] = set(r["tags"])
+                if version is None or r.get("version") == version:
+                    features[(r["corpus"], r["file"])] = set(r["tags"])
     return features
 
 
@@ -256,7 +264,7 @@ def per_file_measures(engine, rows, fid, scores):
             m = measures[(r["corpus"], r["conversion"], r["file"])]
             m["status"] = r["status"]
             m["ms"] = None if r.get("cold") else r.get("ms")
-            if r.get("quality") is not None:
+            if r.get("quality") is not None and not frames(r):
                 m["text"] = r["quality"]
     for f in fid:
         if f["engine"] == engine:
@@ -316,7 +324,7 @@ def strengths(rows, fid, features, engines):
             for tag in tags:
                 s = slices[(conversion, tag)]
                 s["converted"].append((a["status"] in OK, b["status"] in OK))
-                if a.get("quality") is not None and b.get("quality") is not None:
+                if a.get("quality") is not None and b.get("quality") is not None and not frames(b):
                     s["text"].append((a["quality"], b["quality"]))
                 f = fid_by_key.get((corpus, conversion, file), {})
                 if f.get(REFERENCE, {}).get("visual") is not None and f.get(other, {}).get("visual") is not None:

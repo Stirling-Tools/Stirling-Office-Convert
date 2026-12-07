@@ -19,7 +19,9 @@ sh score.sh score_icdar.py <icdar dir> results/m5pro/<engine>/benchmarks/keep/ic
 LIMIT=30 sh fid-chain.sh m5pro-fid <engine> <shard>...   # sampled fidelity run, outputs kept and scored
 REFS=1 sh fid-chain.sh m5pro-ref <engine> <shard>...     # every file with an Office reference, for the regression gate
 sh features.sh m5pro                                 # describe every source file once (cached)
-python3 report.py m5pro ../../docs/conversion-results
+sh photos.sh ../../docs/conversion-results m5pro,<lanes with --keep=pdf>   # side-by-side first pages
+python3 report.py m5pro ../../docs/conversion-results --public   # public corpora only, for publication
+python3 report.py m5pro <dir>                        # full internal worklist
 ```
 
 Then, to fix something:
@@ -94,7 +96,8 @@ path, others by digest) to `results/<label>/office-refs.tsv`, and the runner con
 ## Adding a corpus
 
 Add a line to `corpora.tsv`: id, path under the corpus root, source extensions, conversions, `public` or `internal`,
-and a description. Add the id to a shard in `shards.txt`. Public corpora show file names; internal ones show digests.
+a description and `in-sample` or `held-out`: whether Office Convert was tuned against this corpus. Add the id to a shard
+in `shards.txt`. Public corpora show file names; internal ones show digests and are left out of `report.py --public`.
 
 ## Adding a tool to compare against
 
@@ -129,6 +132,7 @@ per-file failures into worklist rows. Add known-good and known-bad cases to `sel
 | `analysis.py` | Problems, waivers, causes, shared features, baseline changes, strengths |
 | `report.py` | Markdown pages and worklists |
 | `triage.py`, `triage.sh` | Side-by-side pages for a worklist |
+| `photos.py`, `photos.sh` | Example images for the report: reference, Office Convert and another engine, page 1 |
 | `corpora.tsv`, `shards.txt`, `engines.tsv`, `expectations.tsv` | Configuration |
 | `selftest.py`, `check.sh` | Scorer and analysis self-tests |
 

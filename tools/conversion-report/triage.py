@@ -18,7 +18,9 @@ import score_fidelity as sf
 SCALE = 700
 RENDER_MEMORY = 1536 << 20
 TEXT_CHARS = 2500
-TEXT_OUTPUTS = {"html", "md", "txt", "csv", "epub", "xlsx"}
+TEXT_OUTPUTS = {"html", "md", "txt", "csv", "epub"}
+PAGED_ROUNDTRIP = {"docx", "pptx", "xlsx", "odt", "odp", "ods"}
+OFFICE_SOURCES = set(sf.REFERENCE_APPS) | {"xlsb", "ods", "odp", "odt"}
 
 
 def png_from_pgm(pgm, target):
@@ -47,15 +49,27 @@ def limit_memory():
     resource.setrlimit(resource.RLIMIT_AS, (RENDER_MEMORY, RENDER_MEMORY))
 
 
-def render_first(pdf, prefix):
-    p = subprocess.Popen(["pdftoppm", "-gray", "-scale-to", str(SCALE), "-f", "1", "-l", "1", str(pdf), str(prefix)],
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
-                         preexec_fn=limit_memory)
+def bounded(cmd, timeout=120, capped=True):
+    p = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
+                         preexec_fn=limit_memory if capped else None)
     try:
-        p.wait(timeout=120)
+        p.wait(timeout=timeout)
     except subprocess.TimeoutExpired:
         os.killpg(p.pid, signal.SIGKILL)
         p.wait()
+
+
+def render_first(pdf, prefix, scale=("-scale-to", str(SCALE))):
+    bounded(["pdftoppm", "-gray", *scale, "-f", "1", "-l", "1", str(pdf), str(prefix)])
+
+
+def soffice_pdf(src, work, profile):
+    local = work / ("in" + src.suffix.lower())
+    shutil.copyfile(src, local)
+    bounded(["soffice", f"-env:UserInstallation=file://{profile}", "--headless", "--norestore", "--convert-to", "pdf",
+             "--outdir", str(work), str(local)], timeout=180, capped=False)
+    out = work / "in.pdf"
+    return out if out.exists() else None
 
 
 def first_page(pdf, target, work):
@@ -76,15 +90,18 @@ def svg_page(svg_dir, target):
     return True
 
 
-def reference_pdf(src, work, profile):
+def reference_pdf(src, work, profile, corpus=""):
     ext = src.suffix.lower().lstrip(".")
     if ext == "pdf":
         return src
     if ext == "ps":
         return sf.gs_pdf(src, work / "ref.pdf")
-    if ext in sf.OFFICE_SOURCES:
+    if ext in OFFICE_SOURCES:
+        ref, _ = sf.office_reference(corpus, src, ext)
+        if ref is not None:
+            return ref
         (work / "ref").mkdir(exist_ok=True)
-        return sf.soffice_pdf(src, work / "ref", profile)
+        return soffice_pdf(src, work / "ref", profile)
     return None
 
 
@@ -93,9 +110,9 @@ def output_view(out, conv, target, work, profile):
         return "svg" if svg_page(out, target) else None
     if conv == "pdf" or conv.startswith("pdfa-"):
         return "png" if first_page(out, target, work) else None
-    if conv in sf.PAGED_ROUNDTRIP:
+    if conv in PAGED_ROUNDTRIP:
         (work / "rt").mkdir(exist_ok=True)
-        rendered = sf.soffice_pdf(out, work / "rt", profile)
+        rendered = soffice_pdf(out, work / "rt", profile)
         return "png" if rendered and first_page(rendered, target, work) else None
     if conv in TEXT_OUTPUTS:
         text = sf.output_text(out, conv)
@@ -144,7 +161,7 @@ def main():
         work.mkdir()
         view = {"entry": e, "src": None, "out": None}
         try:
-            ref = reference_pdf(src, work, profile) if src is not None else None
+            ref = reference_pdf(src, work, profile, corpus) if src is not None else None
             if ref is not None and first_page(ref, out / "img" / f"{stem}-src.png", work):
                 view["src"] = f"img/{stem}-src.png"
             if kept.exists():
