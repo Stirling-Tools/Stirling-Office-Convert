@@ -77,17 +77,23 @@ class PptLineBreaksTest {
 
     @Test
     void aBlankLineInADecoratedRunHasNoUnderlineOrStrike() throws IOException {
-        assertEquals(ink(false), ink(true));
+        assertEquals(ink(LINE_BREAKS, false), ink(LINE_BREAKS, true));
     }
 
-    private int ink(boolean decorated) throws IOException {
+    @Test
+    void aLineOfTypedSpacesKeepsItsUnderline() throws IOException {
+        String spaces = LINE_BREAKS.charAt(0) + "      " + LINE_BREAKS.charAt(0);
+        assertTrue(ink(spaces, true) > ink(spaces, false) + 20);
+    }
+
+    private int ink(String middle, boolean decorated) throws IOException {
         byte[] ppt;
         try (HSLFSlideShow show = new HSLFSlideShow(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             HSLFTextBox box = show.createSlide().createTextBox();
             box.setText("X");
             box.setAnchor(new Rectangle2D.Double(100, 50, 400, 400));
             box.setVerticalAlignment(VerticalAlignment.TOP);
-            HSLFTextRun breaks = box.appendText(LINE_BREAKS, false);
+            HSLFTextRun breaks = box.appendText(middle, false);
             breaks.setUnderlined(decorated);
             breaks.setStrikethrough(decorated);
             HSLFTextRun last = box.appendText("X", false);

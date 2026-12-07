@@ -121,7 +121,8 @@ final class SlideText implements IPdfBoxGraphics2DFontTextDrawer {
             total += Math.max(0, advance);
             largest = Math.max(largest, size);
         }
-        if (pieces.stream().allMatch(p -> p.text().isBlank())) {
+        if (pieces.stream().allMatch(p -> p.text().isBlank() && !p.underline() && !p.strike())
+                || pieces.size() == 1 && pieces.get(0).text().equals(" ")) {
             return;
         }
         float pad = 2 * largest;
