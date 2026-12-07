@@ -16,12 +16,16 @@ final class PrintRanges {
     private PrintRanges() {}
 
     static List<CellRangeAddress> parse(String area, int lastRow, int lastCol) {
+        return parse(area, lastRow, lastCol, -1);
+    }
+
+    static List<CellRangeAddress> parse(String area, int lastRow, int lastCol, int styledCol) {
         List<CellRangeAddress> out = new ArrayList<>();
         if (area == null || area.isBlank()) {
             return out;
         }
         for (String part : split(area)) {
-            CellRangeAddress r = range(part, lastRow, lastCol);
+            CellRangeAddress r = range(part, lastRow, lastCol, styledCol);
             if (r != null) {
                 out.add(r);
             }
@@ -53,6 +57,11 @@ final class PrintRanges {
     }
 
     static CellRangeAddress range(String part, int lastRow, int lastCol) {
+        return range(part, lastRow, lastCol, -1);
+    }
+
+    static CellRangeAddress range(String part, int lastRow, int lastCol, int styledCol) {
+        int edgeCol = Math.max(lastCol, styledCol);
         String ref = part.trim();
         int bang = ref.lastIndexOf('!');
         if (bang >= 0) {
@@ -77,7 +86,7 @@ final class PrintRanges {
                 int c0 = CellReference.convertColStringToIndex(a);
                 int c1 = CellReference.convertColStringToIndex(b);
                 return valid(edges(new CellRangeAddress(0, Math.max(0, lastRow), Math.min(c0, c1), Math.max(c0, c1)),
-                        lastRow, lastCol));
+                        lastRow, edgeCol));
             }
             if (a.chars().allMatch(Character::isDigit) && b.chars().allMatch(Character::isDigit)) {
                 int r0 = Integer.parseInt(a) - 1;
@@ -88,7 +97,7 @@ final class PrintRanges {
             CellReference ca = new CellReference(a);
             CellReference cb = new CellReference(b);
             return valid(edges(new CellRangeAddress(Math.min(ca.getRow(), cb.getRow()), Math.max(ca.getRow(), cb.getRow()),
-                    Math.min(ca.getCol(), cb.getCol()), Math.max(ca.getCol(), cb.getCol())), lastRow, lastCol));
+                    Math.min(ca.getCol(), cb.getCol()), Math.max(ca.getCol(), cb.getCol())), lastRow, edgeCol));
         } catch (RuntimeException e) {
             return null;
         }

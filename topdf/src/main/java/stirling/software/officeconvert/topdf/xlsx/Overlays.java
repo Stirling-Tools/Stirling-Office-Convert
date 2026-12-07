@@ -551,7 +551,7 @@ final class Overlays {
             out[i] = switch (type) {
                 case "min" -> nums[0];
                 case "max" -> nums[nums.length - 1];
-                case "num" -> {
+                case "num", "formula" -> {
                     if (!(c instanceof Double)) {
                         yield Double.NaN;
                     }

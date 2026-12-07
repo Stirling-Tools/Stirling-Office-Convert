@@ -317,6 +317,7 @@ final class Grid {
         int markFrom = -1;
         int markTo = -1;
         int styledTo = -1;
+        int overrides = 0;
         FontSpec base = style >= 0 ? book.styles().at(style).font() : book.styles().defaultFont();
         double descent = 0;
         for (RawRow.Cell cell : row.cells()) {
@@ -349,6 +350,7 @@ final class Grid {
                 if (!fallbackVisible(style, col)) {
                     continue;
                 }
+                overrides++;
             }
             entries.add(new CellEntry(index, col, format, text));
             if (text != null) {
@@ -369,7 +371,7 @@ final class Grid {
                     + Math.max(0, row.thickEdges()) * SCREEN_PX);
         } else if (fit) {
             height = refit(row, autofit(index, entries, blanks, base) + Math.max(0, row.thickEdges()) * SCREEN_PX,
-                    entries.isEmpty() && blanks.isEmpty(), wrapsText(entries), measurable(entries));
+                    entries.size() == overrides && blanks.isEmpty(), wrapsText(entries), measurable(entries));
         } else {
             height = Math.min(409.5, row.height());
         }
@@ -1035,6 +1037,10 @@ final class Grid {
 
     int lastCol() {
         return lastCol;
+    }
+
+    int lastStyledColumn() {
+        return columns.lastStyled(s -> inked(book.styles().at(s)));
     }
 
     void extend(int row, int col) {

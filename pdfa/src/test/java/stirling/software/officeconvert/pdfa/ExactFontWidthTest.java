@@ -147,6 +147,42 @@ class ExactFontWidthTest {
     }
 
     @Test
+    void aRebuiltType1CKeepsTheGlyphSizeOfAHalfScaleMatrix() throws Exception {
+        Path in = dir.resolve("in.pdf");
+        double raw;
+        try (PDDocument d = new PDDocument()) {
+            COSDictionary font = OutlineCompactionTest.font(d, true);
+            COSDictionary descriptor = (COSDictionary) font.getDictionaryObject(COSName.FONT_DESC);
+            COSStream file = (COSStream) descriptor.getDictionaryObject(COSName.FONT_FILE3);
+            byte[] matrix = concat(real(0.0005), num2(0), num2(0), real(0.0005), num2(0), num2(0), new byte[] {12, 7});
+            try (OutputStream o = file.createOutputStream(COSName.FLATE_DECODE)) {
+                o.write(FontPrograms.cff("TestCff", matrix, false, 0, 0, 0.9));
+            }
+            COSArray widths = (COSArray) font.getDictionaryObject(COSName.WIDTHS);
+            for (int i = 0; i < widths.size(); i++) {
+                float w = ((COSNumber) widths.getObject(i)).floatValue();
+                if (w > 0) {
+                    widths.set(i, new COSFloat((float) ((w + 0.9) * 0.5 + 0.9)));
+                }
+            }
+            PDFont pd = PDFontFactory.createFont(font);
+            assertEquals(FontCheck.Verdict.REBUILD, FontCheck.check(pd, Set.of(65), PdfALevel.A2B));
+            raw = ((org.apache.pdfbox.pdmodel.font.PDVectorFont) pd).getNormalizedPath(65).getBounds2D().getHeight();
+            FontSamples.page(d, "BT /A 20 Tf 50 760 Td (A) Tj ET", pd);
+            d.save(in.toFile());
+        }
+        Path out = dir.resolve("out.pdf");
+        PdfToPdfA.convert(in, out, PdfToPdfA.Options.defaults().level(PdfALevel.A2B));
+        VeraPdf.assertCompliant(out, PdfALevel.A2B);
+        try (PDDocument d = Loader.loadPDF(out.toFile())) {
+            PDFont font = d.getPage(0).getResources().getFont(COSName.getPDFName("A"));
+            double height = ((org.apache.pdfbox.pdmodel.font.PDVectorFont) font).getNormalizedPath(65).getBounds2D()
+                    .getHeight();
+            assertTrue(Math.abs(height - raw / 2) < 3, "glyph height " + height + " of " + raw);
+        }
+    }
+
+    @Test
     void type1ExactWidthsComeFromTheDivOperator() throws Exception {
         try (PDDocument d = new PDDocument()) {
             PDFont font = PDFontFactory.createFont(type1Font(d, 9, 0));

@@ -25,6 +25,7 @@ import org.apache.pdfbox.pdmodel.font.PDFontDescriptor;
 import org.apache.pdfbox.pdmodel.font.PDSimpleFont;
 import org.apache.pdfbox.pdmodel.font.PDTrueTypeFont;
 import org.apache.pdfbox.pdmodel.font.PDType0Font;
+import org.apache.pdfbox.pdmodel.font.PDType1CFont;
 import org.apache.pdfbox.pdmodel.font.PDVectorFont;
 
 import stirling.software.officeconvert.extract.CidLookup;
@@ -140,7 +141,7 @@ final class FontRebuild {
                 GeneralPath p = gid > 0 && gid < type1.count() ? type1.path(gid, type1Em) : null;
                 slot = p == null ? w.addEmpty(advance) : w.addOutline(p, advance);
             } else {
-                GeneralPath p = cidOutline(font, code);
+                GeneralPath p = cffOutline(font, code);
                 slot = p == null ? w.addEmpty(advance) : w.addOutline(p, advance);
             }
             slots.put(key, slot);
@@ -207,13 +208,15 @@ final class FontRebuild {
         }
     }
 
-    private static GeneralPath cidOutline(PDFont font, int code) throws IOException {
+    private static GeneralPath cffOutline(PDFont font, int code) throws IOException {
         GeneralPath p = font instanceof PDVectorFont v ? v.getNormalizedPath(code) : null;
-        if (p == null || !(font instanceof PDType0Font t0) || !(t0.getDescendantFont() instanceof PDCIDFontType0 c0)
-                || c0.getCFFFont() == null) {
-            return p;
+        List<Number> m = null;
+        if (p != null && font instanceof PDType0Font t0 && t0.getDescendantFont() instanceof PDCIDFontType0 c0
+                && c0.getCFFFont() != null) {
+            m = c0.getCFFFont().getFontMatrix();
+        } else if (p != null && font instanceof PDType1CFont c && c.getCFFType1Font() != null) {
+            m = c.getCFFType1Font().getFontMatrix();
         }
-        List<Number> m = c0.getCFFFont().getFontMatrix();
         if (m == null || m.size() < 6 || (float) m.get(0).doubleValue() == 0.001f && m.get(1).doubleValue() == 0
                 && m.get(2).doubleValue() == 0 && (float) m.get(3).doubleValue() == 0.001f
                 && m.get(4).doubleValue() == 0 && m.get(5).doubleValue() == 0) {

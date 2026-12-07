@@ -498,6 +498,15 @@ class XlsTest {
     }
 
     @Test
+    void aFileSharingRecordKeepsAllOfATwoByteUserName() {
+        byte[] record = {0x5B, 0, 13, 0, 1, 0, 0, 0, 2, 0, 1, 0x41, 0, 0x42, 0, 7, 7, 0x0A, 0, 0, 0};
+        byte[] out = Repair.records(record);
+        assertTrue(out != null && out.length >= 15, java.util.Arrays.toString(out));
+        org.junit.jupiter.api.Assertions.assertArrayEquals(new byte[] {0x5B, 0, 11, 0, 1, 0, 0, 0, 2, 0, 1, 0x41, 0, 0x42, 0},
+                java.util.Arrays.copyOf(out, 15));
+    }
+
+    @Test
     void theContentDecidesNotTheExtension() throws Exception {
         byte[] data = xls(wb -> wb.createSheet("One").createRow(0).createCell(0).setCellValue("From a stream"));
         ByteArrayOutputStream pdf = new ByteArrayOutputStream();

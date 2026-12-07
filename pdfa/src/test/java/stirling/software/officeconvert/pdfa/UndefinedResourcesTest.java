@@ -81,6 +81,41 @@ class UndefinedResourcesTest {
         }
     }
 
+    @Test
+    void aDeeplyNestedFormWithPrivateResourcesKeepsItsFlattenedParts() throws Exception {
+        RawPdf r = new RawPdf();
+        r.add("<</Type/Catalog/Pages 2 0 R>>");
+        r.add("<</Type/Pages/Kids[3 0 R 7 0 R]/Count 2>>");
+        r.add("<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</XObject<</X0 5 0 R>>>>/Contents 4 0 R>>");
+        r.add(RawPdf.stream("", "q /X0 Do Q"));
+        r.add(RawPdf.stream("/Type/XObject/Subtype/Form/BBox[0 0 595 842]/Resources 6 0 R", "10 10 50 50 re f"));
+        r.add("<<>>");
+        r.add("<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</ColorSpace<</CS0[/CalRGB"
+                + "<</WhitePoint[0.9505 1 1.089]>>]>>/XObject<</X1 8 0 R>>>>/Contents 9 0 R>>");
+        r.add(RawPdf.stream("/Type/XObject/Subtype/Form/BBox[0 0 595 842]/Resources 6 0 R",
+                "q ".repeat(29) + "/CS0 cs 0.5 0.5 0.5 sc 10 10 50 50 re f" + " Q".repeat(29)));
+        r.add(RawPdf.stream("", "q /X1 Do Q"));
+        Path in = Hostile.write(dir, "nested-shared-resources", r);
+        Path out = dir.resolve("nested-shared-resources-out.pdf");
+        PdfToPdfA.convert(in, out, PdfToPdfA.Options.defaults().level(PdfALevel.A1B));
+        VeraPdf.assertCompliant(out, PdfALevel.A1B);
+        try (PDDocument d = Loader.loadPDF(out.toFile())) {
+            COSDictionary xobjects = (COSDictionary) d.getPage(1).getResources().getCOSObject()
+                    .getDictionaryObject(COSName.XOBJECT);
+            COSStream form = (COSStream) xobjects.getDictionaryObject(COSName.getPDFName("X1"));
+            COSDictionary res = (COSDictionary) form.getDictionaryObject(COSName.RESOURCES);
+            COSDictionary own = (COSDictionary) res.getDictionaryObject(COSName.XOBJECT);
+            List<Object> tokens = new org.apache.pdfbox.pdfparser.PDFStreamParser(
+                    new org.apache.pdfbox.pdmodel.graphics.form.PDFormXObject(form)).parse();
+            for (int i = 1; i < tokens.size(); i++) {
+                if (tokens.get(i) instanceof Operator op && "Do".equals(op.getName())
+                        && tokens.get(i - 1) instanceof COSName name) {
+                    assertTrue(own != null && own.containsKey(name), name + " in " + res);
+                }
+            }
+        }
+    }
+
     private static RawPdf selfReferencingType3() {
         RawPdf r = RawPdf.page("/ExtGState<<>>/Font<</F0 5 0 R/F1<</Type/Font/Subtype/Type1/BaseFont/Helvetica"
                 + "/Encoding/WinAnsiEncoding>>>>",

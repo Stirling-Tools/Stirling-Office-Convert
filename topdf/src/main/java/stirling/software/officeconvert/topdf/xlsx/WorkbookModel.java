@@ -201,10 +201,14 @@ final class WorkbookModel {
     }
 
     private static final Pattern ALTERNATE = Pattern.compile(
-            "<([A-Za-z_][\\w.-]*:)?AlternateContent\\b[^>]*>(.*?)</\\1?AlternateContent\\s*>", Pattern.DOTALL);
+            "<([A-Za-z_][\\w.-]*:)?AlternateContent\\b([^>]*)>(.*?)</\\1?AlternateContent\\s*>", Pattern.DOTALL);
 
     private static final Pattern FALLBACK = Pattern.compile(
-            "<([A-Za-z_][\\w.-]*:)?Fallback\\b[^>]*?(?:/>|>(.*?)</\\1?Fallback\\s*>)", Pattern.DOTALL);
+            "<([A-Za-z_][\\w.-]*:)?Fallback\\b([^>]*?)(?:/>|>(.*?)</\\1?Fallback\\s*>)", Pattern.DOTALL);
+
+    private static final Pattern XMLNS = Pattern.compile("\\s(xmlns(?::[\\w.-]+)?)\\s*=\\s*(\"[^\"]*\"|'[^']*')");
+
+    private static final Pattern TAG = Pattern.compile("<(/?)([A-Za-z_][\\w.:-]*)([^>]*?)(/?)>");
 
     static byte[] withoutAlternateContent(byte[] xml) {
         String text = new String(xml, StandardCharsets.ISO_8859_1);
@@ -214,12 +218,47 @@ final class WorkbookModel {
         Matcher m = ALTERNATE.matcher(text);
         StringBuilder out = new StringBuilder(text.length());
         while (m.find()) {
-            Matcher f = FALLBACK.matcher(m.group(2));
-            String kept = f.find() && f.group(2) != null ? f.group(2) : "";
+            Matcher f = FALLBACK.matcher(m.group(3));
+            String kept = "";
+            if (f.find() && f.group(3) != null) {
+                kept = bound(f.group(3), " " + f.group(2) + " " + m.group(2));
+            }
             m.appendReplacement(out, Matcher.quoteReplacement(kept));
         }
         m.appendTail(out);
         return out.toString().getBytes(StandardCharsets.ISO_8859_1);
+    }
+
+    private static String bound(String kept, String declaring) {
+        if (!declaring.contains("xmlns")) {
+            return kept;
+        }
+        Matcher t = TAG.matcher(kept);
+        StringBuilder out = new StringBuilder(kept.length());
+        int depth = 0;
+        while (t.find()) {
+            boolean close = !t.group(1).isEmpty();
+            String tag = t.group();
+            if (!close && depth == 0) {
+                StringBuilder added = new StringBuilder();
+                java.util.Set<String> names = new java.util.HashSet<>();
+                Matcher own = XMLNS.matcher(t.group(3));
+                while (own.find()) {
+                    names.add(own.group(1));
+                }
+                Matcher ns = XMLNS.matcher(declaring);
+                while (ns.find()) {
+                    if (names.add(ns.group(1))) {
+                        added.append(' ').append(ns.group(1)).append('=').append(ns.group(2));
+                    }
+                }
+                tag = "<" + t.group(2) + t.group(3) + added + t.group(4) + ">";
+            }
+            depth += close ? -1 : t.group(4).isEmpty() ? 1 : 0;
+            t.appendReplacement(out, Matcher.quoteReplacement(tag));
+        }
+        t.appendTail(out);
+        return out.toString();
     }
 
     private static final int STRICT_SNIFF = 4096;

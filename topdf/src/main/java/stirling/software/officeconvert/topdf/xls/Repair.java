@@ -150,7 +150,14 @@ final class Repair {
             return null;
         }
         int name = u16(d, at + 8);
-        return name == 0 ? 6 : 7 + name <= len ? 7 + name : null;
+        if (name == 0) {
+            return 6;
+        }
+        if (len < 7) {
+            return null;
+        }
+        int bytes = (d[at + 10] & 1) != 0 ? 2 * name : name;
+        return 7 + bytes <= len ? 7 + bytes : null;
     }
 
     private static int conditions(byte[] d, int at, int len, ByteArrayOutputStream out, int[] removed) {

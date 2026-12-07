@@ -76,6 +76,53 @@ public class GuardedRendererTest {
         }
     }
 
+    @Test
+    void aFillWithAMissingPatternLeavesLaterLinesSmoothed() throws Exception {
+        try (PDDocument doc = new PDDocument()) {
+            page(doc, "/Pattern cs /Missing scn 10 10 30 30 re f 0 g 0.5 w 100 100 m 500 300 l S");
+            Watched r = new Watched(doc);
+            BufferedImage image = r.draw(0, 1, ImageType.RGB);
+            int grey = 0;
+            for (int x = 100; x < 500; x++) {
+                for (int y = 792 - 320; y < 792 - 90; y++) {
+                    int v = image.getRGB(x, y) & 0xFF;
+                    grey += v > 20 && v < 235 ? 1 : 0;
+                }
+            }
+            assertTrue(grey > 0, "the line is antialiased");
+        }
+    }
+
+    @Test
+    void aTilingPatternThatCannotBeReadDoesNotSilentlyDropLaterDrawing() throws Exception {
+        try (PDDocument doc = new PDDocument()) {
+            PDPage page = page(doc, "/Pattern cs /P0 scn 0 0 50 50 re f 1 0 0 rg 300 300 100 100 re f");
+            COSStream tile = doc.getDocument().createCOSStream();
+            tile.setInt(COSName.PATTERN_TYPE, 1);
+            tile.setInt(COSName.PAINT_TYPE, 1);
+            tile.setInt(COSName.TILING_TYPE, 1);
+            tile.setItem(COSName.BBOX, numbers(0, 0, 10, 10));
+            tile.setInt(COSName.X_STEP, 10);
+            tile.setInt(COSName.Y_STEP, 10);
+            tile.setItem(COSName.RESOURCES, new COSDictionary());
+            try (OutputStream o = tile.createRawOutputStream()) {
+                o.write("0 0 5 5 re f".getBytes(StandardCharsets.US_ASCII));
+            }
+            tile.setItem(COSName.FILTER, COSName.getPDFName("NoSuchFilter"));
+            COSDictionary patterns = new COSDictionary();
+            patterns.setItem(COSName.getPDFName("P0"), tile);
+            page.getResources().getCOSObject().setItem(COSName.PATTERN, patterns);
+            Watched r = new Watched(doc);
+            BufferedImage image;
+            try {
+                image = r.draw(0, 1, ImageType.RGB);
+            } catch (IOException e) {
+                return;
+            }
+            assertEquals(0xFF0000, image.getRGB(350, 792 - 350) & 0xFFFFFF);
+        }
+    }
+
     private void zeroBitShading(String drawing) throws Exception {
         try (PDDocument doc = new PDDocument()) {
             PDPage page = new PDPage(new PDRectangle(100, 100));

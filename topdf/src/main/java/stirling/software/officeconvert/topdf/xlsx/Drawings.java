@@ -97,10 +97,14 @@ final class Drawings {
         try (InputStream in = zip.open(part)) {
             shell = WorksheetReader.withoutData(in);
         }
-        if (shell == null || !new String(shell, StandardCharsets.ISO_8859_1).contains("oleObjects")) {
+        if (shell == null || !wide(shell) && !new String(shell, StandardCharsets.ISO_8859_1).contains("oleObjects")) {
             return null;
         }
         return SecureXml.parse(new ByteArrayInputStream(shell)).getDocumentElement();
+    }
+
+    private static boolean wide(byte[] xml) {
+        return xml.length >= 2 && (xml[0] == 0 || xml[1] == 0 || (xml[0] & 0xFF) == 0xFE || (xml[0] & 0xFF) == 0xFF);
     }
 
     private static void olePreviews(Element sheet, Relationships rels, List<Item> out) {
@@ -115,7 +119,8 @@ final class Drawings {
             Relationship r = id == null ? null : rels.get(id);
             Element anchor = Dom.kid(pr, "anchor");
             String print = pr.getAttribute("print");
-            if (r == null || anchor == null || "0".equals(print) || "false".equals(print) || !ActiveContent.mayFollow(r) || out.size() >= 2000) {
+            if (r == null || anchor == null || "0".equals(print) || "false".equals(print)
+                    || !ActiveContent.mayFollow(r) || out.size() >= 2000) {
                 continue;
             }
             Anchor from = Reader.anchor(Dom.kid(anchor, "from"));
@@ -134,6 +139,12 @@ final class Drawings {
         for (Element k : Dom.kids(e)) {
             if ("objectPr".equals(k.getLocalName())) {
                 found.add(k);
+            } else if ("AlternateContent".equals(k.getLocalName())) {
+                Element branch = Dom.kid(k, "Choice");
+                branch = branch != null ? branch : Dom.kid(k, "Fallback");
+                if (branch != null) {
+                    previews(branch, found, depth + 1);
+                }
             } else {
                 previews(k, found, depth + 1);
             }

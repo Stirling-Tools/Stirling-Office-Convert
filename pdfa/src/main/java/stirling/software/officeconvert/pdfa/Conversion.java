@@ -136,12 +136,12 @@ final class Conversion {
         doc.setVersion(level.pdfVersion());
         doc.getDocumentCatalog().getCOSObject().removeItem(COSName.VERSION);
         COSArray id = doc.getDocument().getDocumentID();
-        if (id == null || id.size() != 2 || !(id.getObject(0) instanceof COSString first)
-                || first.getBytes().length == 0 || !(id.getObject(1) instanceof COSString second)
-                || second.getBytes().length == 0) {
+        COSString first = id != null && id.size() == 2 && id.getObject(0) instanceof COSString f
+                && f.getBytes().length > 0 ? f : null;
+        if (first == null || !(id.getObject(1) instanceof COSString second) || second.getBytes().length == 0) {
             byte[] h = digest(doc);
             COSArray a = new COSArray();
-            a.add(new COSString(h));
+            a.add(first != null ? first : new COSString(h));
             a.add(new COSString(h));
             doc.getDocument().setDocumentID(a);
         }

@@ -27,7 +27,9 @@ final class ExplicitResources {
             }
         }
         Map<COSDictionary, COSDictionary> repaired = new IdentityHashMap<>();
-        for (ContentGraph.Node n : graph.nodes()) {
+        List<ContentGraph.Node> nodes = graph.nodes();
+        for (int i = 0; i < nodes.size(); i++) {
+            ContentGraph.Node n = nodes.get(i);
             if (n.resources() == null && n.kind() != ContentGraph.Kind.GLYPH
                     && n.owner().getDictionaryObject(COSName.RESOURCES) == null) {
                 n.owner().setItem(COSName.RESOURCES, new COSDictionary());
@@ -37,13 +39,18 @@ final class ExplicitResources {
                     || n.owner().getDictionaryObject(COSName.RESOURCES) != null) {
                 COSDictionary parent = graph.parentResources(n.owner());
                 if (parent != null && n.resources() != null && n.kind() != ContentGraph.Kind.GLYPH) {
-                    inherit(n.resources(), owners.get(n.resources()) > 1, repaired.getOrDefault(parent, parent),
-                            used(n.streams()), n.owner(), repaired);
+                    COSDictionary own = inherit(n.resources(), owners.get(n.resources()) > 1,
+                            repaired.getOrDefault(parent, parent), used(n.streams()), n.owner(), repaired);
+                    if (own != n.resources()) {
+                        graph.replaceResources(i, own);
+                    }
                 }
                 continue;
             }
-            n.owner().setItem(COSName.RESOURCES, n.kind() == ContentGraph.Kind.PAGE ? n.resources()
-                    : subset(n.resources(), used(n.streams()), n.owner()));
+            COSDictionary res = n.kind() == ContentGraph.Kind.PAGE ? n.resources()
+                    : repaired.getOrDefault(n.resources(), n.resources());
+            n.owner().setItem(COSName.RESOURCES, n.kind() == ContentGraph.Kind.PAGE ? res
+                    : subset(res, used(n.streams()), n.owner()));
         }
         for (Map.Entry<COSDictionary, COSDictionary> e : graph.type3Fonts().entrySet()) {
             COSDictionary font = e.getKey();
@@ -82,10 +89,10 @@ final class ExplicitResources {
         return names;
     }
 
-    private static void inherit(COSDictionary own, boolean shared, COSDictionary parent, Set<COSName> used,
+    private static COSDictionary inherit(COSDictionary own, boolean shared, COSDictionary parent, Set<COSName> used,
             COSDictionary self, Map<COSDictionary, COSDictionary> repaired) {
         if (used == null || used.isEmpty()) {
-            return;
+            return own;
         }
         COSDictionary target = own;
         for (COSName kind : parent.keySet()) {
@@ -112,6 +119,7 @@ final class ExplicitResources {
                 to.setItem(k, from.getItem(k));
             }
         }
+        return target;
     }
 
     private static COSDictionary copy(COSDictionary d) {

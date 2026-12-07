@@ -61,4 +61,30 @@ class BlankCellsOverRowStylesTest {
         int pages = XlsxTesting.convert(dir, "wide.xlsx", xlsx).pages().size();
         assertTrue(pages >= 2, "pages " + pages);
     }
+
+    @Test
+    void aPlainBlankOverAColumnStyleLeavesAnEmptyRowsHeightAlone() throws Exception {
+        String cols = "<cols><col min=\"1\" max=\"1\" width=\"10\" style=\"1\"/></cols>";
+        float bare = endTop("bare-col.xlsx", cols + "<sheetData>" + TOP + "<row r=\"2\" ht=\"60\"/>" + BOTTOM
+                + "</sheetData>");
+        float covered = endTop("covered-col.xlsx", cols + "<sheetData>" + TOP + "<row r=\"2\" ht=\"60\">"
+                + "<c r=\"A2\" s=\"2\"/></row>" + BOTTOM + "</sheetData>");
+        assertTrue(Math.abs(bare - covered) < 0.5, bare + " vs " + covered);
+    }
+
+    private float endTop(String name, String sheet) throws Exception {
+        XlsxTesting.convert(dir, name, new RawXlsx().styles(STYLES).sheet("S", sheet).bytes());
+        float[] top = {-1};
+        try (PDDocument doc = Loader.loadPDF(dir.resolve(name + ".pdf").toFile())) {
+            new org.apache.pdfbox.text.PDFTextStripper() {
+                @Override
+                protected void writeString(String text, java.util.List<org.apache.pdfbox.text.TextPosition> p) {
+                    if (text.startsWith("End")) {
+                        top[0] = p.get(0).getYDirAdj();
+                    }
+                }
+            }.getText(doc);
+        }
+        return top[0];
+    }
 }

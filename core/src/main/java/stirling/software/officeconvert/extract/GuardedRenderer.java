@@ -2,6 +2,7 @@ package stirling.software.officeconvert.extract;
 
 import java.awt.Graphics2D;
 import java.awt.Paint;
+import java.awt.RenderingHints;
 import java.awt.Shape;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
@@ -187,25 +188,30 @@ public class GuardedRenderer extends PDFRenderer {
                 super.processOperator(operator, operands);
                 return;
             }
+            Graphics2D g = getGraphics();
+            Object smoothing = g == null ? null : g.getRenderingHint(RenderingHints.KEY_ANTIALIASING);
             try {
                 super.processOperator(operator, operands);
             } catch (IOException e) {
-                if (e.getClass() != IOException.class) {
+                if (e.getClass() != IOException.class || getGraphics() != g) {
                     throw e;
                 }
-                dropPath(operator);
+                dropPath(operator, g, smoothing);
                 if (!warned) {
                     warned = true;
                     Warnings.leftOut(LOG, "Part of a page drawing was left out: its data could not be read", e);
                 }
                 left = true;
             } catch (RuntimeException e) {
-                dropPath(operator);
+                dropPath(operator, g, smoothing);
                 left = true;
             }
         }
 
-        private void dropPath(Operator operator) {
+        private void dropPath(Operator operator, Graphics2D g, Object smoothing) {
+            if (g != null && g == getGraphics() && smoothing != null) {
+                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, smoothing);
+            }
             if (!"sh".equals(operator.getName())) {
                 getLinePath().reset();
             }

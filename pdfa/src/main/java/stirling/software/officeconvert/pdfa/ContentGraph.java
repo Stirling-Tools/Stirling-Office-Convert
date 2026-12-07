@@ -91,6 +91,12 @@ final class ContentGraph {
         return resources;
     }
 
+    void replaceResources(int index, COSDictionary res) {
+        Node n = nodes.get(index);
+        nodes.set(index, new Node(n.kind(), n.page(), n.owner(), n.streams(), res));
+        resources.add(res);
+    }
+
     COSDictionary parentResources(COSDictionary owner) {
         return parents.get(owner);
     }

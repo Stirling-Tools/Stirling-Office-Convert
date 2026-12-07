@@ -294,14 +294,15 @@ class XlsxContentTest {
         assertTrue(expr.getGreen() > 240, "formula rule applied: " + expr);
     }
 
-    @Test
-    void aColourScaleTakesItsThresholdFromACell() throws Exception {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"num", "formula"})
+    void aColourScaleTakesItsThresholdFromACell(String kind) throws Exception {
         String styles = "<fonts count=\"1\"><font><sz val=\"11\"/><name val=\"Arial\"/></font></fonts><fills count=\"2\">"
                 + "<fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill>"
                 + "</fills><borders count=\"1\"><border/></borders><cellXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\""
                 + " fillId=\"0\" borderId=\"0\"/></cellXfs>";
         String cf = "<conditionalFormatting sqref=\"C2:C7\"><cfRule type=\"colorScale\" priority=\"1\"><colorScale>"
-                + "<cfvo type=\"num\" val=\"0\"/><cfvo type=\"num\" val=\"$E$1\"/><color rgb=\"FFF8696B\"/>"
+                + "<cfvo type=\"num\" val=\"0\"/><cfvo type=\"" + kind + "\" val=\"$E$1\"/><color rgb=\"FFF8696B\"/>"
                 + "<color rgb=\"FF63BE7B\"/></colorScale></cfRule></conditionalFormatting>";
         StringBuilder data = new StringBuilder("<sheetData><row r=\"1\">").append(RawXlsx.number("E1", 0, "100"))
                 .append("</row>");
@@ -311,8 +312,9 @@ class XlsxContentTest {
         }
         data.append("</sheetData>");
         RawXlsx x = new RawXlsx().styles(styles).sheet("S", data + cf);
-        Path in = stirling.software.officeconvert.topdf.testing.Fixtures.write(dir, "cfref.xlsx", x.bytes());
-        Path out = dir.resolve("cfref.pdf");
+        Path in = stirling.software.officeconvert.topdf.testing.Fixtures.write(dir, "cfref-" + kind + ".xlsx",
+                x.bytes());
+        Path out = dir.resolve("cfref-" + kind + ".pdf");
         stirling.software.officeconvert.topdf.OfficeToPdf.convert(in, out);
         java.awt.image.BufferedImage img = page(out);
         int[] cell = find(img, "2", out);

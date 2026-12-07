@@ -171,6 +171,23 @@ class SilentLossTest {
     }
 
     @Test
+    void anIdWithAnEmptySecondPartKeepsItsFirstPart() throws Exception {
+        RawPdf raw = RawPdf.page(RawPdf.helvetica(), "BT /F1 12 Tf 72 700 Td (Id) Tj ET");
+        raw.trailerExtra = "/ID[<0123456789ABCDEF0123456789ABCDEF><>]";
+        Path in = dir.resolve("half-id.pdf");
+        Files.write(in, raw.bytes());
+        Path out = dir.resolve("half-id-out.pdf");
+        PdfToPdfA.convert(in, out);
+        VeraPdf.assertCompliant(out, PdfALevel.A2B);
+        try (PDDocument d = Loader.loadPDF(out.toFile())) {
+            COSArray id = d.getDocument().getDocumentID();
+            assertEquals("0123456789ABCDEF0123456789ABCDEF",
+                    ((org.apache.pdfbox.cos.COSString) id.getObject(0)).toHexString());
+            assertTrue(((org.apache.pdfbox.cos.COSString) id.getObject(1)).getBytes().length > 0);
+        }
+    }
+
+    @Test
     void theDocumentOverloadWaitsForAdmissionAndWritesNothingOnTimeout() throws Exception {
         int slots = Admission.jvm().status().slots();
         CountDownLatch entered = new CountDownLatch(slots);

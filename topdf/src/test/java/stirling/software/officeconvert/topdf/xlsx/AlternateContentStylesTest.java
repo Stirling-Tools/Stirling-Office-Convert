@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.awt.image.BufferedImage;
 import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 
 import org.apache.pdfbox.Loader;
@@ -52,12 +53,23 @@ class AlternateContentStylesTest {
     }
 
     @Test
+    void theKeptFallbackKeepsTheNamespacesItWasDeclaredIn() {
+        String xml = "<x:styleSheet xmlns:x=\"S\"><x:borders><mc:AlternateContent xmlns:mc=\"M\"><mc:Choice"
+                + " Requires=\"a\"><border/></mc:Choice><mc:Fallback xmlns=\"S\"><border><top/></border><border"
+                + " xmlns=\"T\"/></mc:Fallback></mc:AlternateContent></x:borders></x:styleSheet>";
+        String out = new String(WorkbookModel.withoutAlternateContent(xml.getBytes(StandardCharsets.ISO_8859_1)),
+                StandardCharsets.ISO_8859_1);
+        assertEquals("<x:styleSheet xmlns:x=\"S\"><x:borders><border xmlns=\"S\" xmlns:mc=\"M\"><top/></border><border"
+                + " xmlns=\"T\" xmlns:mc=\"M\"/></x:borders></x:styleSheet>", out);
+    }
+
+    @Test
     void stylesInADeclaredSingleByteEncodingKeepTheirBytes() {
         Charset cp1252 = Charset.forName("windows-1252");
         String head = "<?xml version=\"1.0\" encoding=\"windows-1252\"?><styleSheet><numFmts count=\"1\"><numFmt"
                 + " numFmtId=\"164\" formatCode=\"\u20ac#,##0\"/></numFmts>";
         byte[] xml = (head + "<mc:AlternateContent xmlns:mc=\"m\"><mc:Choice Requires=\"x\"><a/></mc:Choice>"
                 + "<mc:Fallback><b/></mc:Fallback></mc:AlternateContent></styleSheet>").getBytes(cp1252);
-        assertEquals(head + "<b/></styleSheet>", new String(WorkbookModel.withoutAlternateContent(xml), cp1252));
+        assertEquals(head + "<b xmlns:mc=\"m\"/></styleSheet>", new String(WorkbookModel.withoutAlternateContent(xml), cp1252));
     }
 }
