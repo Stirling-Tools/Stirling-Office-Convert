@@ -27,4 +27,27 @@ class DocxFormCheckboxTest {
         String text = DocxDoc.render(dir, "checkbox", new DocxDoc().body(body).bytes()).text();
         assertTrue(text.contains("☒ yes") && text.contains("☐ no"), text);
     }
+
+    @Test
+    void aCheckBoxResultHoldingOnlyABookmarkStillShowsTheBox() throws IOException {
+        String box = "<w:r><w:fldChar w:fldCharType=\"begin\"><w:ffData><w:checkBox><w:sizeAuto/><w:default w:val=\"1\"/>"
+                + "</w:checkBox></w:ffData></w:fldChar></w:r><w:r><w:instrText> FORMCHECKBOX </w:instrText></w:r>"
+                + "<w:r><w:fldChar w:fldCharType=\"separate\"/></w:r><w:fldSimple w:instr=\" SET x 1 \">"
+                + "<w:bookmarkStart w:id=\"1\" w:name=\"x\"/><w:r><w:t>hidden</w:t></w:r></w:fldSimple>"
+                + "<w:r><w:fldChar w:fldCharType=\"end\"/></w:r>";
+        String body = "<w:p>" + box + "<w:r><w:t xml:space=\"preserve\"> yes</w:t></w:r></w:p>";
+        String text = DocxDoc.render(dir, "checkboxmark", new DocxDoc().body(body).bytes()).text();
+        assertTrue(text.contains("☒ yes") && !text.contains("hidden"), text);
+    }
+
+    @Test
+    void aHiddenSetInsideAPageFieldLeavesThePageNumberAlone() throws IOException {
+        String page = "<w:r><w:fldChar w:fldCharType=\"begin\"/></w:r><w:r><w:instrText> PAGE </w:instrText></w:r>"
+                + "<w:r><w:fldChar w:fldCharType=\"separate\"/></w:r><w:fldSimple w:instr=\" SET x 1 \"><w:r><w:rPr>"
+                + "<w:vanish/></w:rPr><w:t>gone</w:t></w:r></w:fldSimple><w:r><w:t>9</w:t></w:r>"
+                + "<w:r><w:fldChar w:fldCharType=\"end\"/></w:r>";
+        String body = "<w:p><w:r><w:t xml:space=\"preserve\">Page </w:t></w:r>" + page + "</w:p>";
+        String text = DocxDoc.render(dir, "pageset", new DocxDoc().body(body).bytes()).text();
+        assertTrue(text.contains("Page 1"), text);
+    }
 }

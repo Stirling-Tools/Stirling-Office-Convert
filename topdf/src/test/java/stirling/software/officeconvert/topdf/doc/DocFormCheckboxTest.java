@@ -34,6 +34,18 @@ class DocFormCheckboxTest {
     }
 
     @Test
+    void aFixedSizeCheckBoxTakesItsOwnSize() throws IOException {
+        ByteBuffer data = ByteBuffer.wrap(formData(true)).order(ByteOrder.LITTLE_ENDIAN);
+        data.putShort(0x48, (short) (data.getShort(0x48) | 0x400)).putShort(0x4C, (short) 40);
+        byte[] doc = new WordFixture().data(data.array()).para(List.of(WordFixture.run("Agree "),
+                WordFixture.run("\u0013", Sprms.special(), Sprms.u32(0x6A03, 0)), WordFixture.run(" FORMCHECKBOX "),
+                WordFixture.run("\u0015", Sprms.special(), Sprms.size(20)), WordFixture.run(" end")), 0).build();
+        String xml = DocTest.body(doc);
+        String run = xml.substring(xml.lastIndexOf("<w:r>", xml.indexOf("☒")), xml.indexOf("☒"));
+        assertTrue(run.contains("<w:sz w:val=\"40\"/>") && !run.contains("<w:sz w:val=\"20\"/>"), run);
+    }
+
+    @Test
     void theFormDataPointerOnThePictureCharacterIsUsed() throws IOException {
         byte[] data = new byte[240];
         System.arraycopy(formData(false), 0, data, 0, 120);

@@ -505,10 +505,7 @@ final class ContentReader {
             return;
         }
         if (resultHidden(name)) {
-            List<Inline> hidden = new ArrayList<>();
-            inline(k.kids, hidden, paraRun, link);
-            hidden.removeIf(i -> !(i instanceof Inline.Bookmark));
-            out.addAll(hidden);
+            bookmarks(k, out, 0);
             return;
         }
         Inline.Link inner = name.equals("HYPERLINK") ? fieldLink(instr) : null;
@@ -520,6 +517,19 @@ final class ContentReader {
             }
         }
         inline(k.kids, out, paraRun, inner != null ? inner : link);
+    }
+
+    private static void bookmarks(XEl e, List<Inline> out, int depth) {
+        for (XEl k : e.kids) {
+            if (k.is("w:bookmarkStart")) {
+                String name = k.attr("name");
+                if (name != null && !name.isEmpty()) {
+                    out.add(new Inline.Bookmark(name));
+                }
+            } else if (depth < 16 && !k.is("w:r")) {
+                bookmarks(k, out, depth + 1);
+            }
+        }
     }
 
     private void equation(FieldState f, List<Inline> out, Inline.Link link) {
@@ -712,10 +722,11 @@ final class ContentReader {
                         out.subList(f.resultSize, out.size()).removeIf(i -> !(i instanceof Inline.Bookmark));
                     }
                     boolean empty = !result || f.resultOut == out && out.size() == f.resultSize;
-                    String box = empty && "FORMCHECKBOX".equals(f.name) ? checkBox(f.ffData) : null;
-                    String choice = box == null && "FORMDROPDOWN".equals(f.name) && (!result || f.resultOut == out
-                            && out.size() >= f.resultSize && out.subList(f.resultSize, out.size()).stream()
-                                    .allMatch(i -> i instanceof Inline.Bookmark)) ? dropDownChoice(f.ffData) : null;
+                    boolean blank = !result || f.resultOut == out && out.size() >= f.resultSize
+                            && out.subList(f.resultSize, out.size()).stream().allMatch(i -> i instanceof Inline.Bookmark);
+                    String box = blank && "FORMCHECKBOX".equals(f.name) ? checkBox(f.ffData) : null;
+                    String choice = box == null && blank && "FORMDROPDOWN".equals(f.name) ? dropDownChoice(f.ffData)
+                            : null;
                     if (box != null && !inInstruction() && computedParentAllowsOutput()) {
                         text(box, f.rp, out, fieldLinkInScope(link));
                     } else if (choice != null && !inInstruction() && computedParentAllowsOutput()) {

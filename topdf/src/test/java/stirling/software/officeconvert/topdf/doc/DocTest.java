@@ -79,6 +79,22 @@ class DocTest {
     }
 
     @Test
+    void tableOfContentsStylingFollowsDelimitersInsideOneRun() throws IOException {
+        byte[] link = Sprms.u16(0x4A30, 1);
+        byte[] doc = new WordFixture().style("Hyperlink", 0, new byte[0],
+                WordFixture.concat(Sprms.color(0x0000FF), Sprms.u8(0x2A3E, 1)))
+                .para(List.of(WordFixture.run("\u0013", Sprms.special()), WordFixture.run(" TOC \\o \"1-3\" \\h "),
+                        WordFixture.run("\u0014Contents", Sprms.special(), link)), 0)
+                .para(List.of(WordFixture.run("\u0015Elsewhere", Sprms.special(), link)), 0)
+                .build();
+        String body = body(doc);
+        String toc = body.substring(body.lastIndexOf("<w:r>", body.indexOf("Contents")), body.indexOf("Contents"));
+        String other = body.substring(body.lastIndexOf("<w:r>", body.indexOf("Elsewhere")), body.indexOf("Elsewhere"));
+        assertTrue(other.contains("0000FF"), other);
+        assertTrue(!toc.contains("0000FF") && !toc.contains("w:u "), toc);
+    }
+
+    @Test
     void paragraphsWhoseMarksAreDeletedJoinTheNextLikeWordsFinalView() throws IOException {
         byte[] deleted = Sprms.u8(0x0800, 1);
         byte[] doc = new WordFixture().para(List.of(WordFixture.run("Gone", deleted)), 0)

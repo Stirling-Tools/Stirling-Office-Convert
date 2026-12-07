@@ -30,12 +30,21 @@ final class Inline {
         NavigableMap<Integer, StringBuilder> marks = story.kind == Story.Kind.MAIN ? c.marks().within(start,
                 paragraphEnd) : null;
         for (Source.Segment found : c.src.segments(start, end, istd)) {
-            Source.Segment seg = fields.inTocResult() ? c.src.withoutLinkStyle(found, istd) : found;
+            boolean toc = fields.inTocResult();
+            Source.Segment seg = toc ? c.src.withoutLinkStyle(found, istd) : found;
             CharacterProperties chp = seg.chp();
             String rPr = c.src.runs.props(chp, seg.sprms());
             boolean special = chp.isFSpec();
             boolean deleted = chp.isFRMarkDel();
             for (int cp = seg.start(); cp < seg.end() && cp < src.length(); cp++) {
+                if (fields.inTocResult() != toc) {
+                    toc = !toc;
+                    seg = toc ? c.src.withoutLinkStyle(found, istd) : found;
+                    chp = seg.chp();
+                    rPr = c.src.runs.props(chp, seg.sprms());
+                    special = chp.isFSpec();
+                    deleted = chp.isFRMarkDel();
+                }
                 if (marks != null && !marks.isEmpty()) {
                     StringBuilder m = marks.get(cp);
                     if (m != null) {
@@ -184,7 +193,10 @@ final class Inline {
         String box = value ? Fields.checkBox(f, story.c.formData()) : null;
         String choice = box == null && value ? Fields.dropDownChoice(f, story.c.formData()) : null;
         if (box != null) {
-            element(rPr, "<w:t xml:space=\"preserve\">" + box + "</w:t>");
+            int hps = Fields.checkBoxSize(f, story.c.formData());
+            String boxPr = hps == 0 ? rPr : rPr.replaceAll("<w:sz(Cs)? w:val=\"\\d+\"/>", "")
+                    + "<w:sz w:val=\"" + hps + "\"/><w:szCs w:val=\"" + hps + "\"/>";
+            element(boxPr, "<w:t xml:space=\"preserve\">" + box + "</w:t>");
         } else if (choice != null) {
             element(rPr, "<w:t xml:space=\"preserve\">" + Xml.esc(choice) + "</w:t>");
         }

@@ -158,6 +158,15 @@ final class Fields {
         return state == 1 ? "\u2612" : "\u2610";
     }
 
+    static int checkBoxSize(Frame f, byte[] data) {
+        int at = formData(f, data, "FORMCHECKBOX");
+        if (at < 0 || (LittleEndian.getUShort(data, at + 4) & 0x400) == 0) {
+            return 0;
+        }
+        int hps = LittleEndian.getUShort(data, at + 8);
+        return hps >= 2 && hps <= 3276 ? hps : 0;
+    }
+
     static String dropDownChoice(Frame f, byte[] data) {
         int at = formData(f, data, "FORMDROPDOWN");
         if (at < 0) {
