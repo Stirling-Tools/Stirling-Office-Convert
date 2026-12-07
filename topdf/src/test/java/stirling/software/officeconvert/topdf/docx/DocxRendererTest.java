@@ -61,6 +61,31 @@ class DocxRendererTest {
     }
 
     @Test
+    void multiLineValuesBreakAtCarriageReturnsAndPlaceholdersSkipTabStops() throws IOException {
+        String ns = "w:prefixMappings=\"xmlns:ns0='http://schemas.openxmlformats.org/officeDocument/2006/"
+                + "extended-properties'\" w:storeItemID=\"{6668398D-A668-4E3E-A5EB-62B293D839F1}\"";
+        String body = "<w:p><w:sdt><w:sdtPr><w:dataBinding " + ns + " w:xpath=\"/ns0:Properties[1]/ns0:Company[1]\"/>"
+                + "<w:text w:multiLine=\"1\"/></w:sdtPr><w:sdtContent><w:r><w:t>Old</w:t></w:r></w:sdtContent></w:sdt></w:p>"
+                + "<w:p><w:r><w:t xml:space=\"preserve\">Hint:</w:t></w:r><w:sdt><w:sdtPr><w:dataBinding " + ns
+                + " w:xpath=\"/ns0:Properties[1]/ns0:Manager[1]\"/><w:placeholder><w:docPart w:val=\"Tip\"/>"
+                + "</w:placeholder><w:text/></w:sdtPr><w:sdtContent><w:r><w:t>Stale</w:t></w:r></w:sdtContent></w:sdt></w:p>";
+        DocxDoc doc = new DocxDoc().body(body);
+        doc.zip().put("docProps/app.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+                + "<Properties xmlns=\"http://schemas.openxmlformats.org/officeDocument/2006/extended-properties\">"
+                + "<Company>First&#13;Last</Company><Manager></Manager></Properties>");
+        doc.zip().put("word/glossary/document.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+                + "<w:glossaryDocument xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">"
+                + "<w:docParts><w:docPart><w:docPartPr><w:name w:val=\"Tip\"/></w:docPartPr><w:docPartBody><w:p><w:pPr>"
+                + "<w:tabs><w:tab w:val=\"left\" w:pos=\"4000\"/></w:tabs></w:pPr><w:r><w:t>Name</w:t></w:r></w:p>"
+                + "</w:docPartBody></w:docPart></w:docParts></w:glossaryDocument>");
+        doc.zip().relationship("/word/document.xml", "rIdGloss", stirling.software.officeconvert.topdf.testing.Fixtures.REL
+                + "glossaryDocument", "glossary/document.xml", false);
+        DocxDoc.Rendered r = DocxDoc.render(dir, "multiline", doc.bytes());
+        assertTrue(r.word("Last").y() > r.word("First").y() + 5, r.text());
+        assertTrue(r.text().contains("Hint:Name") && !r.text().contains("Stale"), r.text());
+    }
+
+    @Test
     void aBrokenStoreDoesNotStopOtherBindings() throws IOException {
         String app = "w:prefixMappings=\"xmlns:ns0='http://schemas.openxmlformats.org/officeDocument/2006/"
                 + "extended-properties'\" w:xpath=\"/ns0:Properties[0000000001]/ns0:Company[1]\""

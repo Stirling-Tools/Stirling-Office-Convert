@@ -163,7 +163,7 @@ final class DataBindings {
             Node n = all.item(i);
             if ("t".equals(n.getLocalName())) {
                 b.append(n.getTextContent());
-            } else if ("tab".equals(n.getLocalName())) {
+            } else if ("tab".equals(n.getLocalName()) && "r".equals(n.getParentNode().getLocalName())) {
                 b.append('\t');
             }
         }

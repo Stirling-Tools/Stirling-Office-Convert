@@ -869,7 +869,7 @@ final class ContentReader {
             }
             if (ch == '\t') {
                 run.add(new XEl("w:tab", new String[0], List.of(), null));
-            } else if (ch == '\n' && multiLine && i < value.length()) {
+            } else if ((ch == '\n' || ch == '\r') && multiLine && i < value.length()) {
                 run.add(new XEl("w:br", new String[0], List.of(), null));
             }
         }
