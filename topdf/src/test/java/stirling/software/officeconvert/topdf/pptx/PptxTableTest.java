@@ -73,8 +73,14 @@ class PptxTableTest {
         BufferedImage img = Decks.convert(dir, "table-scaled.pptx", Decks.slideXml(frame)).render(0, 72);
         for (int[] p : new int[][] {{500, 75}, {75, 184}}) {
             Color c = new Color(img.getRGB(p[0], p[1]));
-            assertTrue(Math.abs(c.getRed() - c.getBlue()) < 70, p[0] + "," + p[1] + " " + c);
+            assertTrue(Math.abs(c.getRed() - c.getBlue()) < 70 && c.getRed() > 80 && c.getBlue() > 80
+                    && c.getGreen() < 60, p[0] + "," + p[1] + " " + c);
         }
+        Color topLeft = new Color(img.getRGB(75, 75));
+        Color bottomRight = new Color(img.getRGB(500, 184));
+        assertTrue(topLeft.getRed() > 200 && topLeft.getBlue() < 60 && topLeft.getGreen() < 60, topLeft.toString());
+        assertTrue(bottomRight.getBlue() > 200 && bottomRight.getRed() < 60 && bottomRight.getGreen() < 60,
+                bottomRight.toString());
     }
 
     @Test
