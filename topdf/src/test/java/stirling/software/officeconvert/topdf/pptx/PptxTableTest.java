@@ -66,15 +66,15 @@ class PptxTableTest {
     }
 
     @Test
-    void aScaledTableGradientRunsCornerToCorner() throws IOException {
+    void aScaledTableGradientScalesItsDirectionByTheTableSize() throws IOException {
         String frame = table("<a:tblPr><a:gradFill><a:gsLst><a:gs pos=\"0\"><a:srgbClr val=\"FF0000\"/></a:gs>"
                 + "<a:gs pos=\"100000\"><a:srgbClr val=\"0000FF\"/></a:gs></a:gsLst><a:lin ang=\"2700000\" scaled=\"1\"/>"
                 + "</a:gradFill></a:tblPr>", "").replace("<a:tcPr/>", "<a:tcPr><a:noFill/></a:tcPr>");
         BufferedImage img = Decks.convert(dir, "table-scaled.pptx", Decks.slideXml(frame)).render(0, 72);
-        for (int[] p : new int[][] {{500, 75}, {75, 184}}) {
-            Color c = new Color(img.getRGB(p[0], p[1]));
-            assertTrue(Math.abs(c.getRed() - c.getBlue()) < 70, p[0] + "," + p[1] + " " + c);
-        }
+        Color topRight = new Color(img.getRGB(500, 75));
+        Color bottomLeft = new Color(img.getRGB(75, 184));
+        assertTrue(topRight.getBlue() > 225 && topRight.getRed() < 35, topRight.toString());
+        assertTrue(bottomLeft.getRed() > 225 && bottomLeft.getBlue() < 35, bottomLeft.toString());
     }
 
     @Test

@@ -391,8 +391,8 @@ final class TableStyles {
         double dx = Math.cos(a);
         double dy = Math.sin(a);
         if (scaled && box.getWidth() > 0 && box.getHeight() > 0) {
-            dx /= box.getWidth();
-            dy /= box.getHeight();
+            dx *= box.getWidth();
+            dy *= box.getHeight();
             double length = Math.hypot(dx, dy);
             dx /= length;
             dy /= length;
