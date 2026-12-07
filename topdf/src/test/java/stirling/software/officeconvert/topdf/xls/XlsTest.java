@@ -537,8 +537,44 @@ class XlsTest {
         return freeform(pts, codes, false, -1);
     }
 
+    @Test
+    void aFreeformWithAnEmptySegmentArrayFollowsItsShapePath() throws Exception {
+        String lines = freeform(new int[][] {{0, 0}, {100, 0}, {100, 100}}, new int[0], false, 0);
+        assertTrue(lines != null && lines.contains("<a:pt x=\"100\" y=\"100\"/>"), String.valueOf(lines));
+    }
+
+    @Test
+    void anOpenFreeformDrawsItsArrowhead() throws Exception {
+        int[][] pts = {{0, 0}, {100, 50}, {0, 100}};
+        java.util.List<java.awt.image.BufferedImage> pages = new java.util.ArrayList<>();
+        for (int arrow : new int[] {0, 1}) {
+            byte[] data = freeformXls(pts, null, false, 0, arrow);
+            Path in = Fixtures.write(dir, "arrow" + arrow + ".xls", data);
+            Path out = dir.resolve("arrow" + arrow + ".pdf");
+            OfficeToPdf.convert(in, out, OfficeToPdf.Options.defaults());
+            try (PDDocument doc = Loader.loadPDF(out.toFile())) {
+                pages.add(new PDFRenderer(doc).renderImage(0, 4f));
+            }
+        }
+        int dark = 0;
+        for (int k = 0; k < 2; k++) {
+            java.awt.image.BufferedImage img = pages.get(k);
+            for (int y = 0; y < img.getHeight(); y++) {
+                for (int x = 0; x < img.getWidth(); x++) {
+                    dark += (img.getRGB(x, y) & 0xFF) < 80 && (img.getRGB(x, y) >> 16 & 0xFF) < 80 ? (k == 0 ? -1 : 1) : 0;
+                }
+            }
+        }
+        assertTrue(dark > 15, "the arrowhead adds ink: " + dark);
+    }
+
     private String freeform(int[][] pts, int[] codes, boolean wide, int shapePath) throws Exception {
-        byte[] data = xls(wb -> {
+        return parts(freeformXls(pts, codes, wide, shapePath, 0)).get("xl/drawings/drawing1.xml");
+    }
+
+    private byte[] freeformXls(int[][] pts, int[] codes, boolean wide, int shapePath, int tailArrow)
+            throws Exception {
+        return xls(wb -> {
             HSSFSheet s = wb.createSheet("Free");
             s.createRow(0).createCell(0).setCellValue("Scribble");
             HSSFSimpleShape shape = s.createDrawingPatriarch()
@@ -585,8 +621,12 @@ class XlsTest {
                     org.apache.poi.ddf.EscherPropertyTypes.GEOMETRY__RIGHT, 100));
             opt.addEscherProperty(new org.apache.poi.ddf.EscherSimpleProperty(
                     org.apache.poi.ddf.EscherPropertyTypes.GEOMETRY__BOTTOM, 100));
+            if (tailArrow > 0) {
+                opt.setEscherProperty(new org.apache.poi.ddf.EscherSimpleProperty(
+                        org.apache.poi.ddf.EscherPropertyTypes.LINESTYLE__LINEENDARROWHEAD, tailArrow));
+                shape.setNoFill(true);
+            }
         });
-        return parts(data).get("xl/drawings/drawing1.xml");
     }
 
     @Test

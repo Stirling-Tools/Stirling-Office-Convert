@@ -479,7 +479,8 @@ final class DrawingPart {
         long h = Math.max(1, property(opt, 0x143, 21600) - top);
         StringBuilder paths = new StringBuilder();
         StringBuilder path = new StringBuilder();
-        if (!(opt.lookup(0x146) instanceof EscherArrayProperty segments)) {
+        EscherArrayProperty segments = opt.lookup(0x146) instanceof EscherArrayProperty a ? a : null;
+        if (segments == null || segments.getNumberOfElementsInArray() == 0) {
             long kind = property(opt, 0x144, 1);
             point(path, "moveTo", pts[0], left, top);
             int at = 1;

@@ -267,6 +267,9 @@ final class DrawingPainter {
                     }
                     for (DmlShapes.Outline o : outlines) {
                         canvas.draw(o.shape(), o.filled() ? fill : null, o.stroked() ? stroke : null);
+                        if (o.stroked() && stroke != null && (item.head() != null || item.tail() != null)) {
+                            pathArrows(item, o.shape(), stroke);
+                        }
                     }
                 } finally {
                     canvas.restore();
@@ -303,6 +306,38 @@ final class DrawingPainter {
     }
 
     // A line end drawn at (tipX, tipY), pointing away from (fromX, fromY), sized from the line width like Excel's
+    private void pathArrows(Drawings.Item item, java.awt.Shape shape, Stroke stroke) throws IOException {
+        double[] c = new double[6];
+        double[] start = null;
+        double[] afterStart = null;
+        double[] end = null;
+        double[] beforeEnd = null;
+        for (java.awt.geom.PathIterator it = shape.getPathIterator(null); !it.isDone(); it.next()) {
+            int type = it.currentSegment(c);
+            if (type == java.awt.geom.PathIterator.SEG_CLOSE) {
+                return;
+            }
+            int last = type == java.awt.geom.PathIterator.SEG_CUBICTO ? 4
+                    : type == java.awt.geom.PathIterator.SEG_QUADTO ? 2 : 0;
+            if (type == java.awt.geom.PathIterator.SEG_MOVETO) {
+                if (start == null) {
+                    start = new double[] {c[0], c[1]};
+                }
+            } else {
+                if (afterStart == null) {
+                    afterStart = new double[] {c[0], c[1]};
+                }
+                beforeEnd = last == 0 ? end : new double[] {c[last - 2], c[last - 1]};
+            }
+            end = new double[] {c[last], c[last + 1]};
+        }
+        if (start == null || afterStart == null || beforeEnd == null) {
+            return;
+        }
+        arrow(item.head(), (float) afterStart[0], (float) afterStart[1], (float) start[0], (float) start[1], stroke);
+        arrow(item.tail(), (float) beforeEnd[0], (float) beforeEnd[1], (float) end[0], (float) end[1], stroke);
+    }
+
     private void arrow(String type, float fromX, float fromY, float tipX, float tipY, Stroke stroke)
             throws IOException {
         if (type == null) {
