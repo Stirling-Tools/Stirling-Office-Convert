@@ -5,6 +5,7 @@ import re
 import subprocess
 import sys
 import zipfile
+import zlib
 from concurrent.futures import ProcessPoolExecutor
 
 VERSION = "2026-12-07.1"
@@ -90,7 +91,7 @@ def office_features(path, ext):
         with zipfile.ZipFile(path) as z:
             names = z.namelist()
             blob = b"".join(z.read(n) for n in names if n.endswith(".xml") and z.getinfo(n).file_size < 50_000_000)
-    except (zipfile.BadZipFile, OSError, RuntimeError, ValueError):
+    except (zipfile.BadZipFile, zlib.error, EOFError, OSError, RuntimeError, ValueError):
         return ["unreadable"]
     if any("/media/" in n for n in names):
         tags.add("images")
