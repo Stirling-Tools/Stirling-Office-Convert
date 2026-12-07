@@ -364,7 +364,7 @@ final class TableStyles {
         if (stops.size() < 2 || lin == null) {
             return Fill.solid(stops.isEmpty() ? base : stops.get(0).color());
         }
-        return linear(stops, Long.parseLong(lin.getAttribute("ang").strip()), box);
+        return linear(stops, Long.parseLong(lin.getAttribute("ang").strip()), false, box);
     }
 
     private static Fill ownGradient(CTGradientFillProperties grad, XSLFSheet sheet, Rectangle2D box) {
@@ -382,14 +382,21 @@ final class TableStyles {
         if (stops.size() < 2 || !grad.isSetLin()) {
             return Fill.solid(stops.get(0).color());
         }
-        return linear(stops, grad.getLin().getAng(), box);
+        return linear(stops, grad.getLin().getAng(), grad.getLin().isSetScaled() && grad.getLin().getScaled(), box);
     }
 
-    private static Fill linear(List<Gradient.Stop> stops, long ang, Rectangle2D box) {
+    private static Fill linear(List<Gradient.Stop> stops, long ang, boolean scaled, Rectangle2D box) {
         stops.sort(Comparator.comparingDouble(Gradient.Stop::offset));
         double a = Math.toRadians(ang / 60_000.0);
         double dx = Math.cos(a);
         double dy = Math.sin(a);
+        if (scaled && box.getWidth() > 0 && box.getHeight() > 0) {
+            dx /= box.getWidth();
+            dy /= box.getHeight();
+            double length = Math.hypot(dx, dy);
+            dx /= length;
+            dy /= length;
+        }
         double half = (Math.abs(box.getWidth() * dx) + Math.abs(box.getHeight() * dy)) / 2;
         double cx = box.getCenterX();
         double cy = box.getCenterY();
