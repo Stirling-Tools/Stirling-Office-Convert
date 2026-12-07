@@ -88,7 +88,8 @@ The sampled fidelity run takes 30 files per corpus and conversion (`LIMIT`, pass
 replaces the sample with every source whose reference exported cleanly: `python3 score_fidelity.py
 --reference-files=results/office-ref --corpora=corpora.tsv [--only=<corpus>,...]` writes that list (public corpora by
 path, others by digest) to `results/<label>/office-refs.tsv`, and the runner converts exactly those files (`FILES=`).
-`REF_CORPORA=` narrows it to some corpora. `OFFICE_REF=<dir>` reads references from another folder, mounted read-only.
+`REF_CORPORA=` narrows it to some corpora. The references cover the shards `benchmarks-0`, `benchmarks-1`,
+`office-public`, `lo-qa-0`, `lo-qa-1`, `govdocs1-003` and `govdocs1-004`; pass all of them for a full run. `OFFICE_REF=<dir>` reads references from another folder, mounted read-only.
 
 ## Adding a corpus
 

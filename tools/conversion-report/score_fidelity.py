@@ -201,6 +201,8 @@ def show_object(pdf, ref):
 def tagged(pdf):
     root = re.search(r"/Root\s+(\d+)\s+(\d+)\s+R", show_object(pdf, "trailer"))
     catalog = show_object(pdf, f"{root.group(1)},{root.group(2)}") if root else ""
+    if not catalog:
+        return None
     mark = re.search(r"/MarkInfo\s*(?:(<<.*?>>)|(\d+)\s+(\d+)\s+R)", catalog, re.S)
     if mark and mark.group(2):
         mark_info = show_object(pdf, f"{mark.group(2)},{mark.group(3)}")
@@ -945,6 +947,7 @@ def pdf_measure_selftest(d, plain):
         "pdf import frames noted": (notes, ["pdf-import-frames", None]),
         "tagged direct, indirect, packed": ([tagged(p) for p in (direct, indirect, packed)], [True, True, True]),
         "untagged, unmarked, no tree": ([tagged(p) for p in (plain, unmarked, marked_only)], [False, False, False]),
+        "unreadable pdf left untagged": (tagged(d / "o.txt"), None),
         "fonts embedded share": ((fonts_embedded(plain), row.get("fontsEmbedded"), fonts_embedded(d / "images.pdf")), (0.0, 1.0, None)),
         "pdf sizes recorded": (row.get("sourceBytes") == plain.stat().st_size and row.get("outputBytes", 0) > 0, True),
         "outcome from status": ([outcome(s) for s in ("partial", "password", "crash", "stuck", "unvalidated")],
