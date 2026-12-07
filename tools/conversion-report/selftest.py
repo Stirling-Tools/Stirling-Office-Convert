@@ -1,3 +1,5 @@
+import argparse
+import json
 import os
 import pathlib
 import sys
@@ -6,6 +8,7 @@ import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import analysis
+import photos
 import report
 import score_fidelity as fidelity
 import score_olmocr as olm
@@ -174,6 +177,85 @@ def version_cases():
     ]
 
 
+def write_jsonl(path, rows):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+
+
+def public_report_cases():
+    digest = "0123456789abcdef"
+    machine = {"started": "2026-01-01T00:00:00Z", "finished": "2026-01-01T01:00:00Z", "engineVersion": "x"}
+    rows, fid = [], []
+    for engine in ("office-convert", "libreoffice"):
+        rows += [{"engine": engine, "corpus": "pdfjs", "conversion": "txt", "file": f"p{i}.pdf", "status": "ok",
+                  "quality": 0.9 if engine == "office-convert" else 0.0, "ms": 10, "measure": "1"} for i in range(3)]
+        rows += [{"engine": engine, "corpus": "office", "conversion": "pdf", "file": digest, "status": "crash",
+                  "note": f"Boom in /corpus/office/{digest}", "ms": 10, "measure": "1"},
+                 {"engine": engine, "corpus": "unlisted-corpus", "conversion": "pdf", "file": "secret.doc",
+                  "status": "ok", "quality": 0.1, "ms": 10, "measure": "1"}]
+    fid = [{"corpus": "office", "conversion": "pdf", "file": digest, "kind": "direct", "visual": 0.1, "scorer": "1"}]
+    with tempfile.TemporaryDirectory() as folder:
+        res, target = pathlib.Path(folder) / "results", pathlib.Path(folder) / "out"
+        for engine in ("office-convert", "libreoffice"):
+            write_jsonl(res / "t" / engine / "s" / "files.jsonl", [r for r in rows if r["engine"] == engine])
+            (res / "t" / engine / "s" / "machine.json").write_text(json.dumps(machine))
+        write_jsonl(res / "t-fid" / "office-convert" / "s" / "fidelity.jsonl", fid)
+        write_jsonl(res / "features.jsonl", [{"corpus": "office", "file": digest, "tags": ["ext-doc"]}])
+        (target / "issues").mkdir(parents=True)
+        (target / "office.md").write_text(digest)
+        (target / "issues" / "office.tsv").write_text(digest)
+        args = argparse.Namespace(label="t", target=target, fidelity=None, baseline=None, baseline_fidelity=None,
+                                  overlay=[], allow_mixed_versions=False, public=True, results=res)
+        report.write(args)
+        text = "\n".join(p.read_text() for p in target.rglob("*") if p.is_file())
+        readme = (target / "README.md").read_text()
+    leaks = [s for s in (digest, "(office.md)", "issues/office.tsv", "| office |", "unlisted-corpus", "secret.doc")
+             if s in text]
+    return [("public report leaks nothing private", not leaks),
+            ("public report keeps public rows", "(pdfjs.md)" in readme),
+            ("frames rows explained", "writer_pdf_import" in readme and "0.0% ¹" in readme)]
+
+
+def scenario_cases():
+    rows, features = [], {}
+    for i in range(40):
+        tag = "tables" if i < 25 else "plain"
+        features[("c", f"f{i}")] = {tag}
+        rows.append({"engine": "office-convert", "corpus": "c", "conversion": "docx", "file": f"f{i}", "status": "ok",
+                     "quality": 0.95 if tag == "tables" else 0.7})
+        rows.append({"engine": "libreoffice", "corpus": "c", "conversion": "docx", "file": f"f{i}", "status": "ok",
+                     "quality": 0.7 if tag == "tables" else 0.95})
+    items = analysis.strengths(rows, [], features, ["office-convert", "libreoffice"])
+    section = "\n".join(report.scenarios_section(items, True))
+    frames = [{"engine": "libreoffice", "corpus": "c", "conversion": "md", "file": "x", "status": "ok", "quality": 0.0},
+              {"engine": "libreoffice", "corpus": "c", "conversion": "docx", "file": "x", "status": "ok",
+               "note": "pdf-import-frames"}]
+    info = {"poi-office": {"tuning": "in-sample"}, "pdfjs": {"tuning": "held-out"}}
+    return [("scenario lists ahead feature", "| Ahead | `tables` | Text kept | 25 |" in section),
+            ("scenario empty without features", "No source files have been described" in
+             "\n".join(report.scenarios_section(items, False))),
+            ("frames detected by engine or note", all(analysis.frames(r) for r in frames)),
+            ("frames text not counted elsewhere",
+             "text" not in analysis.per_file_measures("libreoffice", frames[:1], [], {})[("c", "md", "x")]),
+            ("tuning read", report.in_sample(info, "poi-office") and not report.in_sample(info, "pdfjs")
+             and report.corpora()["poi-office"]["tuning"] == "in-sample")]
+
+
+def photo_cases():
+    cands = [{"conversion": "pdf", "against": "libreoffice", "corpus": "c", "file": f"f{i}", "gap": g}
+             for i, g in enumerate((0.3, 0.1, 0.0, -0.01, -0.2, -0.4))]
+    picks = photos.pick(cands)
+    kinds = [(p["kind"], p["file"]) for p in picks]
+    panel = (photos.WIDTHS[0], 700, [b"\x00" * photos.WIDTHS[0]] * 700)
+    width, height, rows = photos.compose([panel] * 3, int(photos.WIDTHS[0] * 1.42))
+    data = photos.png(width, height, rows)
+    return [("photos pick both directions", kinds == [("ahead", "f0"), ("ahead", "f1"), ("behind", "f5"),
+                                                      ("behind", "f4"), ("typical", "f2")]),
+            ("photos pick is deterministic", photos.pick(list(reversed(cands))) == picks),
+            ("photos fit 1600 px", width <= 1600 and data.startswith(b"\x89PNG")),
+            ("photos png is deterministic", photos.png(width, height, rows) == data)]
+
+
 def main():
     ok = True
     for name, test, md, want in olmocr_cases():
@@ -181,7 +263,8 @@ def main():
         ok &= got == want
         print(f"olmocr   {name:32s} {'PASS' if got == want else 'FAIL'}")
     for group, cases in (("analysis", analysis_cases()), ("measure", printed_text_cases()),
-                         ("report", version_cases())):
+                         ("report", version_cases()), ("report", public_report_cases()),
+                         ("report", scenario_cases()), ("photos", photo_cases())):
         for name, passed in cases:
             ok &= passed
             print(f"{group:8s} {name:32s} {'PASS' if passed else 'FAIL'}")
