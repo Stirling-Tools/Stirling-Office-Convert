@@ -29,6 +29,17 @@ class DocxFormCheckboxTest {
     }
 
     @Test
+    void anExactSizeCheckBoxIsDrawnAtItsOwnSize() throws IOException {
+        String big = box("<w:default w:val=\"1\"/>").replace("<w:sizeAuto/>", "<w:size w:val=\"80\"/>");
+        String body = "<w:p>" + big + "<w:r><w:t xml:space=\"preserve\"> Big</w:t></w:r></w:p><w:p>"
+                + box("<w:default w:val=\"1\"/>") + "<w:r><w:t xml:space=\"preserve\"> Auto</w:t></w:r></w:p>";
+        DocxDoc.Rendered r = DocxDoc.render(dir, "checkboxsize", new DocxDoc().body(body).bytes());
+        float bigX = r.word("Big").x();
+        float autoX = r.word("Auto").x();
+        assertTrue(bigX > autoX + 15, bigX + " " + autoX);
+    }
+
+    @Test
     void aCheckBoxResultHoldingOnlyABookmarkStillShowsTheBox() throws IOException {
         String box = "<w:r><w:fldChar w:fldCharType=\"begin\"><w:ffData><w:checkBox><w:sizeAuto/><w:default w:val=\"1\"/>"
                 + "</w:checkBox></w:ffData></w:fldChar></w:r><w:r><w:instrText> FORMCHECKBOX </w:instrText></w:r>"

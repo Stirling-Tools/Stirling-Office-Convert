@@ -519,6 +519,19 @@ final class ContentReader {
         inline(k.kids, out, paraRun, inner != null ? inner : link);
     }
 
+    private static RunProps boxProps(FieldState f) {
+        XEl box = f.ffData == null ? null : f.ffData.child("w:checkBox");
+        XEl size = box == null || box.child("w:sizeAuto") != null ? null : box.child("w:size");
+        Float hps = size == null ? null : Ooxml.halfPoints(size.val());
+        if (hps == null || hps <= 0) {
+            return f.rp;
+        }
+        RunProps rp = f.rp.copy();
+        rp.size = Math.min(1638, hps);
+        rp.sizeCs = rp.size;
+        return rp;
+    }
+
     private static void bookmarks(XEl e, List<Inline> out, int depth) {
         for (XEl k : e.kids) {
             if (k.is("w:bookmarkStart")) {
@@ -526,7 +539,7 @@ final class ContentReader {
                 if (name != null && !name.isEmpty()) {
                     out.add(new Inline.Bookmark(name));
                 }
-            } else if (depth < 16 && !k.is("w:r")) {
+            } else if (depth < 16 && !k.is("w:rPr") && !k.is("w:rt")) {
                 bookmarks(k, out, depth + 1);
             }
         }
@@ -728,7 +741,7 @@ final class ContentReader {
                     String choice = box == null && blank && "FORMDROPDOWN".equals(f.name) ? dropDownChoice(f.ffData)
                             : null;
                     if (box != null && !inInstruction() && computedParentAllowsOutput()) {
-                        text(box, f.rp, out, fieldLinkInScope(link));
+                        text(box, boxProps(f), out, fieldLinkInScope(link));
                     } else if (choice != null && !inInstruction() && computedParentAllowsOutput()) {
                         text(choice, f.rp, out, fieldLinkInScope(link));
                     } else if (empty && "EQ".equals(f.name) && !inInstruction() && computedParentAllowsOutput()) {
