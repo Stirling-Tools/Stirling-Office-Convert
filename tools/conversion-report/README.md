@@ -133,6 +133,8 @@ per-file failures into worklist rows. Add known-good and known-bad cases to `sel
 | `report.py` | Markdown pages and worklists |
 | `triage.py`, `triage.sh` | Side-by-side pages for a worklist |
 | `photos.py`, `photos.sh` | Example images for the report: reference, Office Convert and another engine, page 1 |
+| `compare.py`, `gate.sh`, `tiers/` | Regression gate: compares a run against a baseline, quick and full file tiers |
+| `fetch.py`, `corpora-sources.tsv` | Fetches public corpora from their pinned original sources |
 | `corpora.tsv`, `shards.txt`, `engines.tsv`, `expectations.tsv` | Configuration |
 | `selftest.py`, `check.sh` | Scorer and analysis self-tests |
 

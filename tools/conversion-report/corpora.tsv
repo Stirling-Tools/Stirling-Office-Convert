@@ -10,7 +10,7 @@ tex	text/tex-samples	pdf	docx,pptx,html,md,txt,epub,pdfa-2b,svg	internal	TeX-com
 pdfa-mix	pdf/pdfa-bench	pdf	pdfa-1b,pdfa-2b,pdfa-2u,pdfa-3b,pdfa-4	internal	Mixed sample from the above plus downloaded real-world PDFs	held-out
 office	office/topdf	docx,xlsx,pptx,xls,odt	pdf	internal	Mixed Office documents	held-out
 office-lo	office/derive	odt,doc,rtf,odp,ods	pdf	internal	Derived by LibreOffice from the Office set	held-out
-xps-wds	xps/wds	xps,oxps	pdf	public	Microsoft Windows-driver-samples print XPS (MIT)	held-out
+xps-wds	xps/wds	xps,oxps	pdf	public	Microsoft Windows-driver-samples print XPS (MS-PL)	held-out
 xps-tika	xps/tika	xps	pdf	public	Apache Tika test XPS (Apache-2.0)	held-out
 xps-gs	xps/gs-xpswrite	xps	pdf	internal	Ghostscript xpswrite output of corpus PDFs	held-out
 psd-tools	psd/psd-tools	psd,psb	pdf	public	psd-tools test files (MIT)	held-out
