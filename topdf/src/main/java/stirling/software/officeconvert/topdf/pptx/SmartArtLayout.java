@@ -584,7 +584,7 @@ final class SmartArtLayout {
         } else {
             level = Math.min(level, unit * 0.6f);
         }
-        float a0 = (along - (leaves * unit + (leaves - 1) * 0.2f * unit)) / 2;
+        float a0 = start(along, most - least, unit);
         float d0 = (deep - (levels * level + (levels - 1) * 0.5f * level)) / 2;
         List<Box> boxes = new ArrayList<>();
         Map<Point, Box> placed = new IdentityHashMap<>();
@@ -622,6 +622,10 @@ final class SmartArtLayout {
             }
         }
         nodes(points, boxes, false);
+    }
+
+    static float start(float along, float span, float unit) {
+        return (along - (span * 1.2f * unit + unit)) / 2;
     }
 
     static float slot(Point p, int depth, List<Point> points, Map<Point, float[]> slots, int[] counts) {

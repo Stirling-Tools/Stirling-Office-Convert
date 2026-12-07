@@ -291,6 +291,15 @@ class PptxSmartArtTest {
     }
 
     @Test
+    void aTreeWithAFractionalSpanIsCentredOnItsBoxes() {
+        float unit = 80;
+        float a0 = SmartArtLayout.start(432, 2.5f, unit);
+        float right = a0 + 2.5f * 1.2f * unit + unit;
+        assertEquals(432 - right, a0, 0.01f, "equal margins either side");
+        assertEquals((432 - (3 * unit + 2 * 0.2f * unit)) / 2, SmartArtLayout.start(432, 2, unit), 0.01f);
+    }
+
+    @Test
     void layoutNamesPickAnArrangement() {
         String base = "urn:microsoft.com/office/officeart/2005/8/layout/";
         org.junit.jupiter.api.Assertions.assertEquals(SmartArtLayout.Kind.BASIC_RADIAL,
