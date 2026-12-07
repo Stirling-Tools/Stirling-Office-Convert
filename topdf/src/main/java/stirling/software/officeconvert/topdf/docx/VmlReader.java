@@ -21,12 +21,13 @@ final class VmlReader {
 
     private final ContentReader content;
 
-    private final Map<String, XEl> types = new HashMap<>();
+    private final Map<String, XEl> types;
 
     VmlReader(DrawingReader drawings, DocxPackage pkg, ContentReader content) {
         this.drawings = drawings;
         this.pkg = pkg;
         this.content = content;
+        this.types = pkg.vmlTypes;
     }
 
     static Map<String, String> style(String css) {
@@ -74,7 +75,8 @@ final class VmlReader {
 
     Drawing read(XEl holder) {
         for (XEl k : holder.kids) {
-            if (k.is("v:shapetype") && k.attr("id") != null && types.size() < 4096) {
+            if (k.is("v:shapetype") && k.attr("id") != null
+                    && (types.size() < 4096 || types.containsKey(k.attr("id")))) {
                 types.put(k.attr("id"), k);
             }
         }

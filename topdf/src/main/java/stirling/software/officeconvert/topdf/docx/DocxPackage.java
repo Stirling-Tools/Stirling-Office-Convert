@@ -51,6 +51,8 @@ final class DocxPackage {
     // A chart part is read once however many drawings show it; the empty list marks one that could not be read
     final Map<String, List<Chart>> charts = new HashMap<>();
 
+    final Map<String, XEl> vmlTypes = new HashMap<>();
+
     private int missingParts;
 
     private int headings;
