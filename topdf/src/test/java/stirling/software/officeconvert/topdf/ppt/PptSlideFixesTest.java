@@ -285,6 +285,20 @@ class PptSlideFixesTest {
         }
     }
 
+    @Test
+    void aPatternFilledPowerPoint97ArcKeepsItsRadii() throws IOException {
+        byte[] ppt = deck(p -> {
+            HSLFAutoShape arc = legacyArc(p.createSlide());
+            arc.getFill().setForegroundColor(Color.BLUE);
+            arc.setEscherProperty(EscherPropertyTypes.FILL__FILLTYPE, 1);
+        });
+        Path pdf = convert("arc-pattern.ppt", ppt);
+        try (PDDocument d = Loader.loadPDF(pdf.toFile())) {
+            java.awt.image.BufferedImage img = new org.apache.pdfbox.rendering.PDFRenderer(d).renderImageWithDPI(0, 72);
+            assertTrue(red(img, 100, 200), "a filled arc is stroked back to its centre");
+        }
+    }
+
     private static HSLFAutoShape legacyArc(HSLFSlide slide) {
         HSLFAutoShape arc = new HSLFAutoShape(ShapeType.ARC);
         arc.setAnchor(new Rectangle2D.Double(100, 100, 200, 200));

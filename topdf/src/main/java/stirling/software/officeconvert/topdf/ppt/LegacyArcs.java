@@ -84,7 +84,7 @@ final class LegacyArcs {
         if (right <= left || bottom <= top) {
             return;
         }
-        boolean filled = shape.getFillStyle() != null && shape.getFillStyle().getPaint() != null;
+        boolean filled = filled(shape, 0);
         List<int[]> points = new ArrayList<>();
         List<Integer> segments = new ArrayList<>();
         if (filled) {
@@ -101,6 +101,27 @@ final class LegacyArcs {
             q[1] -= top;
         }
         write(opt, points, segments, right - left, bottom - top);
+    }
+
+    private static boolean filled(HSLFShape shape, int depth) {
+        AbstractEscherOptRecord opt = shape.getEscherOptRecord();
+        int bits = opt == null ? 0 : value(opt, EscherPropertyTypes.FILL__NOFILLHITTEST, 0);
+        if ((bits & 0x00100000) != 0) {
+            return (bits & 0x10) != 0;
+        }
+        if (opt == null || !(opt.lookup(EscherPropertyTypes.SHAPE__MASTER) instanceof EscherSimpleProperty m)) {
+            return true;
+        }
+        HSLFSheet master = shape.getSheet() == null ? null : shape.getSheet().getMasterSheet();
+        if (master == null || depth > 4) {
+            return false;
+        }
+        for (HSLFShape s : master.getShapes()) {
+            if (s.getShapeId() == m.getPropertyValue()) {
+                return filled(s, depth + 1);
+            }
+        }
+        return false;
     }
 
     private static void arc(double[] a, double[] b, double[] from, double[] to, List<int[]> points,
