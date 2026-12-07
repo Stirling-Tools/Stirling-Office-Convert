@@ -513,7 +513,31 @@ class XlsTest {
         assertTrue(drawing == null || !drawing.contains("custGeom"), String.valueOf(drawing));
     }
 
+    @Test
+    void aFreeformWithoutSegmentsFollowsItsShapePath() throws Exception {
+        int[][] pts = {{0, 0}, {100, 0}, {100, 100}, {0, 100}};
+        String curves = freeform(pts, null, false, 2);
+        assertTrue(curves != null && curves.contains("<a:cubicBezTo>") && !curves.contains("<a:close/>"),
+                String.valueOf(curves));
+        String lines = freeform(new int[][] {{0, 0}, {100, 0}, {100, 100}}, null, false, 0);
+        assertTrue(lines != null && lines.contains("<a:pt x=\"100\" y=\"100\"/>") && !lines.contains("cubicBezTo"),
+                String.valueOf(lines));
+        String complex = freeform(new int[][] {{0, 0}, {100, 0}, {100, 100}}, null, false, 4);
+        assertTrue(complex != null && complex.contains("<a:pt x=\"100\" y=\"100\"/>"), String.valueOf(complex));
+    }
+
+    @Test
+    void aFreeformWithAGuideReferenceInItsVerticesIsNotDrawn() throws Exception {
+        String drawing = freeform(new int[][] {{0, 0}, {Integer.MIN_VALUE, 0}, {100, 100}},
+                new int[] {0x4000, 0x0002, 0x8000}, true, -1);
+        assertTrue(drawing == null || !drawing.contains("custGeom"), String.valueOf(drawing));
+    }
+
     private String freeform(int[][] pts, int[] codes) throws Exception {
+        return freeform(pts, codes, false, -1);
+    }
+
+    private String freeform(int[][] pts, int[] codes, boolean wide, int shapePath) throws Exception {
         byte[] data = xls(wb -> {
             HSSFSheet s = wb.createSheet("Free");
             s.createRow(0).createCell(0).setCellValue("Scribble");
@@ -527,25 +551,36 @@ class XlsTest {
                     org.apache.poi.ddf.EscherPropertyTypes.GEOMETRY__VERTICES, false, 0);
             vertices.setNumberOfElementsInArray(pts.length);
             vertices.setNumberOfElementsInMemory(pts.length);
-            vertices.setSizeOfElements(4);
+            vertices.setSizeOfElements(wide ? 8 : 4);
             for (int i = 0; i < pts.length; i++) {
-                byte[] e = new byte[4];
-                LittleEndian.putShort(e, 0, (short) pts[i][0]);
-                LittleEndian.putShort(e, 2, (short) pts[i][1]);
+                byte[] e = new byte[wide ? 8 : 4];
+                if (wide) {
+                    LittleEndian.putInt(e, 0, pts[i][0]);
+                    LittleEndian.putInt(e, 4, pts[i][1]);
+                } else {
+                    LittleEndian.putShort(e, 0, (short) pts[i][0]);
+                    LittleEndian.putShort(e, 2, (short) pts[i][1]);
+                }
                 vertices.setElement(i, e);
             }
-            org.apache.poi.ddf.EscherArrayProperty segments = new org.apache.poi.ddf.EscherArrayProperty(
-                    org.apache.poi.ddf.EscherPropertyTypes.GEOMETRY__SEGMENTINFO, false, 0);
-            segments.setNumberOfElementsInArray(codes.length);
-            segments.setNumberOfElementsInMemory(codes.length);
-            segments.setSizeOfElements(2);
-            for (int i = 0; i < codes.length; i++) {
-                byte[] e = new byte[2];
-                LittleEndian.putUShort(e, 0, codes[i]);
-                segments.setElement(i, e);
-            }
             opt.addEscherProperty(vertices);
-            opt.addEscherProperty(segments);
+            if (codes != null) {
+                org.apache.poi.ddf.EscherArrayProperty segments = new org.apache.poi.ddf.EscherArrayProperty(
+                        org.apache.poi.ddf.EscherPropertyTypes.GEOMETRY__SEGMENTINFO, false, 0);
+                segments.setNumberOfElementsInArray(codes.length);
+                segments.setNumberOfElementsInMemory(codes.length);
+                segments.setSizeOfElements(2);
+                for (int i = 0; i < codes.length; i++) {
+                    byte[] e = new byte[2];
+                    LittleEndian.putUShort(e, 0, codes[i]);
+                    segments.setElement(i, e);
+                }
+                opt.addEscherProperty(segments);
+            }
+            if (shapePath >= 0) {
+                opt.setEscherProperty(new org.apache.poi.ddf.EscherSimpleProperty(
+                        org.apache.poi.ddf.EscherPropertyTypes.GEOMETRY__SHAPEPATH, shapePath));
+            }
             opt.addEscherProperty(new org.apache.poi.ddf.EscherSimpleProperty(
                     org.apache.poi.ddf.EscherPropertyTypes.GEOMETRY__RIGHT, 100));
             opt.addEscherProperty(new org.apache.poi.ddf.EscherSimpleProperty(
