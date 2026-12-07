@@ -3,6 +3,7 @@ package stirling.software.officeconvert.topdf.xlsx;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 import org.apache.poi.ss.util.NumberComparer;
 
@@ -40,6 +41,8 @@ final class CfFormula {
     private static final int ROWS = 1_048_576;
 
     private static final int COLS = 16_384;
+
+    private static final Pattern DECIMAL = Pattern.compile("[+-]?(\\d+\\.?\\d*|\\.\\d+)([eE][+-]?\\d+)?");
 
     private static final class Unsupported extends RuntimeException {
         Unsupported() {
@@ -482,11 +485,11 @@ final class CfFormula {
         if (v == BLANK) {
             return 0;
         }
-        try {
-            return Double.parseDouble(((String) v).strip());
-        } catch (NumberFormatException e) {
+        String s = ((String) v).strip();
+        if (!DECIMAL.matcher(s).matches()) {
             throw new Unsupported();
         }
+        return Double.parseDouble(s);
     }
 
     private static String text(Object v) {

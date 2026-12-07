@@ -71,6 +71,10 @@ class CfFormulaTest {
         assertEquals(true, eval("SUM(TRUE,\"2\")=3"));
         assertEquals(true, eval("SUM(C1,D1,A1)=1"));
         assertEquals(null, eval("SUM(\"x\")=0"));
+        assertEquals(null, eval("SUM(\"1d\")=1"));
+        assertEquals(null, eval("SUM(\"0x1p0\")=1"));
+        assertEquals(null, eval("\"Infinity\"+0>0"));
+        assertEquals(true, eval("SUM(\" 2 \",\"1e1\",\"-.5\")=11.5"));
     }
 
     @Test
