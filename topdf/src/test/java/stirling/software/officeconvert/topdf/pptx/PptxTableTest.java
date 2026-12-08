@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.awt.Color;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -41,6 +42,45 @@ class PptxTableTest {
                 + "<a:tr h=\"731520\">" + cell("Head", rPr) + cell("Er", rPr) + "</a:tr>"
                 + "<a:tr h=\"731520\">" + cell("Body", rPr) + cell("Text", rPr) + "</a:tr>"
                 + "</a:tbl></a:graphicData></a:graphic></p:graphicFrame>";
+    }
+
+    @Test
+    void aTablesOwnFillShowsUnderCellsWithoutFill() throws IOException {
+        String frame = table("<a:tblPr><a:solidFill><a:srgbClr val=\"FF0000\"/></a:solidFill></a:tblPr>", "")
+                .replace("<a:tcPr/>", "<a:tcPr><a:noFill/></a:tcPr>");
+        BufferedImage img = Decks.convert(dir, "table-fill.pptx", Decks.slideXml(frame)).render(0, 72);
+        Color c = new Color(img.getRGB(100, 100));
+        assertEquals(Color.RED, c, c.toString());
+    }
+
+    @Test
+    void aTablesOwnGradientRunsAcrossTheTable() throws IOException {
+        String frame = table("<a:tblPr><a:gradFill><a:gsLst><a:gs pos=\"0\"><a:srgbClr val=\"FF0000\"/></a:gs>"
+                + "<a:gs pos=\"100000\"><a:srgbClr val=\"0000FF\"/></a:gs></a:gsLst><a:lin ang=\"0\" scaled=\"0\"/>"
+                + "</a:gradFill></a:tblPr>", "").replace("<a:tcPr/>", "<a:tcPr><a:noFill/></a:tcPr>");
+        BufferedImage img = Decks.convert(dir, "table-gradient.pptx", Decks.slideXml(frame)).render(0, 72);
+        Color left = new Color(img.getRGB(76, 100));
+        Color right = new Color(img.getRGB(500, 100));
+        assertTrue(left.getRed() > 200 && left.getBlue() < 60, left.toString());
+        assertTrue(right.getBlue() > 200 && right.getRed() < 60, right.toString());
+    }
+
+    @Test
+    void aScaledTableGradientScalesItsDirectionByTheTableSize() throws IOException {
+        String frame = table("<a:tblPr><a:gradFill><a:gsLst><a:gs pos=\"0\"><a:srgbClr val=\"FF0000\"/></a:gs>"
+                + "<a:gs pos=\"100000\"><a:srgbClr val=\"0000FF\"/></a:gs></a:gsLst><a:lin ang=\"2700000\" scaled=\"1\"/>"
+                + "</a:gradFill></a:tblPr>", "").replace("<a:tcPr/>", "<a:tcPr><a:noFill/></a:tcPr>");
+        BufferedImage img = Decks.convert(dir, "table-scaled.pptx", Decks.slideXml(frame)).render(0, 72);
+        for (int[] p : new int[][] {{500, 75}, {75, 184}}) {
+            Color c = new Color(img.getRGB(p[0], p[1]));
+            assertTrue(Math.abs(c.getRed() - c.getBlue()) < 70 && c.getRed() > 80 && c.getBlue() > 80
+                    && c.getGreen() < 60, p[0] + "," + p[1] + " " + c);
+        }
+        Color topLeft = new Color(img.getRGB(75, 75));
+        Color bottomRight = new Color(img.getRGB(500, 184));
+        assertTrue(topLeft.getRed() > 200 && topLeft.getBlue() < 60 && topLeft.getGreen() < 60, topLeft.toString());
+        assertTrue(bottomRight.getBlue() > 200 && bottomRight.getRed() < 60 && bottomRight.getGreen() < 60,
+                bottomRight.toString());
     }
 
     @Test

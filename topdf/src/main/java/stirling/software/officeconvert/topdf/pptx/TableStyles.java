@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 
 
+import org.apache.poi.ooxml.util.POIXMLUnits;
 import org.apache.poi.xslf.usermodel.XMLSlideShow;
 import org.apache.poi.xslf.usermodel.XSLFColor;
 import org.apache.poi.xslf.usermodel.XSLFSheet;
@@ -19,6 +20,8 @@ import org.apache.xmlbeans.XmlException;
 import org.apache.xmlbeans.XmlObject;
 import org.apache.xmlbeans.XmlOptions;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTFillProperties;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTGradientFillProperties;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTGradientStop;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTLineProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTSolidColorFillProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTStyleMatrixReference;
@@ -295,6 +298,18 @@ final class TableStyles {
     Fill background(XMLSlideShow ppt, XSLFTable table, Rectangle2D box) {
         try {
             CTTableProperties pr = table.getCTTable().getTblPr();
+            XSLFSheet own = table.getSheet();
+            if (pr != null && pr.isSetNoFill()) {
+                return null;
+            }
+            if (pr != null && pr.isSetSolidFill()) {
+                Color c = color(pr.getSolidFill(), own);
+                return c == null ? null : Fill.solid(c);
+            }
+            if (pr != null && pr.isSetGradFill() && pr.getGradFill().getGsLst() != null
+                    && pr.getGradFill().getGsLst().sizeOfGsArray() > 0) {
+                return ownGradient(pr.getGradFill(), own, box);
+            }
             CTTableStyle style = pr == null ? null
                     : pr.isSetTableStyle() ? pr.getTableStyle() : style(ppt, pr.getTableStyleId());
             Element bg = style == null ? null : Dom.kid(style.getDomNode(), A, "tblBg");
@@ -349,10 +364,39 @@ final class TableStyles {
         if (stops.size() < 2 || lin == null) {
             return Fill.solid(stops.isEmpty() ? base : stops.get(0).color());
         }
+        return linear(stops, Long.parseLong(lin.getAttribute("ang").strip()), false, box);
+    }
+
+    private static Fill ownGradient(CTGradientFillProperties grad, XSLFSheet sheet, Rectangle2D box) {
+        List<Gradient.Stop> stops = new ArrayList<>();
+        for (CTGradientStop gs : grad.getGsLst().getGsArray()) {
+            Color c = color(gs, sheet);
+            if (c != null) {
+                float pos = POIXMLUnits.parsePercent(gs.xgetPos()) / 100_000f;
+                stops.add(new Gradient.Stop(Math.max(0, Math.min(1, pos)), c));
+            }
+        }
+        if (stops.isEmpty()) {
+            return null;
+        }
+        if (stops.size() < 2 || !grad.isSetLin()) {
+            return Fill.solid(stops.get(0).color());
+        }
+        return linear(stops, grad.getLin().getAng(), grad.getLin().isSetScaled() && grad.getLin().getScaled(), box);
+    }
+
+    private static Fill linear(List<Gradient.Stop> stops, long ang, boolean scaled, Rectangle2D box) {
         stops.sort(Comparator.comparingDouble(Gradient.Stop::offset));
-        double a = Math.toRadians(Long.parseLong(lin.getAttribute("ang").strip()) / 60_000.0);
+        double a = Math.toRadians(ang / 60_000.0);
         double dx = Math.cos(a);
         double dy = Math.sin(a);
+        if (scaled && box.getWidth() > 0 && box.getHeight() > 0) {
+            dx *= box.getHeight();
+            dy *= box.getWidth();
+            double length = Math.hypot(dx, dy);
+            dx /= length;
+            dy /= length;
+        }
         double half = (Math.abs(box.getWidth() * dx) + Math.abs(box.getHeight() * dy)) / 2;
         double cx = box.getCenterX();
         double cy = box.getCenterY();
