@@ -104,6 +104,9 @@ final class FontCheck {
             if (font instanceof PDType1Font && !(font instanceof PDType1CFont) && Math.abs(dict - (long) program) > 1) {
                 return false;
             }
+            if (font instanceof PDType1CFont && Math.abs(dict - font.getWidthFromFont(code)) > 1) {
+                return false;
+            }
         }
         return true;
     }
@@ -129,7 +132,8 @@ final class FontCheck {
             List<Map<String, Object>> dicts = cid.getFontDicts();
             Object own = fd >= 0 && fd < dicts.size() ? dicts.get(fd).get("FontMatrix") : null;
             Object first = dicts.isEmpty() ? null : dicts.get(0).get("FontMatrix");
-            if (exact != null && !Objects.equals(own, first)) {
+            if (exact != null && (!Objects.equals(own, first) || own instanceof List<?> m && !m.isEmpty()
+                    && m.get(0) instanceof Number n && (float) n.doubleValue() != 0.001f)) {
                 return Double.NaN;
             }
         }

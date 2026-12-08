@@ -9,6 +9,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 import org.apache.poi.ss.usermodel.BorderFormatting;
 import org.apache.poi.ss.usermodel.BorderStyle;
@@ -18,6 +19,7 @@ import org.apache.poi.ss.usermodel.PatternFormatting;
 import org.apache.poi.ss.usermodel.TableStyle;
 import org.apache.poi.ss.usermodel.TableStyleType;
 import org.apache.poi.ss.util.CellRangeAddress;
+import org.apache.poi.ss.util.CellReference;
 import org.apache.poi.xssf.model.StylesTable;
 import org.apache.poi.xssf.usermodel.XSSFColor;
 import org.apache.poi.xssf.usermodel.XSSFDxfStyleProvider;
@@ -55,6 +57,8 @@ final class Overlays {
 
     private static final int MAX_CELLS = 500_000;
 
+    private static final Pattern CELL = Pattern.compile("\\$?[A-Za-z]{1,3}\\$?[0-9]{1,7}");
+
     private final Book book;
 
     private final Map<Long, Delta> under = new HashMap<>();
@@ -62,6 +66,8 @@ final class Overlays {
     private final Map<Long, Delta> over = new HashMap<>();
 
     private final Map<Long, Bar> bars = new HashMap<>();
+
+    private Grid current;
 
     private long budget = 5_000_000;
 
@@ -347,6 +353,7 @@ final class Overlays {
             return;
         }
         List<Value> values = values(ranges, grid);
+        current = grid;
         budget -= values.size();
         if (values.isEmpty()) {
             return;
@@ -539,12 +546,12 @@ final class Overlays {
         double[] out = new double[cfvo.length];
         for (int i = 0; i < cfvo.length; i++) {
             String type = cfvo[i].getType() == null ? "num" : cfvo[i].getType().toString();
-            Object c = cfvo[i].getVal() == null ? null : constant(cfvo[i].getVal());
+            Object c = cfvo[i].getVal() == null ? null : threshold(cfvo[i].getVal());
             double v = c instanceof Double d ? d : 0;
             out[i] = switch (type) {
                 case "min" -> nums[0];
                 case "max" -> nums[nums.length - 1];
-                case "num" -> {
+                case "num", "formula" -> {
                     if (!(c instanceof Double)) {
                         yield Double.NaN;
                     }
@@ -559,6 +566,25 @@ final class Overlays {
             }
         }
         return out;
+    }
+
+    private Object threshold(String formula) {
+        Object c = constant(formula);
+        String f = formula.strip();
+        if (c != null || current == null || !CELL.matcher(f).matches()) {
+            return c;
+        }
+        CellReference ref = new CellReference(f);
+        Grid.RowInfo row = current.rows(ref.getRow(), ref.getRow()).get(ref.getRow());
+        if (row == null) {
+            return null;
+        }
+        for (CellEntry e : row.cells(ref.getCol(), ref.getCol())) {
+            if (e.text() != null && e.text().numeric()) {
+                return e.text().number();
+            }
+        }
+        return null;
     }
 
     private static double percentile(double[] sorted, double p) {

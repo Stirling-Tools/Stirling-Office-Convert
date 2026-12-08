@@ -2,6 +2,7 @@ package stirling.software.officeconvert.extract;
 
 import java.awt.Graphics2D;
 import java.awt.Paint;
+import java.awt.RenderingHints;
 import java.awt.Shape;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
@@ -13,6 +14,8 @@ import java.util.Map;
 import java.util.Set;
 
 import org.apache.fontbox.FontBoxFont;
+import org.apache.commons.logging.Log;
+import org.apache.commons.logging.LogFactory;
 import org.apache.pdfbox.contentstream.operator.Operator;
 import org.apache.pdfbox.cos.COSBase;
 import org.apache.pdfbox.cos.COSDictionary;
@@ -38,6 +41,8 @@ import org.apache.pdfbox.util.Vector;
 import stirling.software.officeconvert.memory.Admission;
 
 public class GuardedRenderer extends PDFRenderer {
+
+    private static final Log LOG = LogFactory.getLog(GuardedRenderer.class);
 
     public static final int MAX_ANNOTATIONS = 10_000;
 
@@ -81,6 +86,7 @@ public class GuardedRenderer extends PDFRenderer {
         private int type3;
         private int patterns;
         private boolean left;
+        private boolean warned;
         private final Map<COSDictionary, String[]> builtIn = new HashMap<>();
         private final PageTokens pageTokens;
         private Object[] replay;
@@ -182,11 +188,33 @@ public class GuardedRenderer extends PDFRenderer {
                 super.processOperator(operator, operands);
                 return;
             }
+            Graphics2D g = getGraphics();
+            Object smoothing = g == null ? null : g.getRenderingHint(RenderingHints.KEY_ANTIALIASING);
             try {
                 super.processOperator(operator, operands);
-            } catch (RuntimeException e) {
-                getLinePath().reset();
+            } catch (IOException e) {
+                if (e.getClass() != IOException.class || getGraphics() != g
+                        || getGraphicsState().getSoftMask() != null) {
+                    throw e;
+                }
+                dropPath(operator, g, smoothing);
+                if (!warned) {
+                    warned = true;
+                    Warnings.leftOut(LOG, "Part of a page drawing was left out: its data could not be read", e);
+                }
                 left = true;
+            } catch (RuntimeException e) {
+                dropPath(operator, g, smoothing);
+                left = true;
+            }
+        }
+
+        private void dropPath(Operator operator, Graphics2D g, Object smoothing) {
+            if (g != null && g == getGraphics() && smoothing != null) {
+                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, smoothing);
+            }
+            if (!"sh".equals(operator.getName())) {
+                getLinePath().reset();
             }
         }
 

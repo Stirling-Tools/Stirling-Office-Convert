@@ -39,7 +39,8 @@ final class Metadata {
         String[] values = new String[KEYS.length];
         for (int i = 0; i < KEYS.length; i++) {
             COSName k = COSName.getPDFName(KEYS[i]);
-            String v = info.getDictionaryObject(k) instanceof COSString s ? clean(s.getString()) : null;
+            String v = info.getDictionaryObject(k) instanceof COSString s
+                    ? fit(clean(s.getString()), Limits.maxString(level)) : null;
             if (v == null || v.isEmpty()) {
                 info.removeItem(k);
                 values[i] = null;
@@ -104,6 +105,19 @@ final class Metadata {
         }
         c.set(Calendar.MILLISECOND, 0);
         return c;
+    }
+
+    static String fit(String s, int max) {
+        String out = s;
+        int bytes;
+        while ((bytes = new COSString(out).getBytes().length) > max) {
+            int keep = Math.max(0, (int) ((long) out.length() * max / bytes) - 1);
+            if (keep > 0 && Character.isHighSurrogate(out.charAt(keep - 1))) {
+                keep--;
+            }
+            out = out.substring(0, keep);
+        }
+        return out.strip();
     }
 
     static String clean(String s) {

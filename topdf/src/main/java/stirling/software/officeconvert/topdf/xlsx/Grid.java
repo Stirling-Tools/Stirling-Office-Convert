@@ -317,6 +317,7 @@ final class Grid {
         int markFrom = -1;
         int markTo = -1;
         int styledTo = -1;
+        int overrides = 0;
         FontSpec base = style >= 0 ? book.styles().at(style).font() : book.styles().defaultFont();
         double descent = 0;
         for (RawRow.Cell cell : row.cells()) {
@@ -335,15 +336,21 @@ final class Grid {
                     markFrom = markFrom < 0 ? col : markFrom;
                     markTo = col;
                 }
+                boolean merged = false;
                 if (fit && cell.style() != lastBlank && blanks.size() < MAX_BLANK_FONTS
                         && !format.font().equals(base)) {
-                    if (inTallMerge(index, col)) {
-                        continue;
+                    merged = inTallMerge(index, col);
+                    if (!merged) {
+                        blanks.add(format.font());
                     }
-                    blanks.add(format.font());
                 }
-                lastBlank = cell.style();
-                continue;
+                if (!merged) {
+                    lastBlank = cell.style();
+                }
+                if (!fallbackVisible(style, col)) {
+                    continue;
+                }
+                overrides++;
             }
             entries.add(new CellEntry(index, col, format, text));
             if (text != null) {
@@ -364,7 +371,7 @@ final class Grid {
                     + Math.max(0, row.thickEdges()) * SCREEN_PX);
         } else if (fit) {
             height = refit(row, autofit(index, entries, blanks, base) + Math.max(0, row.thickEdges()) * SCREEN_PX,
-                    entries.isEmpty() && blanks.isEmpty(), wrapsText(entries), measurable(entries));
+                    entries.size() == overrides && blanks.isEmpty(), wrapsText(entries), measurable(entries));
         } else {
             height = Math.min(409.5, row.height());
         }
@@ -424,6 +431,11 @@ final class Grid {
         }
         CellFormat fallback = rowStyle >= 0 ? book.styles().at(rowStyle) : columnFormat(e.col());
         return !sameEdge(e.format().top(), fallback == null ? BorderLine.NONE : fallback.top());
+    }
+
+    private boolean fallbackVisible(int rowStyle, int col) {
+        CellFormat f = rowStyle >= 0 ? book.styles().at(rowStyle) : columnFormat(col);
+        return f != null && f.visible();
     }
 
     private boolean plainHiddenRow(int rowStyle) {
@@ -1025,6 +1037,10 @@ final class Grid {
 
     int lastCol() {
         return lastCol;
+    }
+
+    int lastStyledColumn() {
+        return columns.lastStyled(s -> inked(book.styles().at(s)));
     }
 
     void extend(int row, int col) {

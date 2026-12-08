@@ -11,6 +11,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.apache.poi.ss.util.CellRangeAddress;
 import org.apache.poi.xssf.model.StylesTable;
@@ -175,7 +177,19 @@ final class WorkbookModel {
             return new StylesTable();
         }
         try (InputStream in = XmlElements.limit(zip.open(r), r.part(), XmlElements.MAX_STYLES)) {
-            return new StylesTable(transitional(in));
+            byte[] raw = in.readNBytes(MAX_STRICT_PART + 1);
+            if (raw.length > MAX_STRICT_PART) {
+                throw new IOException("The cell styles are over " + (MAX_STRICT_PART >> 20) + " MB");
+            }
+            byte[] plain = withoutAlternateContent(raw);
+            if (plain != raw) {
+                try {
+                    return new StylesTable(transitional(new ByteArrayInputStream(plain)));
+                } catch (IOException | RuntimeException e) {
+                    job.checkpoint();
+                }
+            }
+            return new StylesTable(transitional(new ByteArrayInputStream(raw)));
         } catch (InterruptedIOException e) {
             throw e;
         } catch (IOException | RuntimeException e) {
@@ -184,6 +198,142 @@ final class WorkbookModel {
                     : "The cell styles could not be read; default styles are used");
             return new StylesTable();
         }
+    }
+
+    private static final Pattern ALTERNATE = Pattern.compile("<([A-Za-z_][\\w.-]*:)?AlternateContent\\b");
+
+    private static final Pattern ALTERNATE_END = Pattern.compile("</([A-Za-z_][\\w.-]*:)?AlternateContent\\s*>");
+
+    private static final Pattern FALLBACK = Pattern.compile("<([A-Za-z_][\\w.-]*:)?Fallback\\b");
+
+    private static final Pattern FALLBACK_END = Pattern.compile("</([A-Za-z_][\\w.-]*:)?Fallback\\s*>");
+
+    private static final Pattern XMLNS = Pattern.compile("\\s(xmlns(?::[\\w.-]+)?)\\s*=\\s*(\"[^\"]*\"|'[^']*')");
+
+    static byte[] withoutAlternateContent(byte[] xml) {
+        String text = new String(xml, StandardCharsets.ISO_8859_1);
+        if (!text.contains("AlternateContent")) {
+            return xml;
+        }
+        StringBuilder out = new StringBuilder(text.length());
+        Matcher open = ALTERNATE.matcher(text);
+        Matcher close = ALTERNATE_END.matcher(text);
+        int done = 0;
+        while (done < text.length() && open.find(done)) {
+            int gt = tagEnd(text, open.end());
+            if (gt < 0) {
+                break;
+            }
+            if (text.charAt(gt - 1) == '/') {
+                out.append(text, done, open.start());
+                done = gt + 1;
+                continue;
+            }
+            if (!close.find(gt + 1)) {
+                break;
+            }
+            String kept = fallback(text.substring(gt + 1, close.start()), text.substring(open.end(), gt));
+            out.append(text, done, open.start()).append(kept);
+            done = close.end();
+        }
+        out.append(text, done, text.length());
+        return out.toString().getBytes(StandardCharsets.ISO_8859_1);
+    }
+
+    private static String fallback(String body, String outer) {
+        Matcher open = FALLBACK.matcher(body);
+        if (!open.find()) {
+            return "";
+        }
+        int gt = tagEnd(body, open.end());
+        if (gt < 0 || body.charAt(gt - 1) == '/') {
+            return "";
+        }
+        Matcher close = FALLBACK_END.matcher(body);
+        if (!close.find(gt + 1)) {
+            return "";
+        }
+        return bound(body.substring(gt + 1, close.start()), " " + body.substring(open.end(), gt) + " " + outer);
+    }
+
+    private static int tagEnd(String s, int from) {
+        for (int j = from; j < s.length(); j++) {
+            char c = s.charAt(j);
+            if (c == '"' || c == '\'') {
+                j = s.indexOf(c, j + 1);
+                if (j < 0) {
+                    return -1;
+                }
+            } else if (c == '>') {
+                return j;
+            }
+        }
+        return -1;
+    }
+
+    private static boolean nameChar(char c, boolean first) {
+        return c == '_' || c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z'
+                || !first && (c >= '0' && c <= '9' || c == '.' || c == ':' || c == '-');
+    }
+
+    private static String bound(String kept, String declaring) {
+        if (!declaring.contains("xmlns")) {
+            return kept;
+        }
+        StringBuilder out = new StringBuilder(kept.length());
+        int n = kept.length();
+        int i = 0;
+        int depth = 0;
+        while (i < n) {
+            int lt = kept.indexOf('<', i);
+            if (lt < 0) {
+                break;
+            }
+            boolean close = lt + 1 < n && kept.charAt(lt + 1) == '/';
+            int nameStart = lt + (close ? 2 : 1);
+            int nameEnd = nameStart;
+            while (nameEnd < n && nameChar(kept.charAt(nameEnd), nameEnd == nameStart)) {
+                nameEnd++;
+            }
+            if (nameEnd == nameStart) {
+                out.append(kept, i, lt + 1);
+                i = lt + 1;
+                continue;
+            }
+            int gt = tagEnd(kept, nameEnd);
+            if (gt < 0) {
+                break;
+            }
+            boolean empty = !close && kept.charAt(gt - 1) == '/';
+            out.append(kept, i, lt);
+            if (!close && depth == 0) {
+                String attrs = kept.substring(nameEnd, empty ? gt - 1 : gt);
+                out.append(kept, lt, nameEnd).append(attrs).append(declared(attrs, declaring))
+                        .append(empty ? "/>" : ">");
+            } else {
+                out.append(kept, lt, gt + 1);
+            }
+            depth += close ? -1 : empty ? 0 : 1;
+            i = gt + 1;
+        }
+        out.append(kept, i, n);
+        return out.toString();
+    }
+
+    private static String declared(String attrs, String declaring) {
+        StringBuilder added = new StringBuilder();
+        java.util.Set<String> names = new java.util.HashSet<>();
+        Matcher own = XMLNS.matcher(attrs);
+        while (own.find()) {
+            names.add(own.group(1));
+        }
+        Matcher ns = XMLNS.matcher(declaring);
+        while (ns.find()) {
+            if (names.add(ns.group(1))) {
+                added.append(' ').append(ns.group(1)).append('=').append(ns.group(2));
+            }
+        }
+        return added.toString();
     }
 
     private static final int STRICT_SNIFF = 4096;

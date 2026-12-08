@@ -34,6 +34,8 @@ import org.apache.pdfbox.pdmodel.common.function.PDFunction;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.apache.pdfbox.pdmodel.font.PDFont;
+import org.apache.pdfbox.pdmodel.font.PDType1Font;
+import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
 import org.apache.pdfbox.pdmodel.font.PDType3Font;
 import org.apache.pdfbox.pdmodel.font.PDVectorFont;
 import org.apache.pdfbox.pdmodel.graphics.PDXObject;
@@ -248,6 +250,26 @@ final class PageSvg extends PDFGraphicsStreamEngine {
             path.reset();
             clipRule = -1;
         }
+    }
+
+    private final PDFont unloaded = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
+
+    private boolean unloadedWarned;
+
+    @Override
+    protected void operatorException(Operator operator, List<COSBase> operands, IOException e) throws IOException {
+        if ("Tf".equals(operator.getName()) && !(e instanceof java.io.InterruptedIOException)
+                && !(e instanceof org.apache.pdfbox.contentstream.operator.MissingOperandException)) {
+            getGraphicsState().getTextState().setFont(unloaded);
+            if (!unloadedWarned) {
+                unloadedWarned = true;
+                stirling.software.officeconvert.extract.Warnings.leftOut(
+                        org.apache.commons.logging.LogFactory.getLog(PageSvg.class),
+                        "Text in a font that could not be loaded was left out", e);
+            }
+            return;
+        }
+        super.operatorException(operator, operands, e);
     }
 
     @Override
@@ -1522,6 +1544,9 @@ final class PageSvg extends PDFGraphicsStreamEngine {
 
     @Override
     protected void showFontGlyph(Matrix trm, PDFont font, int code, Vector displacement) throws IOException {
+        if (font == unloaded) {
+            return;
+        }
         PDGraphicsState gs = getGraphicsState();
         RenderingMode mode = gs.getTextState().getRenderingMode();
         if (hidden.active() && !mode.isClip()) {

@@ -40,6 +40,7 @@ import org.apache.poi.ddf.EscherPropertyTypes;
 import org.apache.poi.ddf.EscherSimpleProperty;
 import org.apache.poi.hssf.record.BOFRecord;
 import org.apache.poi.hssf.record.DefaultColWidthRecord;
+import org.apache.poi.hssf.record.ExtendedFormatRecord;
 import org.apache.poi.hssf.record.Record;
 import org.apache.poi.hssf.record.RecordBase;
 import org.apache.poi.hssf.record.UnknownRecord;
@@ -222,6 +223,54 @@ class XlsTest {
         for (String w : new String[] {"你好世界", "Привет мир", "Γειά σου"}) {
             assertTrue(text.contains(w), w + " in " + text);
         }
+    }
+
+    @Test
+    void aPlainRunInABoldCellIsNotBold() throws Exception {
+        byte[] data = xls(wb -> {
+            HSSFSheet s = wb.createSheet("Runs");
+            HSSFFont bold = wb.createFont();
+            bold.setBold(true);
+            HSSFFont plain = wb.createFont();
+            plain.setFontName("Arial");
+            HSSFCellStyle style = wb.createCellStyle();
+            style.setFont(bold);
+            HSSFRichTextString rich = new HSSFRichTextString("Heading tail");
+            rich.applyFont(8, 12, plain);
+            HSSFCell cell = s.createRow(0).createCell(0);
+            cell.setCellStyle(style);
+            cell.setCellValue(rich);
+            s.setColumnWidth(0, 40 * 256);
+        });
+        Path in = Fixtures.write(dir, "runs.xls", data);
+        Path out = dir.resolve("runs.pdf");
+        OfficeToPdf.convert(in, out, OfficeToPdf.Options.defaults());
+        List<String> shown = new ArrayList<>();
+        try (PDDocument doc = Loader.loadPDF(out.toFile())) {
+            PDPage page = doc.getPage(0);
+            String font = "";
+            int mode = 0;
+            java.util.ArrayDeque<Integer> saved = new java.util.ArrayDeque<>();
+            List<Object> args = new ArrayList<>();
+            for (Object token : new org.apache.pdfbox.pdfparser.PDFStreamParser(page).parse()) {
+                if (!(token instanceof org.apache.pdfbox.contentstream.operator.Operator op)) {
+                    args.add(token);
+                    continue;
+                }
+                switch (op.getName()) {
+                    case "Tf" -> font = page.getResources().getFont((COSName) args.get(0)).getName();
+                    case "Tr" -> mode = ((org.apache.pdfbox.cos.COSNumber) args.get(0)).intValue();
+                    case "q" -> saved.push(mode);
+                    case "Q" -> mode = saved.isEmpty() ? 0 : saved.pop();
+                    case "Tj", "TJ" -> shown.add(mode == 2 || font.contains("Bold") ? "bold" : "plain");
+                    default -> {
+                    }
+                }
+                args.clear();
+            }
+        }
+        assertTrue(shown.contains("bold"), shown.toString());
+        assertTrue(shown.contains("plain"), shown.toString());
     }
 
     @Test
@@ -429,6 +478,35 @@ class XlsTest {
     }
 
     @Test
+    void aFileSharingRecordWithTrailingBytesIsTrimmedNotFatal() throws Exception {
+        byte[] data = xls(wb -> wb.createSheet("Shared").createRow(0).createCell(0).setCellValue("Still here"));
+        byte[] stream;
+        try (POIFSFileSystem fs = new POIFSFileSystem(new ByteArrayInputStream(data))) {
+            stream = fs.createDocumentInputStream("Workbook").readAllBytes();
+        }
+        int first = 4 + (stream[2] & 0xFF | (stream[3] & 0xFF) << 8);
+        ByteArrayOutputStream patched = new ByteArrayOutputStream();
+        patched.write(stream, 0, first);
+        patched.write(new byte[] {0x5B, 0, 9, 0, 1, 0, 0, 0, 0, 0, 7, 7, 7}, 0, 13);
+        patched.write(stream, first, stream.length - first);
+        ByteArrayOutputStream file = new ByteArrayOutputStream();
+        try (POIFSFileSystem fs = new POIFSFileSystem()) {
+            fs.createDocument(new ByteArrayInputStream(patched.toByteArray()), "Workbook");
+            fs.writeFilesystem(file);
+        }
+        assertTrue(convert("shared.xls", file.toByteArray()).all().contains("Still here"));
+    }
+
+    @Test
+    void aFileSharingRecordKeepsAllOfATwoByteUserName() {
+        byte[] record = {0x5B, 0, 13, 0, 1, 0, 0, 0, 2, 0, 1, 0x41, 0, 0x42, 0, 7, 7, 0x0A, 0, 0, 0};
+        byte[] out = Repair.records(record);
+        assertTrue(out != null && out.length >= 15, java.util.Arrays.toString(out));
+        org.junit.jupiter.api.Assertions.assertArrayEquals(new byte[] {0x5B, 0, 11, 0, 1, 0, 0, 0, 2, 0, 1, 0x41, 0, 0x42, 0},
+                java.util.Arrays.copyOf(out, 15));
+    }
+
+    @Test
     void theContentDecidesNotTheExtension() throws Exception {
         byte[] data = xls(wb -> wb.createSheet("One").createRow(0).createCell(0).setCellValue("From a stream"));
         ByteArrayOutputStream pdf = new ByteArrayOutputStream();
@@ -461,6 +539,35 @@ class XlsTest {
         Path out = dir.resolve("line.pdf");
         OfficeToPdf.Result result = OfficeToPdf.convert(in, out, OfficeToPdf.Options.defaults());
         assertFalse(String.join(" ", result.warnings()).contains("could not be drawn"), result.warnings().toString());
+        assertTrue(hasColour(out, Color.RED));
+    }
+
+    @Test
+    void aPictureWithAnOutlineKeepsIt() throws Exception {
+        java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(4, 4, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        java.awt.Graphics2D g = img.createGraphics();
+        g.setColor(Color.WHITE);
+        g.fillRect(0, 0, 4, 4);
+        g.dispose();
+        ByteArrayOutputStream png = new ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(img, "png", png);
+        byte[] data = xls(wb -> {
+            HSSFSheet s = wb.createSheet("Framed");
+            int index = wb.addPicture(png.toByteArray(), org.apache.poi.ss.usermodel.Workbook.PICTURE_TYPE_PNG);
+            org.apache.poi.hssf.usermodel.HSSFPicture pic = s.createDrawingPatriarch()
+                    .createPicture(new HSSFClientAnchor(0, 0, 0, 0, (short) 1, 2, (short) 4, 8), index);
+            pic.getOptRecord().setEscherProperty(new org.apache.poi.ddf.EscherSimpleProperty(
+                    org.apache.poi.ddf.EscherPropertyTypes.LINESTYLE__NOLINEDRAWDASH, 0x80008));
+            pic.getOptRecord().setEscherProperty(new org.apache.poi.ddf.EscherSimpleProperty(
+                    org.apache.poi.ddf.EscherPropertyTypes.LINESTYLE__COLOR, 0x000000FF));
+            pic.getOptRecord().setEscherProperty(new org.apache.poi.ddf.EscherSimpleProperty(
+                    org.apache.poi.ddf.EscherPropertyTypes.LINESTYLE__LINEWIDTH, 38100));
+        });
+        String drawing = parts(data).get("xl/drawings/drawing1.xml");
+        assertTrue(drawing != null && drawing.matches("(?s).*<xdr:pic>.*<a:ln w=.*</xdr:pic>.*"), String.valueOf(drawing));
+        Path in = Fixtures.write(dir, "framed.xls", data);
+        Path out = dir.resolve("framed.pdf");
+        OfficeToPdf.convert(in, out, OfficeToPdf.Options.defaults());
         assertTrue(hasColour(out, Color.RED));
     }
 
@@ -752,6 +859,54 @@ class XlsTest {
             assertTrue(Math.abs(boxMid - textMid) < 6, boxMid + " vs " + textMid);
             assertTrue(Math.abs((red[1] + red[3]) / 2.0 - (text[1] + text[3]) / 2.0) < 6, "centred vertically");
         }
+    }
+
+    @Test
+    void aCellWithDiagonalBordersCrossesThem() throws Exception {
+        byte[] data = xls(wb -> {
+            HSSFSheet s = wb.createSheet("Crossed");
+            s.setColumnWidth(1, 30 * 256);
+            HSSFRow r = s.createRow(1);
+            r.setHeightInPoints(60);
+            HSSFCellStyle crossed = wb.createCellStyle();
+            ExtendedFormatRecord xf = wb.getInternalWorkbook().getExFormatAt(crossed.getIndex());
+            xf.setDiag((short) 3);
+            xf.setAdtlDiagLineStyle(BorderStyle.THICK.getCode());
+            xf.setAdtlDiag(HSSFColor.HSSFColorPredefined.RED.getIndex());
+            r.createCell(1).setCellStyle(crossed);
+            r.getCell(1).setCellValue("x");
+        });
+        Path in = Fixtures.write(dir, "crossed.xls", data);
+        Path out = dir.resolve("crossed.pdf");
+        OfficeToPdf.convert(in, out, OfficeToPdf.Options.defaults());
+        try (PDDocument doc = Loader.loadPDF(out.toFile())) {
+            BufferedImage img = new PDFRenderer(doc).renderImage(0, 1f);
+            java.util.function.IntPredicate red = rgb -> (rgb >> 16 & 0xFF) > 200 && (rgb >> 8 & 0xFF) < 90
+                    && (rgb & 0xFF) < 90;
+            int[] b = bounds(img, red);
+            assertTrue(b[2] - b[0] > 150 && b[3] - b[1] > 50, b[0] + "," + b[1] + " " + b[2] + "," + b[3]);
+            int midX = (b[0] + b[2]) / 2;
+            int midY = (b[1] + b[3]) / 2;
+            int w = b[2] - b[0];
+            int h = b[3] - b[1];
+            assertTrue(redNear(img, red, midX, midY), "the two diagonals cross in the middle");
+            assertTrue(redNear(img, red, b[0] + w / 4, b[1] + h / 4)
+                    && redNear(img, red, b[0] + 3 * w / 4, b[1] + 3 * h / 4), "the down diagonal");
+            assertTrue(redNear(img, red, b[0] + w / 4, b[1] + 3 * h / 4)
+                    && redNear(img, red, b[0] + 3 * w / 4, b[1] + h / 4), "the up diagonal");
+            assertFalse(red.test(img.getRGB(midX, b[1] + 1) & 0xFFFFFF), "no top border");
+        }
+    }
+
+    private static boolean redNear(BufferedImage img, java.util.function.IntPredicate red, int cx, int cy) {
+        for (int y = cy - 3; y <= cy + 3; y++) {
+            for (int x = cx - 3; x <= cx + 3; x++) {
+                if (red.test(img.getRGB(x, y) & 0xFFFFFF)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static int[] bounds(BufferedImage img, java.util.function.IntPredicate match) {

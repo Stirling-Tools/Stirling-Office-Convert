@@ -1,8 +1,11 @@
 package stirling.software.officeconvert.topdf.xlsx;
 
 import java.awt.Color;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InterruptedIOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -19,6 +22,7 @@ import stirling.software.officeconvert.topdf.io.Dom;
 import stirling.software.officeconvert.topdf.io.OfficeZip;
 import stirling.software.officeconvert.topdf.io.Relationship;
 import stirling.software.officeconvert.topdf.io.Relationships;
+import stirling.software.officeconvert.topdf.io.SecureXml;
 
 final class Drawings {
 
@@ -64,6 +68,7 @@ final class Drawings {
                 Relationships drels = zip.relationships(r.part());
                 new Reader(book, drels, items).root(doc.getDocumentElement());
             }
+            olePreviews(oleSheet(zip, part), rels, items);
         } catch (InterruptedIOException e) {
             throw e;
         } catch (IOException | RuntimeException e) {
@@ -85,6 +90,65 @@ final class Drawings {
             ends.add(end);
         }
         return items.isEmpty() ? NONE : new Drawings(items, ends);
+    }
+
+    private static Element oleSheet(OfficeZip zip, String part) throws IOException {
+        byte[] shell;
+        try (InputStream in = zip.open(part)) {
+            shell = WorksheetReader.withoutData(in);
+        }
+        if (shell == null || !wide(shell) && !new String(shell, StandardCharsets.ISO_8859_1).contains("oleObjects")) {
+            return null;
+        }
+        return SecureXml.parse(new ByteArrayInputStream(shell)).getDocumentElement();
+    }
+
+    private static boolean wide(byte[] xml) {
+        return xml.length >= 2 && (xml[0] == 0 || xml[1] == 0 || (xml[0] & 0xFF) == 0xFE || (xml[0] & 0xFF) == 0xFF);
+    }
+
+    private static void olePreviews(Element sheet, Relationships rels, List<Item> out) {
+        Element objects = sheet == null ? null : Dom.kid(sheet, "oleObjects");
+        if (objects == null) {
+            return;
+        }
+        List<Element> found = new ArrayList<>();
+        previews(objects, found, 0);
+        for (Element pr : found) {
+            String id = Dml.attrNs(pr, "id");
+            Relationship r = id == null ? null : rels.get(id);
+            Element anchor = Dom.kid(pr, "anchor");
+            String print = pr.getAttribute("print");
+            if (r == null || anchor == null || "0".equals(print) || "false".equals(print)
+                    || !ActiveContent.mayFollow(r) || out.size() >= 2000) {
+                continue;
+            }
+            Anchor from = Reader.anchor(Dom.kid(anchor, "from"));
+            Anchor to = Reader.anchor(Dom.kid(anchor, "to"));
+            if (from != null && to != null) {
+                out.add(new Item(from, to, 0, 0, 0, 0, null, r.part(), null, null, null, null, 0, null, null, null, 0,
+                        false, false, false, null, null, null, null, null, null, false));
+            }
+        }
+    }
+
+    private static void previews(Element e, List<Element> found, int depth) {
+        if (depth > 8 || found.size() >= 2000) {
+            return;
+        }
+        for (Element k : Dom.kids(e)) {
+            if ("objectPr".equals(k.getLocalName())) {
+                found.add(k);
+            } else if ("AlternateContent".equals(k.getLocalName())) {
+                Element branch = Dom.kid(k, "Choice");
+                branch = branch != null ? branch : Dom.kid(k, "Fallback");
+                if (branch != null) {
+                    previews(branch, found, depth + 1);
+                }
+            } else {
+                previews(k, found, depth + 1);
+            }
+        }
     }
 
     private static int past(int start, double length, IntToDoubleFunction size, int max) {
@@ -159,7 +223,7 @@ final class Drawings {
             }
         }
 
-        private Anchor anchor(Element e) {
+        static Anchor anchor(Element e) {
             if (e == null) {
                 return null;
             }
@@ -286,8 +350,12 @@ final class Drawings {
             }
             Element xfrm = Dml.path(pic, "spPr", "xfrm");
             double rot = Dml.number(xfrm, "rot", 0) / 60000.0;
+            Element ln = owner == pic ? Dml.path(pic, "spPr", "ln") : null;
+            Element lineFill = ln == null ? null : Dom.kid(ln, "solidFill");
+            Color line = lineFill == null ? null : Dml.color(lineFill, book.colors(), null);
+            double width = ln == null ? 0.75 : Dml.number(ln, "w", 9525) / Emu.PER_POINT;
             out.add(new Item(from, to, ax, ay, aw, ah, child, r.part(), Dml.path(owner, "blipFill", "srcRect"), null,
-                    null, null, 0, null, null, null, rot, Dml.flag(xfrm, "flipH"), Dml.flag(xfrm, "flipV"), false, null,
+                    null, line, width, null, null, null, rot, Dml.flag(xfrm, "flipH"), Dml.flag(xfrm, "flipV"), false, null,
                     null, null, null, null, null, false));
         }
 
