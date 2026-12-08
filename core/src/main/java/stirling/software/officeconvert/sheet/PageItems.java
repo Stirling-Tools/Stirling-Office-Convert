@@ -95,7 +95,7 @@ final class PageItems {
             }
         }
         if (tablesOnly) {
-            items = ValueLines.keep(items, item -> TableGrid.of(item, layout.page().graphics().rules(), document,
+            items = ValueLines.keep(items, taken, item -> TableGrid.of(item, layout.page().graphics().rules(), document,
                     prior, typed, dropHyphens));
         }
         return new Prepared(items, takenRunning);

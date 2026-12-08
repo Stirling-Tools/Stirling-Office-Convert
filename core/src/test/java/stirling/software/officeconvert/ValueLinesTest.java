@@ -56,6 +56,37 @@ class ValueLinesTest {
         assertEquals(List.of("Ref,Task,Hours", "1.1,Survey,8", "1.2,Packing,12"), csv.lines().toList());
     }
 
+    @Test
+    void aContentsLineWithATabBeforeItsTitleIsNotKept() throws IOException {
+        String csv = csv(cs -> {
+            grid(cs, 90, new String[][] {{"Ref", "Task", "Hours"}, {"1.1", "Survey", "8"}, {"1.2", "Packing", "12"}});
+            String[] titles = {"Introduction", "Structure", "Mathematics", "Lists"};
+            for (int r = 0; r < titles.length; r++) {
+                float y = 200 + r * 14;
+                text(cs, String.valueOf(r + 1), 72, y);
+                text(cs, titles[r], 110, y);
+                for (float x = 200; x < 480; x += 12) {
+                    text(cs, ".", x, y);
+                }
+                text(cs, String.valueOf(r + 2), 500, y);
+            }
+        });
+        assertEquals(List.of("Ref,Task,Hours", "1.1,Survey,8", "1.2,Packing,12"), csv.lines().toList());
+    }
+
+    @Test
+    void aWideValueDoesNotPullTwoValuesOfAnotherLineIntoOneColumn() throws IOException {
+        String csv = csv(cs -> {
+            grid(cs, 90, new String[][] {{"Ref", "Task", "Hours"}, {"1.1", "Survey", "8"}, {"1.2", "Packing", "12"}});
+            text(cs, "Alpha", 60, 200);
+            text(cs, "Beta", 200, 200);
+            text(cs, "Removal of all office furniture and crates", 60, 215);
+            text(cs, "Gamma", 360, 215);
+        });
+        assertTrue(csv.contains("Alpha,Beta"), csv);
+        assertTrue(csv.contains("Gamma"), csv);
+    }
+
     private interface Draw {
         void on(PDPageContentStream cs) throws IOException;
     }

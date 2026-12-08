@@ -1,8 +1,10 @@
 package stirling.software.officeconvert.sheet;
 
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Function;
 
 import stirling.software.officeconvert.layout.Line;
@@ -26,9 +28,11 @@ final class ValueLines {
 
     /**
      * {@code items} with a grid made by {@code toGrid} inserted before each table, and at the
-     * end, for the value lines since the previous one. Every original item stays, in order.
+     * end, for the value lines since the previous one. Every original item stays, in order. Lines
+     * in {@code taken} are already in a restored table and are not kept again.
      */
-    static List<Object> keep(List<Object> items, Function<PageLayout.TableItem, TableGrid> toGrid) {
+    static List<Object> keep(List<Object> items, Set<Line> taken,
+            Function<PageLayout.TableItem, TableGrid> toGrid) {
         List<Object> out = new ArrayList<>(items.size());
         List<Line> run = new ArrayList<>();
         for (Object item : items) {
@@ -36,7 +40,7 @@ final class ValueLines {
                 flush(run, out, toGrid);
             } else if (item instanceof PageItems.Para p) {
                 for (Line l : p.block().para().lines) {
-                    if (segments(l).size() >= 2) {
+                    if (!taken.contains(l) && valueLine(l)) {
                         run.add(l);
                     }
                 }
@@ -58,12 +62,21 @@ final class ValueLines {
         run.clear();
     }
 
+    private static boolean valueLine(Line l) {
+        // A dot leader ties a contents entry to its page number, and a contents page is a list,
+        // not table data, even when a tab also sets its title apart from its number.
+        for (int i = 1; i < l.words.size(); i++) {
+            if (l.gaps[i] == Line.LEADER) {
+                return false;
+            }
+        }
+        return segments(l).size() >= 2;
+    }
+
     private static List<Segment> segments(Line l) {
         List<Segment> out = new ArrayList<>();
         List<Word> words = new ArrayList<>();
         for (int i = 0; i < l.words.size(); i++) {
-            // Tab gaps only: a dot leader ties a contents entry to its page number, and a
-            // contents page is a list, not table data.
             if (i > 0 && l.gaps[i] == Line.TAB) {
                 out.add(new Segment(List.copyOf(words), words.getFirst().x, words.getLast().right));
                 words.clear();
@@ -76,32 +89,51 @@ final class ValueLines {
         return out;
     }
 
-    /** One row per line; segments that overlap horizontally across the run share a column. */
+    /**
+     * One row per line; segments that overlap horizontally across the run share a column, except
+     * that two segments of one line never do.
+     */
     private static PageLayout.TableItem table(List<Line> lines) {
         List<List<Segment>> rows = new ArrayList<>();
-        List<float[]> spans = new ArrayList<>();
+        List<int[]> order = new ArrayList<>();
         for (Line l : lines) {
             List<Segment> segs = segments(l);
+            for (int i = 0; i < segs.size(); i++) {
+                order.add(new int[] {rows.size(), i});
+            }
             rows.add(segs);
-            for (Segment s : segs) {
-                spans.add(new float[] {s.x(), s.right()});
-            }
         }
-        spans.sort(Comparator.comparingDouble(a -> a[0]));
+        order.sort(Comparator.comparingDouble(o -> rows.get(o[0]).get(o[1]).x()));
+        int[][] columnOf = new int[rows.size()][];
+        for (int r = 0; r < rows.size(); r++) {
+            columnOf[r] = new int[rows.get(r).size()];
+        }
         List<float[]> columns = new ArrayList<>();
-        for (float[] s : spans) {
-            if (!columns.isEmpty() && s[0] <= columns.getLast()[1]) {
-                columns.getLast()[1] = Math.max(columns.getLast()[1], s[1]);
+        List<BitSet> members = new ArrayList<>();
+        for (int[] o : order) {
+            Segment s = rows.get(o[0]).get(o[1]);
+            int c = columns.size() - 1;
+            if (c >= 0 && s.x() <= columns.get(c)[1] && !members.get(c).get(o[0])) {
+                columns.get(c)[1] = Math.max(columns.get(c)[1], s.right());
             } else {
-                columns.add(new float[] {s[0], s[1]});
+                columns.add(new float[] {s.x(), s.right()});
+                members.add(new BitSet());
+                c++;
             }
+            members.get(c).set(o[0]);
+            columnOf[o[0]][o[1]] = c;
         }
         float[] edges = new float[columns.size() + 1];
         edges[0] = columns.getFirst()[0];
+        float right = columns.getFirst()[1];
         for (int c = 1; c < columns.size(); c++) {
-            edges[c] = (columns.get(c - 1)[1] + columns.get(c)[0]) / 2f;
+            float[] prev = columns.get(c - 1);
+            float[] col = columns.get(c);
+            float edge = col[0] < prev[1] ? col[0] : (prev[1] + col[0]) / 2f;
+            edges[c] = Math.max(edges[c - 1] + 0.1f, edge);
+            right = Math.max(right, col[1]);
         }
-        edges[columns.size()] = columns.getLast()[1];
+        edges[columns.size()] = Math.max(edges[columns.size() - 1] + 0.1f, right);
 
         float[] rowEdges = new float[lines.size() + 1];
         rowEdges[0] = lines.getFirst().top;
@@ -115,8 +147,9 @@ final class ValueLines {
         for (int r = 0; r < rows.size(); r++) {
             for (int c = 0; c < columns.size(); c++) {
                 List<ParaDraft> cell = new ArrayList<>();
-                for (Segment s : rows.get(r)) {
-                    if (column(columns, s) == c) {
+                for (int i = 0; i < rows.get(r).size(); i++) {
+                    if (columnOf[r][i] == c) {
+                        Segment s = rows.get(r).get(i);
                         ParaDraft p = new ParaDraft(edges[c], edges[c + 1]);
                         p.lines.add(new Line(s.words(), new byte[s.words().size()]));
                         cell.add(p);
@@ -131,15 +164,5 @@ final class ValueLines {
         TableDetection.Found found = new TableDetection.Found(rows.size(), columns.size(), edges, false, 0, 0f, cells,
                 edges[0], rowEdges[0], edges[columns.size()], rowEdges[rows.size()]);
         return new PageLayout.TableItem(found, paras, rowEdges, 0f);
-    }
-
-    private static int column(List<float[]> columns, Segment s) {
-        float centre = (s.x() + s.right()) / 2f;
-        for (int c = 0; c < columns.size(); c++) {
-            if (centre <= columns.get(c)[1]) {
-                return c;
-            }
-        }
-        return columns.size() - 1;
     }
 }
