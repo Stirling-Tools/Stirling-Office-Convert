@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.apache.poi.ddf.EscherArrayProperty;
 import org.apache.poi.ddf.EscherClientDataRecord;
 import org.apache.poi.ddf.EscherContainerRecord;
 import org.apache.poi.ddf.EscherOptRecord;
@@ -31,6 +32,7 @@ import org.apache.poi.hssf.usermodel.HSSFPalette;
 import org.apache.poi.hssf.usermodel.HSSFPatriarch;
 import org.apache.poi.hssf.usermodel.HSSFPicture;
 import org.apache.poi.hssf.usermodel.HSSFPictureData;
+import org.apache.poi.hssf.usermodel.HSSFPolygon;
 import org.apache.poi.hssf.usermodel.HSSFRichTextString;
 import org.apache.poi.hssf.usermodel.HSSFShape;
 import org.apache.poi.hssf.usermodel.HSSFShapeGroup;
@@ -38,6 +40,7 @@ import org.apache.poi.hssf.usermodel.HSSFSheet;
 import org.apache.poi.hssf.usermodel.HSSFSimpleShape;
 import org.apache.poi.hssf.usermodel.HSSFTextbox;
 import org.apache.poi.hssf.usermodel.HSSFWorkbook;
+import org.apache.poi.util.LittleEndian;
 import org.apache.poi.ss.usermodel.Font;
 import org.apache.poi.util.LittleEndianByteArrayOutputStream;
 
@@ -360,7 +363,12 @@ final class DrawingPart {
         String prst = preset(type);
         HSSFRichTextString text = text(s);
         boolean hasText = text != null && !text.getString().isEmpty();
-        if (prst == null) {
+        boolean skip = (prst == null || s instanceof HSSFPolygon) && unsupported(s.getOptRecord());
+        String path = !skip && (prst == null || s instanceof HSSFPolygon) ? freeform(s.getOptRecord()) : null;
+        if (path == null && !skip && s instanceof HSSFPolygon polygon) {
+            path = polygon(polygon);
+        }
+        if (prst == null && path == null) {
             if (!hasText) {
                 skipped++;
                 return null;
@@ -368,9 +376,9 @@ final class DrawingPart {
             prst = "rect";
         }
         EscherOptRecord opt = s.getOptRecord();
-        boolean line = prst.equals("line");
-        StringBuilder sp = new StringBuilder("<xdr:spPr>").append(xfrm).append("<a:prstGeom prst=\"").append(prst)
-                .append("\"><a:avLst/></a:prstGeom>");
+        boolean line = path == null && prst.equals("line");
+        StringBuilder sp = new StringBuilder("<xdr:spPr>").append(xfrm).append(path != null ? path
+                : "<a:prstGeom prst=\"" + prst + "\"><a:avLst/></a:prstGeom>");
         if (line || !flag(opt, 0x1BF, 0x10, 0x100000, true)) {
             sp.append("<a:noFill/>");
         } else {
@@ -391,6 +399,174 @@ final class DrawingPart {
         }
         return "<xdr:sp><xdr:nvSpPr><xdr:cNvPr id=\"" + id++ + "\" name=\"Shape\"/><xdr:cNvSpPr/></xdr:nvSpPr>" + sp
                 + (hasText ? body(s, text) : "") + "</xdr:sp>";
+    }
+
+    private static String polygon(HSSFPolygon p) {
+        int[] xs = p.getXPoints();
+        int[] ys = p.getYPoints();
+        if (xs == null || ys == null || xs.length < 2 || xs.length != ys.length || xs.length > MAX_POINTS) {
+            return null;
+        }
+        int last = xs.length - 1;
+        StringBuilder b = new StringBuilder("<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/>"
+                + "<a:rect l=\"0\" t=\"0\" r=\"r\" b=\"b\"/><a:pathLst><a:path w=\"")
+                .append(Math.max(1, p.getDrawAreaWidth())).append("\" h=\"").append(Math.max(1, p.getDrawAreaHeight()))
+                .append("\">");
+        for (int i = 0; i <= last; i++) {
+            String tag = i == 0 ? "moveTo" : "lnTo";
+            b.append("<a:").append(tag).append("><a:pt x=\"").append(xs[i]).append("\" y=\"").append(ys[i])
+                    .append("\"/></a:").append(tag).append('>');
+        }
+        if (xs[0] == xs[last] && ys[0] == ys[last]) {
+            b.append("<a:close/>");
+        }
+        return b.append("</a:path></a:pathLst></a:custGeom>").toString();
+    }
+
+    private static boolean unsupported(EscherOptRecord opt) {
+        if (opt == null) {
+            return false;
+        }
+        if (opt.lookup(0x145) instanceof EscherArrayProperty vertices) {
+            int n = Math.min(MAX_POINTS, vertices.getNumberOfElementsInArray());
+            for (int i = 0; i < n; i++) {
+                byte[] e = vertices.getElement(i);
+                if (e != null && e.length == 8
+                        && (guide(LittleEndian.getInt(e, 0)) || guide(LittleEndian.getInt(e, 4)))) {
+                    return true;
+                }
+            }
+        }
+        if (!(opt.lookup(0x146) instanceof EscherArrayProperty segments)) {
+            return false;
+        }
+        int count = Math.min(MAX_POINTS, segments.getNumberOfElementsInArray());
+        for (int i = 0; i < count; i++) {
+            byte[] e = segments.getElement(i);
+            int v = e == null || e.length < 2 ? 0 : LittleEndian.getUShort(e, 0);
+            int escape = v >>> 8 & 0x1F;
+            if (v >>> 13 == 5 && escape >= 1 && escape <= 9) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean guide(int v) {
+        return v <= Integer.MIN_VALUE + 0x7F;
+    }
+
+    private static String freeform(EscherOptRecord opt) {
+        if (opt == null || !(opt.lookup(0x145) instanceof EscherArrayProperty vertices)) {
+            return null;
+        }
+        int n = Math.min(MAX_POINTS, vertices.getNumberOfElementsInArray());
+        int[][] pts = new int[n][];
+        for (int i = 0; i < n; i++) {
+            byte[] e = vertices.getElement(i);
+            if (e == null || e.length != 4 && e.length != 8) {
+                return null;
+            }
+            pts[i] = e.length == 4 ? new int[] {LittleEndian.getShort(e, 0), LittleEndian.getShort(e, 2)}
+                    : new int[] {LittleEndian.getInt(e, 0), LittleEndian.getInt(e, 4)};
+        }
+        if (n < 2) {
+            return null;
+        }
+        long left = property(opt, 0x140, 0);
+        long top = property(opt, 0x141, 0);
+        long w = Math.max(1, property(opt, 0x142, 21600) - left);
+        long h = Math.max(1, property(opt, 0x143, 21600) - top);
+        StringBuilder paths = new StringBuilder();
+        StringBuilder path = new StringBuilder();
+        EscherArrayProperty segments = opt.lookup(0x146) instanceof EscherArrayProperty a ? a : null;
+        if (segments == null || segments.getNumberOfElementsInArray() == 0) {
+            long kind = property(opt, 0x144, 1);
+            point(path, "moveTo", pts[0], left, top);
+            int at = 1;
+            while ((kind == 2 || kind == 3) && at + 2 < n) {
+                cubic(path, pts, at, left, top);
+                at += 3;
+            }
+            for (; at < n; at++) {
+                point(path, "lnTo", pts[at], left, top);
+            }
+            boolean ends = pts[0][0] == pts[n - 1][0] && pts[0][1] == pts[n - 1][1];
+            if (kind == 1 || kind == 3 || kind > 3 && ends) {
+                path.append("<a:close/>");
+            }
+            flush(paths, path, w, h, false, false);
+            return "<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l=\"0\" t=\"0\" r=\"r\" b=\"b\"/>"
+                    + "<a:pathLst>" + paths + "</a:pathLst></a:custGeom>";
+        }
+        boolean noFill = false;
+        boolean noLine = false;
+        int at = 0;
+        int count = segments.getNumberOfElementsInArray();
+        for (int i = 0; i < count && at <= n; i++) {
+            byte[] e = segments.getElement(i);
+            int v = e == null || e.length < 2 ? 0x8000 : LittleEndian.getUShort(e, 0);
+            int type = v >>> 13;
+            int times = Math.max(1, type == 5 ? v & 0xFF : v & 0x1FFF);
+            if (type == 0) {
+                for (int k = 0; k < times && at < n; k++) {
+                    point(path, "lnTo", pts[at++], left, top);
+                }
+            } else if (type == 1) {
+                for (int k = 0; k < times && at + 2 < n; k++) {
+                    cubic(path, pts, at, left, top);
+                    at += 3;
+                }
+            } else if (type == 2 && at < n) {
+                point(path, "moveTo", pts[at++], left, top);
+            } else if (type == 3) {
+                path.append("<a:close/>");
+            } else if (type == 4) {
+                flush(paths, path, w, h, noFill, noLine);
+                noFill = false;
+                noLine = false;
+            } else if (type == 5) {
+                int escape = v >>> 8 & 0x1F;
+                noFill |= escape == 0xA;
+                noLine |= escape == 0xB;
+                at += v & 0xFF;
+            }
+        }
+        flush(paths, path, w, h, noFill, noLine);
+        if (paths.isEmpty()) {
+            return null;
+        }
+        return "<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l=\"0\" t=\"0\" r=\"r\" b=\"b\"/>"
+                + "<a:pathLst>" + paths + "</a:pathLst></a:custGeom>";
+    }
+
+    private static void cubic(StringBuilder path, int[][] pts, int at, long left, long top) {
+        path.append("<a:cubicBezTo>");
+        for (int j = 0; j < 3; j++) {
+            pt(path, pts[at + j], left, top);
+        }
+        path.append("</a:cubicBezTo>");
+    }
+
+    private static void flush(StringBuilder paths, StringBuilder path, long w, long h, boolean noFill,
+            boolean noLine) {
+        if (path.isEmpty()) {
+            return;
+        }
+        paths.append("<a:path w=\"").append(w).append("\" h=\"").append(h).append('"')
+                .append(noFill ? " fill=\"none\"" : "").append(noLine ? " stroke=\"0\"" : "").append('>')
+                .append(path).append("</a:path>");
+        path.setLength(0);
+    }
+
+    private static void point(StringBuilder b, String tag, int[] p, long left, long top) {
+        b.append("<a:").append(tag).append('>');
+        pt(b, p, left, top);
+        b.append("</a:").append(tag).append('>');
+    }
+
+    private static void pt(StringBuilder b, int[] p, long left, long top) {
+        b.append("<a:pt x=\"").append(p[0] - left).append("\" y=\"").append(p[1] - top).append("\"/>");
     }
 
     private String fill(HSSFSimpleShape s, EscherOptRecord opt) {
@@ -430,6 +606,8 @@ final class DrawingPart {
     }
 
     private static final Map<Integer, String> PRESETS = presets();
+
+    private static final int MAX_POINTS = 65_536;
 
     private static Map<Integer, String> presets() {
         Map<Integer, String> m = new HashMap<>();

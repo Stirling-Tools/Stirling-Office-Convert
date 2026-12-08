@@ -73,6 +73,7 @@ import org.apache.poi.ss.usermodel.FillPatternType;
 import org.apache.poi.ss.usermodel.PrintSetup;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.util.CellRangeAddress;
+import org.apache.poi.util.LittleEndian;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -462,6 +463,201 @@ class XlsTest {
         OfficeToPdf.Result result = OfficeToPdf.convert(in, out, OfficeToPdf.Options.defaults());
         assertFalse(String.join(" ", result.warnings()).contains("could not be drawn"), result.warnings().toString());
         assertTrue(hasColour(out, Color.RED));
+    }
+
+    @Test
+    void aPolygonIsDrawnFromItsPoints() throws Exception {
+        byte[] data = xls(wb -> {
+            HSSFSheet s = wb.createSheet("Poly");
+            s.createRow(0).createCell(0).setCellValue("Shapes");
+            org.apache.poi.hssf.usermodel.HSSFPolygon p = s.createDrawingPatriarch()
+                    .createPolygon(new HSSFClientAnchor(0, 0, 0, 0, (short) 1, 2, (short) 6, 12));
+            p.setPolygonDrawArea(100, 100);
+            p.setPoints(new int[] {0, 100, 50, 0}, new int[] {100, 100, 0, 100});
+            p.setFillColor(255, 0, 0);
+            p.setNoFill(false);
+        });
+        Path in = Fixtures.write(dir, "polygon.xls", data);
+        Path out = dir.resolve("polygon.pdf");
+        OfficeToPdf.Result result = OfficeToPdf.convert(in, out, OfficeToPdf.Options.defaults());
+        assertFalse(String.join(" ", result.warnings()).contains("could not be drawn"), result.warnings().toString());
+        assertTrue(hasColour(out, Color.RED));
+    }
+
+    @Test
+    void aFreeformWithCurvesIsDrawnFromItsPath() throws Exception {
+        String drawing = freeform(new int[][] {{0, 0}, {100, 0}, {100, 100}, {0, 100}},
+                new int[] {0x4000, 0x2001, 0x6001, 0x8000});
+        assertTrue(drawing != null && drawing.contains("<a:cubicBezTo>"), String.valueOf(drawing));
+    }
+
+    @Test
+    void aFreeformKeepsThePathsAfterTheFirstEnd() throws Exception {
+        String drawing = freeform(new int[][] {{0, 0}, {100, 0}, {0, 100}, {100, 100}},
+                new int[] {0x4000, 0x0001, 0x8000, 0x4000, 0x0001, 0x8000});
+        assertTrue(drawing != null && drawing.split("<a:path ", -1).length == 3, String.valueOf(drawing));
+        assertTrue(drawing.contains("<a:pt x=\"100\" y=\"100\"/>"), drawing);
+    }
+
+    @Test
+    void aFreeformPathMarkedNoFillIsNotFilled() throws Exception {
+        String drawing = freeform(new int[][] {{0, 0}, {100, 0}, {100, 100}, {0, 100}},
+                new int[] {0x4000, 0x2001, 0x6001, 0xAA00, 0x8000});
+        assertTrue(drawing != null && drawing.contains("fill=\"none\""), String.valueOf(drawing));
+    }
+
+    @Test
+    void aFreeformWithAnArcEscapeIsNotDrawnWithoutItsArc() throws Exception {
+        String drawing = freeform(new int[][] {{0, 0}, {0, 0}, {100, 100}, {0, 50}, {100, 50}},
+                new int[] {0x4000, 0xA304, 0x8000});
+        assertTrue(drawing == null || !drawing.contains("custGeom"), String.valueOf(drawing));
+    }
+
+    @Test
+    void aFreeformWithoutSegmentsFollowsItsShapePath() throws Exception {
+        int[][] pts = {{0, 0}, {100, 0}, {100, 100}, {0, 100}};
+        String curves = freeform(pts, null, false, 2);
+        assertTrue(curves != null && curves.contains("<a:cubicBezTo>") && !curves.contains("<a:close/>"),
+                String.valueOf(curves));
+        String lines = freeform(new int[][] {{0, 0}, {100, 0}, {100, 100}}, null, false, 0);
+        assertTrue(lines != null && lines.contains("<a:pt x=\"100\" y=\"100\"/>") && !lines.contains("cubicBezTo"),
+                String.valueOf(lines));
+        String complex = freeform(new int[][] {{0, 0}, {100, 0}, {100, 100}}, null, false, 4);
+        assertTrue(complex != null && complex.contains("<a:pt x=\"100\" y=\"100\"/>"), String.valueOf(complex));
+    }
+
+    @Test
+    void aFreeformWithAGuideReferenceInItsVerticesIsNotDrawn() throws Exception {
+        String drawing = freeform(new int[][] {{0, 0}, {Integer.MIN_VALUE, 0}, {100, 100}},
+                new int[] {0x4000, 0x0002, 0x8000}, true, -1);
+        assertTrue(drawing == null || !drawing.contains("custGeom"), String.valueOf(drawing));
+    }
+
+    private String freeform(int[][] pts, int[] codes) throws Exception {
+        return freeform(pts, codes, false, -1);
+    }
+
+    @Test
+    void aFreeformWithAnEmptySegmentArrayFollowsItsShapePath() throws Exception {
+        String lines = freeform(new int[][] {{0, 0}, {100, 0}, {100, 100}}, new int[0], false, 0);
+        assertTrue(lines != null && lines.contains("<a:pt x=\"100\" y=\"100\"/>"), String.valueOf(lines));
+    }
+
+    @Test
+    void anOpenFreeformDrawsItsArrowhead() throws Exception {
+        int[][] pts = {{0, 0}, {100, 50}, {0, 100}};
+        int extra = ink(freeformPage("arrow1", pts, null, 0, 1)) - ink(freeformPage("arrow0", pts, null, 0, 0));
+        assertTrue(extra > 15, "the arrowhead adds ink: " + extra);
+    }
+
+    @Test
+    void aCurveWhoseControlsSitOnItsEndsStillGetsBothArrowheads() throws Exception {
+        int[][] pts = {{0, 0}, {0, 0}, {100, 100}, {100, 100}};
+        int[] codes = {0x4000, 0x2001, 0x8000};
+        int extra = ink(freeformPage("curve3", pts, codes, -1, 3)) - ink(freeformPage("curve0", pts, codes, -1, 0));
+        assertTrue(extra > 30, "both arrowheads add ink: " + extra);
+    }
+
+    @Test
+    void aTrailingMoveDoesNotMoveTheTailArrowhead() throws Exception {
+        java.awt.image.BufferedImage trailing = freeformPage("trailing", new int[][] {{0, 0}, {100, 0}, {100, 100}},
+                new int[] {0x4000, 0x0001, 0x4000, 0x8000}, -1, 1);
+        java.awt.image.BufferedImage plain = freeformPage("plain", new int[][] {{0, 0}, {100, 0}},
+                new int[] {0x4000, 0x0001, 0x8000}, -1, 1);
+        assertEquals(ink(plain), ink(trailing));
+    }
+
+    @Test
+    void aZeroLengthFirstPathDoesNotAimItsHeadAtTheNextPath() throws Exception {
+        int[][] pts = {{0, 0}, {0, 0}, {50, 50}, {100, 50}};
+        int[] codes = {0x4000, 0x0001, 0x4000, 0x0001, 0x8000};
+        assertEquals(ink(freeformPage("nohead", pts, codes, -1, 0)), ink(freeformPage("head", pts, codes, -1, 2)));
+    }
+
+    private java.awt.image.BufferedImage freeformPage(String name, int[][] pts, int[] codes, int shapePath, int arrows)
+            throws Exception {
+        Path in = Fixtures.write(dir, name + ".xls", freeformXls(pts, codes, false, shapePath, arrows));
+        Path out = dir.resolve(name + ".pdf");
+        OfficeToPdf.convert(in, out, OfficeToPdf.Options.defaults());
+        try (PDDocument doc = Loader.loadPDF(out.toFile())) {
+            return new PDFRenderer(doc).renderImage(0, 4f);
+        }
+    }
+
+    private static int ink(java.awt.image.BufferedImage img) {
+        int dark = 0;
+        for (int y = 0; y < img.getHeight(); y++) {
+            for (int x = 0; x < img.getWidth(); x++) {
+                int rgb = img.getRGB(x, y);
+                dark += (rgb & 0xFF) < 80 && (rgb >> 16 & 0xFF) < 80 ? 1 : 0;
+            }
+        }
+        return dark;
+    }
+
+    private String freeform(int[][] pts, int[] codes, boolean wide, int shapePath) throws Exception {
+        return parts(freeformXls(pts, codes, wide, shapePath, 0)).get("xl/drawings/drawing1.xml");
+    }
+
+    private byte[] freeformXls(int[][] pts, int[] codes, boolean wide, int shapePath, int arrows)
+            throws Exception {
+        return xls(wb -> {
+            HSSFSheet s = wb.createSheet("Free");
+            s.createRow(0).createCell(0).setCellValue("Scribble");
+            HSSFSimpleShape shape = s.createDrawingPatriarch()
+                    .createSimpleShape(new HSSFClientAnchor(0, 0, 0, 0, (short) 1, 2, (short) 6, 12));
+            shape.setShapeType(0);
+            shape.setFillColor(255, 0, 0);
+            shape.setNoFill(false);
+            org.apache.poi.ddf.EscherOptRecord opt = shape.getOptRecord();
+            org.apache.poi.ddf.EscherArrayProperty vertices = new org.apache.poi.ddf.EscherArrayProperty(
+                    org.apache.poi.ddf.EscherPropertyTypes.GEOMETRY__VERTICES, false, 0);
+            vertices.setNumberOfElementsInArray(pts.length);
+            vertices.setNumberOfElementsInMemory(pts.length);
+            vertices.setSizeOfElements(wide ? 8 : 4);
+            for (int i = 0; i < pts.length; i++) {
+                byte[] e = new byte[wide ? 8 : 4];
+                if (wide) {
+                    LittleEndian.putInt(e, 0, pts[i][0]);
+                    LittleEndian.putInt(e, 4, pts[i][1]);
+                } else {
+                    LittleEndian.putShort(e, 0, (short) pts[i][0]);
+                    LittleEndian.putShort(e, 2, (short) pts[i][1]);
+                }
+                vertices.setElement(i, e);
+            }
+            opt.addEscherProperty(vertices);
+            if (codes != null) {
+                org.apache.poi.ddf.EscherArrayProperty segments = new org.apache.poi.ddf.EscherArrayProperty(
+                        org.apache.poi.ddf.EscherPropertyTypes.GEOMETRY__SEGMENTINFO, false, 0);
+                segments.setNumberOfElementsInArray(codes.length);
+                segments.setNumberOfElementsInMemory(codes.length);
+                segments.setSizeOfElements(2);
+                for (int i = 0; i < codes.length; i++) {
+                    byte[] e = new byte[2];
+                    LittleEndian.putUShort(e, 0, codes[i]);
+                    segments.setElement(i, e);
+                }
+                opt.addEscherProperty(segments);
+            }
+            if (shapePath >= 0) {
+                opt.setEscherProperty(new org.apache.poi.ddf.EscherSimpleProperty(
+                        org.apache.poi.ddf.EscherPropertyTypes.GEOMETRY__SHAPEPATH, shapePath));
+            }
+            opt.addEscherProperty(new org.apache.poi.ddf.EscherSimpleProperty(
+                    org.apache.poi.ddf.EscherPropertyTypes.GEOMETRY__RIGHT, 100));
+            opt.addEscherProperty(new org.apache.poi.ddf.EscherSimpleProperty(
+                    org.apache.poi.ddf.EscherPropertyTypes.GEOMETRY__BOTTOM, 100));
+            if ((arrows & 1) != 0) {
+                opt.setEscherProperty(new org.apache.poi.ddf.EscherSimpleProperty(
+                        org.apache.poi.ddf.EscherPropertyTypes.LINESTYLE__LINEENDARROWHEAD, 1));
+            }
+            if ((arrows & 2) != 0) {
+                opt.setEscherProperty(new org.apache.poi.ddf.EscherSimpleProperty(
+                        org.apache.poi.ddf.EscherPropertyTypes.LINESTYLE__LINESTARTARROWHEAD, 1));
+            }
+            shape.setNoFill(true);
+        });
     }
 
     @Test
