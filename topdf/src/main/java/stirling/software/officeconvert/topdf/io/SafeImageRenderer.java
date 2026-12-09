@@ -433,6 +433,11 @@ public final class SafeImageRenderer implements ImageRenderer {
                 protected Collection<Outline> computeOutlines(Graphics2D graphics) {
                     return outlines(getShape(), graphics);
                 }
+
+                @Override
+                public double drawParagraphs(Graphics2D graphics, double x, double y) {
+                    return TabStops.layoutPass(() -> super.drawParagraphs(graphics, x, y));
+                }
             };
         }
 
@@ -442,6 +447,11 @@ public final class SafeImageRenderer implements ImageRenderer {
                 @Override
                 protected Collection<Outline> computeOutlines(Graphics2D graphics) {
                     return outlines(getShape(), graphics);
+                }
+
+                @Override
+                public double drawParagraphs(Graphics2D graphics, double x, double y) {
+                    return TabStops.layoutPass(() -> super.drawParagraphs(graphics, x, y));
                 }
             };
         }
@@ -458,6 +468,11 @@ public final class SafeImageRenderer implements ImageRenderer {
                 @Override
                 protected Collection<Outline> computeOutlines(Graphics2D graphics) {
                     return outlines(getShape(), graphics);
+                }
+
+                @Override
+                public double drawParagraphs(Graphics2D graphics, double x, double y) {
+                    return TabStops.layoutPass(() -> super.drawParagraphs(graphics, x, y));
                 }
             };
         }

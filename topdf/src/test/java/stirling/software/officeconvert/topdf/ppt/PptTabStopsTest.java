@@ -1,5 +1,6 @@
 package stirling.software.officeconvert.topdf.ppt;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Color;
@@ -9,11 +10,15 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Consumer;
 
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.rendering.PDFRenderer;
+import org.apache.pdfbox.text.PDFTextStripper;
+import org.apache.pdfbox.text.TextPosition;
 import org.apache.poi.hslf.usermodel.HSLFSlideShow;
 import org.apache.poi.hslf.usermodel.HSLFTextBox;
 import org.apache.poi.hslf.usermodel.HSLFTextParagraph;
@@ -36,6 +41,21 @@ class PptTabStopsTest {
 
     private int firstInk(int top, int bottom, double size, Consumer<HSLFTextParagraph> setup, String... runs)
             throws IOException {
+        Path pdf = convert(size, setup, runs);
+        try (PDDocument d = Loader.loadPDF(pdf.toFile())) {
+            BufferedImage img = new PDFRenderer(d).renderImageWithDPI(0, 72);
+            for (int x = 0; x < img.getWidth(); x++) {
+                for (int y = top; y < bottom; y++) {
+                    if ((img.getRGB(x, y) & 0xFF) < 128) {
+                        return x;
+                    }
+                }
+            }
+            return -1;
+        }
+    }
+
+    private Path convert(double size, Consumer<HSLFTextParagraph> setup, String... runs) throws IOException {
         byte[] ppt;
         try (HSLFSlideShow show = new HSLFSlideShow(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             HSLFTextBox box = show.createSlide().createTextBox();
@@ -59,17 +79,7 @@ class PptTabStopsTest {
         Files.write(in, ppt);
         Path pdf = dir.resolve("tabs.pdf");
         OfficeToPdf.convert(in, pdf);
-        try (PDDocument d = Loader.loadPDF(pdf.toFile())) {
-            BufferedImage img = new PDFRenderer(d).renderImageWithDPI(0, 72);
-            for (int x = 0; x < img.getWidth(); x++) {
-                for (int y = top; y < bottom; y++) {
-                    if ((img.getRGB(x, y) & 0xFF) < 128) {
-                        return x;
-                    }
-                }
-            }
-            return -1;
-        }
+        return pdf;
     }
 
     @Test
@@ -101,8 +111,18 @@ class PptTabStopsTest {
 
     @Test
     @Timeout(60)
-    void manyTabsToAFarStopStayBounded() throws IOException {
-        int x = firstInk(100, 200, 1, p -> p.addTabStops(4000, TabStop.TabStopType.LEFT), "\t".repeat(3000) + "X");
-        assertTrue(x >= -1, "x=" + x);
+    void manyTabsToAFarStopStillDrawTheTextInTheBox() throws IOException {
+        Path pdf = convert(1, p -> p.addTabStops(4000, TabStop.TabStopType.LEFT), "\t".repeat(3000) + "X");
+        List<Float> xs = new ArrayList<>();
+        try (PDDocument d = Loader.loadPDF(pdf.toFile())) {
+            new PDFTextStripper() {
+                @Override
+                protected void writeString(String text, List<TextPosition> positions) {
+                    positions.stream().filter(t -> t.getUnicode().equals("X")).forEach(t -> xs.add(t.getXDirAdj()));
+                }
+            }.getText(d);
+        }
+        assertEquals(1, xs.size(), "xs=" + xs);
+        assertTrue(xs.get(0) >= 50 && xs.get(0) < 650, "xs=" + xs);
     }
 }

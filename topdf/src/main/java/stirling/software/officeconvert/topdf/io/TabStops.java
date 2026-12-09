@@ -3,7 +3,11 @@ package stirling.software.officeconvert.topdf.io;
 import java.awt.Font;
 import java.awt.Graphics2D;
 import java.awt.font.FontRenderContext;
+import java.io.InterruptedIOException;
+import java.io.UncheckedIOException;
+import java.util.Arrays;
 import java.util.List;
+import java.util.function.DoubleSupplier;
 
 import org.apache.poi.hslf.usermodel.HSLFTextParagraph;
 import org.apache.poi.sl.draw.DrawTextParagraph;
@@ -18,20 +22,55 @@ final class TabStops {
 
     private static final int MAX_SPACES = 1 << 14;
 
+    private static final ThreadLocal<int[]> SHAPE_BUDGET = new ThreadLocal<>();
+
     private TabStops() {}
 
-    static double next(double x, List<? extends TabStop> stops, Double defaultTab) {
-        double best = Double.MAX_VALUE;
-        if (stops != null) {
-            for (TabStop s : stops) {
-                double p = s.getPositionInPoints();
-                if (p > x + 0.01 && p < best) {
-                    best = p;
-                }
+    /**
+     * Runs one layout pass of a shape's paragraphs with a fresh space budget shared by all of them. The budget must
+     * reset per pass, not per shape: POI measures the text height with one pass and draws with another, and both
+     * have to expand the same tabs or the drawn text no longer fits the height it was anchored by.
+     */
+    static double layoutPass(DoubleSupplier pass) {
+        int[] outer = SHAPE_BUDGET.get();
+        SHAPE_BUDGET.set(new int[] {MAX_SPACES});
+        try {
+            return pass.getAsDouble();
+        } finally {
+            if (outer == null) {
+                SHAPE_BUDGET.remove();
+            } else {
+                SHAPE_BUDGET.set(outer);
             }
         }
-        if (best < Double.MAX_VALUE) {
-            return best;
+    }
+
+    private static double[] positions(List<? extends TabStop> stops) {
+        if (stops == null) {
+            return new double[0];
+        }
+        double[] out = new double[stops.size()];
+        for (int i = 0; i < out.length; i++) {
+            out[i] = stops.get(i).getPositionInPoints();
+        }
+        Arrays.sort(out);
+        return out;
+    }
+
+    /** The next stop after {@code x}; {@code sorted} ascending, as {@link #positions} returns it. */
+    static double next(double x, double[] sorted, Double defaultTab) {
+        int lo = 0;
+        int hi = sorted.length;
+        while (lo < hi) {
+            int mid = (lo + hi) >>> 1;
+            if (sorted[mid] > x + 0.01) {
+                hi = mid;
+            } else {
+                lo = mid + 1;
+            }
+        }
+        if (lo < sorted.length) {
+            return sorted[lo];
         }
         double d = defaultTab != null && defaultTab > 1 ? defaultTab : DEFAULT_TAB;
         return (Math.floor((x + 0.01) / d) + 1) * d;
@@ -47,7 +86,11 @@ final class TabStops {
 
             private double lag;
 
-            private int budget;
+            private int[] budget;
+
+            private double[] stops;
+
+            private Double defaultSize;
 
             @Override
             @SuppressWarnings({"rawtypes", "unchecked"})
@@ -56,7 +99,9 @@ final class TabStops {
                 start = Math.max(0, left != null ? left : Units.toPoints(347663L * paragraph.getIndentLevel()));
                 x = start;
                 lag = 0;
-                budget = MAX_SPACES;
+                int[] shared = SHAPE_BUDGET.get();
+                budget = shared != null ? shared : new int[] {MAX_SPACES};
+                stops = null;
                 double wrap = getWrappingWidth(false, graphics);
                 limit = wrap > 0 ? start + wrap : Double.MAX_VALUE;
                 return super.getAttributedString(graphics, text);
@@ -93,6 +138,14 @@ final class TabStops {
                 return at;
             }
 
+            private double stopAfter(double from) {
+                if (stops == null) {
+                    stops = positions(paragraph.getTabStops());
+                    defaultSize = defaultTab(paragraph);
+                }
+                return next(from, stops, defaultSize);
+            }
+
             @Override
             protected String getRenderableText(Graphics2D graphics, TextRun run) {
                 String text = super.getRenderableText(graphics, run);
@@ -119,21 +172,24 @@ final class TabStops {
                 for (int i = 0; i < raw.length() && at <= text.length(); i++) {
                     char c = raw.charAt(i);
                     if (c == '\t') {
+                        if (Thread.currentThread().isInterrupted()) {
+                            throw new UncheckedIOException(new InterruptedIOException("Conversion interrupted"));
+                        }
                         x = advance(x, segment.toString(), font, frc);
                         out.append(segment);
                         segment.setLength(0);
-                        double stop = next(x + lag, paragraph.getTabStops(), defaultTab(paragraph));
+                        double stop = budget[0] > 0 ? stopAfter(x + lag) : x;
                         double n = Math.max(1, Math.round((stop - x) / space));
-                        if (n > budget || Thread.currentThread().isInterrupted()) {
+                        if (n > budget[0]) {
                             String own = text.substring(Math.min(at, text.length()), Math.min(at + per, text.length()));
                             out.append(own);
                             x = advance(x, own, font, frc);
                             lag = 0;
-                            budget = 0;
+                            budget[0] = 0;
                             at += per;
                             continue;
                         }
-                        budget -= (int) n;
+                        budget[0] -= (int) n;
                         out.append(" ".repeat((int) n));
                         lag = stop - x - n * space;
                         if (x + n * space > limit) {
