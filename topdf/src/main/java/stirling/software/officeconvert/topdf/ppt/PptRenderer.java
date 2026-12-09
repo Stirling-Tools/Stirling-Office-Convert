@@ -122,8 +122,17 @@ public final class PptRenderer {
             return;
         } finally {
             shadows(ppt);
+            guides(ppt);
             freeforms(ppt);
             shadeTables(ppt);
+        }
+    }
+
+    private static void guides(HSLFSlideShow ppt) {
+        try {
+            GuideShapes.apply(ppt);
+        } catch (RuntimeException e) {
+            return;
         }
     }
 
