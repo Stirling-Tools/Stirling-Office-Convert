@@ -767,7 +767,12 @@ final class Flow {
         boolean framed = BoxCss.border(d, "top") > 0 && BoxCss.border(d, "bottom") > 0 && BoxCss.border(d, "left") > 0
                 && BoxCss.border(d, "right") > 0;
         boolean tall = BoxCss.height(d, look) > 0;
-        if (!filled && !framed && !tall && !(wide && e.normalName().equals("a")) || Layout.text(e, BUTTON_TEXT + 1).strip().isEmpty()
+        if (Layout.text(e, BUTTON_TEXT + 1).strip().isEmpty()) {
+            // an empty sized box, like a check box or a colour swatch, is drawn as a box of its own size
+            return (filled || framed) && wide && BoxCss.length(d.get("height"), look.size, 0) > 0
+                    && e.children().isEmpty();
+        }
+        if (!filled && !framed && !tall && !(wide && e.normalName().equals("a"))
                 || Layout.text(e, BUTTON_TEXT + 1).length() > BUTTON_TEXT) {
             return false;
         }
