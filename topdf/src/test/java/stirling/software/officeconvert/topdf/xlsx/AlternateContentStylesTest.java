@@ -85,6 +85,52 @@ class AlternateContentStylesTest {
                 + " xmlns:mc=\"M\"/></x:styleSheet>", out);
     }
 
+    private static String strip(String xml) {
+        return new String(WorkbookModel.withoutAlternateContent(xml.getBytes(StandardCharsets.ISO_8859_1)),
+                StandardCharsets.ISO_8859_1);
+    }
+
+    private static final String REAL_BLOCK = "<mc:AlternateContent xmlns:mc=\"M\"><mc:Choice Requires=\"a\"><border/>"
+            + "</mc:Choice><mc:Fallback><border><top/></border></mc:Fallback></mc:AlternateContent>";
+
+    @Test
+    void anAlternateContentTagInsideACommentIsNotMarkup() {
+        String xml = "<styleSheet xmlns=\"S\"><!-- <mc:AlternateContent> --><fonts count=\"1\"><font/></fonts>"
+                + "<borders>" + REAL_BLOCK + "</borders><cellXfs count=\"1\"><xf/></cellXfs>"
+                + "<!-- </mc:AlternateContent> --></styleSheet>";
+        assertEquals("<styleSheet xmlns=\"S\"><!-- <mc:AlternateContent> --><fonts count=\"1\"><font/></fonts>"
+                + "<borders><border xmlns:mc=\"M\"><top/></border></borders><cellXfs count=\"1\"><xf/></cellXfs>"
+                + "<!-- </mc:AlternateContent> --></styleSheet>", strip(xml));
+    }
+
+    @Test
+    void anAlternateContentTagInsideCdataIsNotMarkup() {
+        String xml = "<styleSheet xmlns=\"S\"><x><![CDATA[<mc:AlternateContent>]]></x><fonts count=\"1\"><font/>"
+                + "</fonts><borders>" + REAL_BLOCK + "</borders><cellXfs count=\"1\"><xf/></cellXfs>"
+                + "<x><![CDATA[</mc:AlternateContent>]]></x></styleSheet>";
+        assertEquals("<styleSheet xmlns=\"S\"><x><![CDATA[<mc:AlternateContent>]]></x><fonts count=\"1\"><font/>"
+                + "</fonts><borders><border xmlns:mc=\"M\"><top/></border></borders><cellXfs count=\"1\"><xf/>"
+                + "</cellXfs><x><![CDATA[</mc:AlternateContent>]]></x></styleSheet>", strip(xml));
+    }
+
+    @Test
+    void aCommentedTagInTheFallbackDoesNotHideTheNamespacesOfTheElementAfterIt() {
+        String xml = "<x:styleSheet xmlns:x=\"S\"><x:borders><mc:AlternateContent xmlns:mc=\"M\"><mc:Choice"
+                + " Requires=\"a\"><border/></mc:Choice><mc:Fallback xmlns=\"S\"><!-- <border> --><border/>"
+                + "</mc:Fallback></mc:AlternateContent></x:borders></x:styleSheet>";
+        assertEquals("<x:styleSheet xmlns:x=\"S\"><x:borders><!-- <border> --><border xmlns=\"S\" xmlns:mc=\"M\"/>"
+                + "</x:borders></x:styleSheet>", strip(xml));
+    }
+
+    @Test
+    void anAlternateContentNestedInAChoiceClosesAtItsOwnEndTag() {
+        String xml = "<styleSheet xmlns=\"S\"><mc:AlternateContent xmlns:mc=\"M\"><mc:Choice Requires=\"a\">"
+                + "<mc:AlternateContent><mc:Choice Requires=\"b\"><a/></mc:Choice><mc:Fallback><b/></mc:Fallback>"
+                + "</mc:AlternateContent></mc:Choice><mc:Fallback><c/></mc:Fallback></mc:AlternateContent><d/>"
+                + "</styleSheet>";
+        assertEquals("<styleSheet xmlns=\"S\"><c xmlns:mc=\"M\"/><d/></styleSheet>", strip(xml));
+    }
+
     @Test
     void stylesInADeclaredSingleByteEncodingKeepTheirBytes() {
         Charset cp1252 = Charset.forName("windows-1252");

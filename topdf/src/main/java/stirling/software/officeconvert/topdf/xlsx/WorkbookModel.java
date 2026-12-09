@@ -217,24 +217,25 @@ final class WorkbookModel {
         }
         StringBuilder out = new StringBuilder(text.length());
         Matcher open = ALTERNATE.matcher(text);
-        Matcher close = ALTERNATE_END.matcher(text);
         int done = 0;
-        while (done < text.length() && open.find(done)) {
+        int at;
+        while ((at = nextTag(text, open, done)) >= 0) {
             int gt = tagEnd(text, open.end());
             if (gt < 0) {
                 break;
             }
             if (text.charAt(gt - 1) == '/') {
-                out.append(text, done, open.start());
+                out.append(text, done, at);
                 done = gt + 1;
                 continue;
             }
-            if (!close.find(gt + 1)) {
+            int close = matchingClose(text, gt + 1);
+            if (close < 0 || !ALTERNATE_END.matcher(text).region(close, text.length()).lookingAt()) {
                 break;
             }
-            String kept = fallback(text.substring(gt + 1, close.start()), text.substring(open.end(), gt));
-            out.append(text, done, open.start()).append(kept);
-            done = close.end();
+            String kept = fallback(text.substring(gt + 1, close), text.substring(open.end(), gt));
+            out.append(text, done, at).append(kept);
+            done = tagEnd(text, close) + 1;
         }
         out.append(text, done, text.length());
         return out.toString().getBytes(StandardCharsets.ISO_8859_1);
@@ -242,18 +243,101 @@ final class WorkbookModel {
 
     private static String fallback(String body, String outer) {
         Matcher open = FALLBACK.matcher(body);
-        if (!open.find()) {
-            return "";
+        int depth = 0;
+        int from = 0;
+        int at;
+        while ((at = nextTag(body, null, from)) >= 0) {
+            int gt = tagEnd(body, at + 1);
+            if (gt < 0) {
+                return "";
+            }
+            boolean close = body.charAt(at + 1) == '/';
+            boolean empty = !close && body.charAt(gt - 1) == '/';
+            if (depth == 0 && !close && open.region(at, body.length()).lookingAt()) {
+                if (empty) {
+                    return "";
+                }
+                int end = matchingClose(body, gt + 1);
+                if (end < 0 || !FALLBACK_END.matcher(body).region(end, body.length()).lookingAt()) {
+                    return "";
+                }
+                return bound(body.substring(gt + 1, end), " " + body.substring(open.end(), gt) + " " + outer);
+            }
+            depth += close ? -1 : empty ? 0 : 1;
+            from = gt + 1;
         }
-        int gt = tagEnd(body, open.end());
-        if (gt < 0 || body.charAt(gt - 1) == '/') {
-            return "";
+        return "";
+    }
+
+    /**
+     * Start of the next element tag at or after {@code from} that {@code p} matches at its {@code <} (any element
+     * tag when {@code p} is null), or -1. Comments, CDATA sections and processing instructions are stepped over, so
+     * markup quoted inside them is never taken for a tag. On a match {@code p} is left holding it.
+     */
+    private static int nextTag(String s, Matcher p, int from) {
+        int i = from;
+        int lt;
+        while ((lt = s.indexOf('<', i)) >= 0) {
+            int past = pastNonElement(s, lt);
+            if (past < 0) {
+                return -1;
+            }
+            if (past > lt) {
+                i = past;
+            } else if (p == null || p.region(lt, s.length()).lookingAt()) {
+                return lt;
+            } else {
+                i = lt + 1;
+            }
         }
-        Matcher close = FALLBACK_END.matcher(body);
-        if (!close.find(gt + 1)) {
-            return "";
+        return -1;
+    }
+
+    /**
+     * Index just past the comment, CDATA section, PI or declaration at {@code lt}; {@code lt} for an element tag; -1
+     * if unterminated.
+     */
+    private static int pastNonElement(String s, int lt) {
+        if (s.startsWith("<!--", lt)) {
+            int end = s.indexOf("-->", lt + 4);
+            return end < 0 ? -1 : end + 3;
         }
-        return bound(body.substring(gt + 1, close.start()), " " + body.substring(open.end(), gt) + " " + outer);
+        if (s.startsWith("<![CDATA[", lt)) {
+            int end = s.indexOf("]]>", lt + 9);
+            return end < 0 ? -1 : end + 3;
+        }
+        if (s.startsWith("<?", lt)) {
+            int end = s.indexOf("?>", lt + 2);
+            return end < 0 ? -1 : end + 2;
+        }
+        if (s.startsWith("<!", lt)) {
+            int end = tagEnd(s, lt + 2);
+            return end < 0 ? -1 : end + 1;
+        }
+        return lt;
+    }
+
+    /** Start of the end tag that closes the element whose content begins at {@code from}, or -1. */
+    private static int matchingClose(String s, int from) {
+        int depth = 0;
+        int i = from;
+        int at;
+        while ((at = nextTag(s, null, i)) >= 0) {
+            int gt = tagEnd(s, at + 1);
+            if (gt < 0) {
+                return -1;
+            }
+            if (s.charAt(at + 1) == '/') {
+                if (depth == 0) {
+                    return at;
+                }
+                depth--;
+            } else if (s.charAt(gt - 1) != '/') {
+                depth++;
+            }
+            i = gt + 1;
+        }
+        return -1;
     }
 
     private static int tagEnd(String s, int from) {
@@ -288,6 +372,15 @@ final class WorkbookModel {
             int lt = kept.indexOf('<', i);
             if (lt < 0) {
                 break;
+            }
+            int past = pastNonElement(kept, lt);
+            if (past < 0) {
+                break;
+            }
+            if (past > lt) {
+                out.append(kept, i, past);
+                i = past;
+                continue;
             }
             boolean close = lt + 1 < n && kept.charAt(lt + 1) == '/';
             int nameStart = lt + (close ? 2 : 1);
