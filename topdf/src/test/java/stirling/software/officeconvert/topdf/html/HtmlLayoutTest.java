@@ -1000,6 +1000,30 @@ class HtmlLayoutTest {
     }
 
     @Test
+    void anEmptySizedInlineBlockIsDrawnAtItsOwnSizeOnTheLine() throws IOException {
+        Laid l = lay("""
+                <!doctype html><html><body><p>Before <span style="display:inline-block;width:40px;height:20px;
+                background:#0000ff"></span> After</p></body></html>""");
+        int[] box = blueBox(l, l.word("Before"));
+        assertTrue(box[2] >= 0, "the swatch is drawn");
+        assertEquals(30, box[2] - box[0] + 1, 2);
+        assertEquals(15, box[3] - box[1] + 1, 2);
+        assertTrue(box[0] > l.word("Before").right() && box[2] < l.word("After").left(),
+                "between the words: " + java.util.Arrays.toString(box) + " " + l.words());
+    }
+
+    @Test
+    void anEmptyOutlinedInlineBlockDrawsItsBorderLikeACheckBox() throws IOException {
+        Laid l = lay("""
+                <!doctype html><html><body><p>Tick <span style="display:inline-block;width:16px;height:16px;
+                border:2px solid #0000ff"></span> here</p></body></html>""");
+        int[] box = blueBox(l, l.word("Tick"));
+        assertTrue(box[2] >= 0, "the box is drawn");
+        assertEquals(15, box[2] - box[0] + 1, 2);
+        assertEquals(15, box[3] - box[1] + 1, 2);
+    }
+
+    @Test
     void aLinkButtonWithOnlyAHeightHasItsTextAtTheTop() throws IOException {
         Laid l = lay("""
                 <!doctype html><html><body><a href="https://example.com" style="display:inline-block;width:200px;
