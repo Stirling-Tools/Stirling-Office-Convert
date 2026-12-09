@@ -10,6 +10,7 @@ import org.apache.poi.ss.util.NumberComparer;
 final class CfFormula {
 
     interface Cells {
+        /** The stored value, not the formatted one; null for an empty cell, an empty text for "". */
         CellText at(int row, int col);
     }
 
@@ -451,7 +452,7 @@ final class CfFormula {
             throw new Unsupported();
         }
         CellText t = c.cells().at(row, col);
-        if (t == null || t.isEmpty() && t.kind() != CellText.Kind.NUMBER) {
+        if (t == null) {
             return BLANK;
         }
         return switch (t.kind()) {

@@ -379,10 +379,7 @@ final class Overlays {
             return out;
         }
         CellRangeAddress first = ranges.get(0);
-        CfFormula.Cells cells = (row, col) -> {
-            CellEntry e = grid.cell(row, col);
-            return e == null ? null : e.text();
-        };
+        CfFormula.Cells cells = grid::storedValue;
         int count = 0;
         for (Value v : values) {
             if ((++count & 255) == 0) {

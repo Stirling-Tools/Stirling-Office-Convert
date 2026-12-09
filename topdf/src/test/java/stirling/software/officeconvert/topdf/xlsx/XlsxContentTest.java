@@ -323,6 +323,36 @@ class XlsxContentTest {
     }
 
     @Test
+    void conditionalFormatFormulasReadStoredValuesNotShownText() throws Exception {
+        String styles = "<numFmts count=\"1\"><numFmt numFmtId=\"164\" formatCode=\"&quot;pre &quot;@\"/></numFmts>"
+                + "<fonts count=\"1\"><font><sz val=\"11\"/><name val=\"Arial\"/></font></fonts><fills count=\"2\">"
+                + "<fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill>"
+                + "</fills><borders count=\"1\"><border/></borders><cellXfs count=\"3\"><xf numFmtId=\"0\" fontId=\"0\""
+                + " fillId=\"0\" borderId=\"0\"/><xf numFmtId=\"49\" fontId=\"0\" fillId=\"0\" borderId=\"0\""
+                + " applyNumberFormat=\"1\"/><xf numFmtId=\"164\" fontId=\"0\" fillId=\"0\" borderId=\"0\""
+                + " applyNumberFormat=\"1\"/></cellXfs><dxfs count=\"1\"><dxf>"
+                + "<fill><patternFill><bgColor rgb=\"FFFFC7CE\"/></patternFill></fill></dxf></dxfs>";
+        String cf = "<conditionalFormatting sqref=\"A2:A5\"><cfRule type=\"expression\" dxfId=\"0\" priority=\"1\">"
+                + "<formula>OR($B2=5,AND(NOT(ISBLANK($B2)),$B2=\"\"),$B2=\"abc\")</formula></cfRule>"
+                + "</conditionalFormatting>";
+        String data = "<sheetData><row r=\"2\">" + RawXlsx.inline("A2", "Item2") + RawXlsx.number("B2", 1, "5")
+                + "</row><row r=\"3\">" + RawXlsx.inline("A3", "Item3")
+                + "<c r=\"B3\" t=\"str\"><f>\"\"</f><v></v></c></row><row r=\"4\">" + RawXlsx.inline("A4", "Item4")
+                + "<c r=\"B4\" s=\"2\" t=\"inlineStr\"><is><t>abc</t></is></c></row><row r=\"5\">"
+                + RawXlsx.inline("A5", "Item5") + "</row></sheetData>";
+        RawXlsx x = new RawXlsx().styles(styles).sheet("S", data + cf);
+        Path in = stirling.software.officeconvert.topdf.testing.Fixtures.write(dir, "cfstored.xlsx", x.bytes());
+        Path out = dir.resolve("cfstored.pdf");
+        stirling.software.officeconvert.topdf.OfficeToPdf.convert(in, out);
+        java.awt.image.BufferedImage img = page(out);
+        for (int i = 2; i <= 5; i++) {
+            int[] item = find(img, "Item" + i, out);
+            java.awt.Color c = at(img, item[0] - 2, item[1]);
+            assertEquals(i < 5, c.getGreen() < 220, "Item" + i + " " + c);
+        }
+    }
+
+    @Test
     void aConditionalNumberFormatRewritesTheMatchedValues() throws Exception {
         String styles = "<fonts count=\"1\"><font><sz val=\"11\"/><name val=\"Arial\"/></font></fonts><fills count=\"2\">"
                 + "<fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill>"
