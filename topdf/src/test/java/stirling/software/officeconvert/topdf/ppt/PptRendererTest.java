@@ -39,6 +39,7 @@ import org.apache.pdfbox.text.PDFTextStripper;
 import org.apache.pdfbox.text.TextPosition;
 import org.apache.poi.ddf.EscherComplexProperty;
 import org.apache.poi.ddf.EscherPropertyTypes;
+import org.apache.poi.hslf.model.textproperties.BitMaskTextProp;
 import org.apache.poi.hslf.usermodel.HSLFAutoShape;
 import org.apache.poi.hslf.usermodel.HSLFObjectShape;
 import org.apache.poi.hslf.usermodel.HSLFPictureData;
@@ -46,11 +47,13 @@ import org.apache.poi.hslf.usermodel.HSLFPictureShape;
 import org.apache.poi.hslf.usermodel.HSLFSlide;
 import org.apache.poi.hslf.usermodel.HSLFSlideShow;
 import org.apache.poi.hslf.usermodel.HSLFTextBox;
+import org.apache.poi.hslf.usermodel.HSLFTextParagraph;
 import org.apache.poi.hslf.usermodel.HSLFTextRun;
 import org.apache.poi.hssf.record.crypto.Biff8EncryptionKey;
 import org.apache.poi.poifs.filesystem.POIFSFileSystem;
 import org.apache.poi.sl.usermodel.PictureData.PictureType;
 import org.apache.poi.sl.usermodel.ShapeType;
+import org.apache.poi.sl.usermodel.TextShape;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -245,6 +248,66 @@ class PptRendererTest {
         for (int i = 1; i < glyphs.size(); i++) {
             assertTrue(glyphs.get(i).getX() > glyphs.get(i - 1).getX(), "glyphs run left to right");
         }
+    }
+
+    @Test
+    void aWingdingsCircleBulletStaysRound() throws IOException {
+        Converted c = convert("bullet.ppt", deck(p -> {
+            HSLFTextParagraph para = text(p.createSlide(), "Item", 100, 100, 400, 120).getTextParagraphs().get(0);
+            para.setBullet(true);
+            para.setBulletFont("Wingdings");
+            para.setBulletChar('¡');
+            para.setLeftMargin(120d);
+            para.setIndent(0d);
+            para.getTextRuns().get(0).setFontSize(48d);
+        }));
+        BufferedImage page = c.render(0);
+        int[] box = {Integer.MAX_VALUE, Integer.MAX_VALUE, -1, -1};
+        for (int y = 100; y < 220; y++) {
+            for (int x = 100; x < 210; x++) {
+                if ((page.getRGB(x, y) & 0xff) < 128) {
+                    box[0] = Math.min(box[0], x);
+                    box[1] = Math.min(box[1], y);
+                    box[2] = Math.max(box[2], x);
+                    box[3] = Math.max(box[3], y);
+                }
+            }
+        }
+        int w = box[2] - box[0];
+        int h = box[3] - box[1];
+        assertTrue(h > 15 && w > 0.8 * h && w < 1.25 * h, w + " x " + h);
+    }
+
+    @Test
+    void aWideRunOfSymbolsIsNotClippedAtItsMeasuredWidth() throws IOException {
+        Converted c = convert("symbols.ppt", deck(p -> {
+            HSLFTextRun run = text(p.createSlide(), "pppppppppppp", 20, 100, 690, 120).getTextParagraphs().get(0)
+                    .getTextRuns().get(0);
+            run.setFontFamily("Wingdings 3");
+            run.setFontSize(48d);
+        }));
+        BufferedImage page = c.render(0);
+        int right = -1;
+        for (int y = 100; y < 220; y++) {
+            for (int x = 20; x < 720; x++) {
+                if ((page.getRGB(x, y) & 0xff) < 128) {
+                    right = Math.max(right, x);
+                }
+            }
+        }
+        assertTrue(right > 540, "ink ends at " + right);
+    }
+
+    @Test
+    void aParagraphThatOnlySetsItsBulletColourKeepsTheMastersBullet() throws IOException {
+        Converted c = convert("inherit.ppt", deck(p -> {
+            HSLFTextBox box = text(p.createSlide(), "Inherited bullet", 100, 100, 400, 100);
+            box.setTextPlaceholder(TextShape.TextPlaceholder.BODY);
+            BitMaskTextProp flags = box.getTextParagraphs().get(0).getParagraphStyle().addWithName("paragraph_flags");
+            flags.setSubValue(true, 2);
+            box.setText("Inherited bullet");
+        }));
+        assertTrue(c.text().contains("\u2022"), c.text());
     }
 
     @Test

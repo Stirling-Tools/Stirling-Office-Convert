@@ -40,6 +40,7 @@ import org.openxmlformats.schemas.drawingml.x2006.main.CTTextNormalAutofit;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextParagraphProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextTabStop;
 import org.openxmlformats.schemas.drawingml.x2006.main.STSchemeColorVal;
+import org.openxmlformats.schemas.presentationml.x2006.main.CTShape;
 
 import stirling.software.officeconvert.topdf.font.ColorEmoji;
 import stirling.software.officeconvert.topdf.font.FontFace;
@@ -557,7 +558,20 @@ final class TextStyles {
                 return true;
             }
         }
-        return false;
+        return listStyleFill(r);
+    }
+
+    static boolean listStyleFill(XSLFTextRun r) {
+        CTTextCharacterProperties def = listStyleRun(r);
+        return def != null && (def.isSetSolidFill() || def.isSetGradFill() || def.isSetNoFill());
+    }
+
+    static CTTextCharacterProperties listStyleRun(XSLFTextRun r) {
+        XmlObject shape = r.getParagraph().getParentShape().getXmlObject();
+        CTTextBody body = shape instanceof CTShape sp && sp.isSetTxBody() ? sp.getTxBody() : null;
+        CTTextListStyle list = body == null || !body.isSetLstStyle() ? null : body.getLstStyle();
+        CTTextParagraphProperties level = list == null ? null : level(list, r.getParagraph().getIndentLevel());
+        return level == null || !level.isSetDefRPr() ? null : level.getDefRPr();
     }
 
     private static boolean hyperlinkUsesTextColor(CTHyperlink h) {

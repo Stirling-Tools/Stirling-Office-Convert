@@ -31,6 +31,7 @@ import org.apache.poi.hslf.usermodel.HSLFTextShape;
 
 import stirling.software.officeconvert.topdf.RenderJob;
 import stirling.software.officeconvert.topdf.crypt.Passwords;
+import stirling.software.officeconvert.topdf.font.AwtLayout;
 import stirling.software.officeconvert.topdf.font.FontFace;
 import stirling.software.officeconvert.topdf.io.ActiveContent;
 import stirling.software.officeconvert.topdf.io.LegacyOffice;
@@ -118,11 +119,21 @@ public final class PptRenderer {
             TitleFooters.apply(ppt);
             SavedDates.apply(ppt);
             RtlParagraphs.apply(ppt);
+            TextAnchors.apply(ppt);
         } catch (RuntimeException e) {
             return;
         } finally {
             shadows(ppt);
             freeforms(ppt);
+            bullets(ppt);
+        }
+    }
+
+    private static void bullets(HSLFSlideShow ppt) {
+        try {
+            BulletFlags.apply(ppt);
+        } catch (RuntimeException e) {
+            return;
         }
     }
 
@@ -189,6 +200,7 @@ public final class PptRenderer {
 
     private static List<HSLFTextShape> footerShapes(HSLFSlide slide, SlideFooters footers) {
         try {
+            footers.writeSlideNumbers(slide);
             footers.writeFooter(slide);
             return footers.slideNumbers(slide);
         } catch (RuntimeException e) {
@@ -246,11 +258,18 @@ public final class PptRenderer {
             }
             FontFace face = job.fonts().find(name, false, false);
             String family = face.family();
-            if (family == null || family.equalsIgnoreCase(name) || !awtHas(family)) {
+            if (family == null || family.equalsIgnoreCase(name)) {
                 continue;
             }
-            f.setTypeface(family);
-            families.putIfAbsent(family.toLowerCase(Locale.ROOT), name);
+            String layout = job.fonts().substitute(name) == null ? AwtLayout.family(name, face)
+                    : awtHas(family) ? family : null;
+            if (layout == null) {
+                continue;
+            }
+            f.setTypeface(layout);
+            if (layout.equalsIgnoreCase(family)) {
+                families.putIfAbsent(layout.toLowerCase(Locale.ROOT), name);
+            }
         }
         return families;
     }

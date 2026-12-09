@@ -30,6 +30,7 @@ import stirling.software.officeconvert.topdf.font.BidiRuns;
 import stirling.software.officeconvert.topdf.font.FontFace;
 import stirling.software.officeconvert.topdf.font.FontRun;
 import stirling.software.officeconvert.topdf.font.GlyphRun;
+import stirling.software.officeconvert.topdf.io.LineBreaks;
 import stirling.software.officeconvert.topdf.pdf.PdfCanvas;
 import stirling.software.officeconvert.topdf.pdf.TextStyle;
 
@@ -85,6 +86,7 @@ final class SlideText implements IPdfBoxGraphics2DFontTextDrawer {
         FontRenderContext frc = env.getFontRenderContext();
         List<Piece> pieces = new ArrayList<>();
         float total = 0;
+        float reach = 0;
         float largest = 1;
         for (int i = it.getBeginIndex(); i < it.getEndIndex(); ) {
             it.setIndex(i);
@@ -112,17 +114,21 @@ final class SlideText implements IPdfBoxGraphics2DFontTextDrawer {
             if (!(size > 0 && size <= 10_000) || !Float.isFinite(advance)) {
                 continue;
             }
-            pieces.add(new Piece(text, face(font), size, (float) t.getTranslateY(), advance, color, underline, strike,
-                    link));
+            FontFace face = face(font);
+            pieces.add(new Piece(text, face, size, (float) t.getTranslateY(), advance, color, underline, strike, link));
+            if (face.symbolStandIn() && !FontFace.needsShaping(text)) {
+                reach = Math.max(reach, total + TextStyle.of(face, size).width(text));
+            }
             total += Math.max(0, advance);
             largest = Math.max(largest, size);
         }
-        if (pieces.stream().allMatch(p -> p.text().isBlank() && !p.underline() && !p.strike())) {
+        if (pieces.stream().allMatch(p -> p.text().isBlank() && !p.underline() && !p.strike())
+                || pieces.size() == 1 && pieces.get(0).text().equals(LineBreaks.PADDING)) {
             return;
         }
         float pad = 2 * largest;
         float height = 2 * pad;
-        PdfCanvas canvas = job.output().newForm(Math.max(1, total), height, pad);
+        PdfCanvas canvas = job.output().newForm(Math.max(1, Math.max(total, reach)), height, pad);
         try (canvas) {
             float x = 0;
             for (Piece p : pieces) {
@@ -133,7 +139,8 @@ final class SlideText implements IPdfBoxGraphics2DFontTextDrawer {
                 for (Object part : parts) {
                     natural += part instanceof GlyphRun g ? g.width(p.size()) : style.width((String) part);
                 }
-                if (natural > 0 && p.advance() > 0 && Math.abs(p.advance() / natural - 1) > 0.001f) {
+                if (natural > 0 && p.advance() > 0 && Math.abs(p.advance() / natural - 1) > 0.001f
+                        && !p.face().symbolStandIn()) {
                     style = style.horizontalScale(Math.max(1, Math.min(10_000, 100 * p.advance() / natural)));
                 }
                 float baseline = pad + p.rise();
