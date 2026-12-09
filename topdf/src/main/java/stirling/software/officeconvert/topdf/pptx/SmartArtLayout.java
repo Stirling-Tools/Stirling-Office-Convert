@@ -219,11 +219,13 @@ final class SmartArtLayout {
                 || n.startsWith("hprocess")) {
             return Kind.ROW;
         }
-        if (n.startsWith("hierarchy2") || n.startsWith("horizontal") && n.contains("hierarchy")
+        if (n.startsWith("hierarchy2") || n.startsWith("hierarchy5")
+                || n.startsWith("horizontal") && n.contains("hierarchy")
                 || n.startsWith("horizontalorganizationchart")) {
             return Kind.SIDEWAYS_TREE;
         }
-        if (n.startsWith("orgchart") || n.startsWith("hierarchy") || n.contains("organizationchart")) {
+        if (n.startsWith("orgchart") || n.startsWith("hierarchy") || n.contains("organizationchart")
+                || n.contains("organizationalchart")) {
             return Kind.TREE;
         }
         return n.contains("picture") ? null : Kind.GRID;
@@ -315,7 +317,9 @@ final class SmartArtLayout {
         for (Link l : links) {
             Point src = nodes.get(l.src());
             Point dest = nodes.get(l.dest());
-            if (src != null && dest != null && src != dest && placed.putIfAbsent(dest.id, true) == null) {
+            // Every other node takes one parent, so a link back to the document point is the only way to close a cycle
+            if (src != null && dest != null && src != dest && !dest.id.equals(doc)
+                    && placed.putIfAbsent(dest.id, true) == null) {
                 src.children.add(dest);
             }
         }

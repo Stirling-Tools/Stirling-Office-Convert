@@ -283,6 +283,25 @@ class PptxSmartArtTest {
     }
 
     @Test
+    void aLinkBackToTheDocumentPointIsIgnored() throws IOException {
+        String xml = "<dgm:dataModel xmlns:dgm=\"" + DGM + "\" xmlns:a=\"" + Decks.A + "\"><dgm:ptLst>"
+                + "<dgm:pt modelId=\"{00000000-0000-0000-0000-000000000001}\" type=\"doc\"><dgm:prSet/><dgm:spPr/>"
+                + "</dgm:pt>" + node(2, "Chief") + node(3, "Report") + "</dgm:ptLst><dgm:cxnLst>" + link(1, 2, 0)
+                + link(2, 3, 0) + link(3, 1, 1) + "</dgm:cxnLst></dgm:dataModel>";
+        SmartArtLayout.Point root = SmartArtLayout.tree(
+                stirling.software.officeconvert.topdf.io.SecureXml.parse(new java.io.StringReader(xml)));
+        List<SmartArtLayout.Point> points = new ArrayList<>();
+        java.util.Map<SmartArtLayout.Point, float[]> slots = new java.util.IdentityHashMap<>();
+        int[] counts = new int[2];
+        for (SmartArtLayout.Point top : root.children) {
+            SmartArtLayout.slot(top, 0, points, slots, counts);
+        }
+        assertEquals(2, points.size());
+        assertEquals(slots.size(), points.size());
+        assertEquals(1, counts[1]);
+    }
+
+    @Test
     void chevronTextStartsAfterTheNotchAndEndsBeforeTheTip() {
         SmartArtLayout.Box chevron = new SmartArtLayout.Box(0, 0, 200, 80, SmartArtLayout.Form.CHEVRON);
         float[] in = SmartArtLayout.inner(chevron, 10);
@@ -314,6 +333,10 @@ class PptxSmartArtTest {
         org.junit.jupiter.api.Assertions.assertEquals(SmartArtLayout.Kind.SIDEWAYS_TREE,
                 SmartArtLayout.kind(base + "hierarchy2"));
         org.junit.jupiter.api.Assertions.assertEquals(SmartArtLayout.Kind.GRID, SmartArtLayout.kind(base + "arrow2"));
+        org.junit.jupiter.api.Assertions.assertEquals(SmartArtLayout.Kind.SIDEWAYS_TREE,
+                SmartArtLayout.kind(base + "hierarchy5"));
+        org.junit.jupiter.api.Assertions.assertEquals(SmartArtLayout.Kind.TREE,
+                SmartArtLayout.kind("urn:microsoft.com/office/officeart/2008/layout/NameandTitleOrganizationalChart"));
         org.junit.jupiter.api.Assertions.assertNull(SmartArtLayout.kind(base + "PictureStrips"));
     }
 
