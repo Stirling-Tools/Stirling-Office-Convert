@@ -286,7 +286,7 @@ class PptSlideFixesTest {
     }
 
     @Test
-    void aPatternFilledPowerPoint97ArcKeepsItsRadii() throws IOException {
+    void aPatternFilledPowerPoint97ArcOutlinesOnlyItsCurve() throws IOException {
         byte[] ppt = deck(p -> {
             HSLFAutoShape arc = legacyArc(p.createSlide());
             arc.getFill().setForegroundColor(Color.BLUE);
@@ -295,7 +295,22 @@ class PptSlideFixesTest {
         Path pdf = convert("arc-pattern.ppt", ppt);
         try (PDDocument d = Loader.loadPDF(pdf.toFile())) {
             java.awt.image.BufferedImage img = new org.apache.pdfbox.rendering.PDFRenderer(d).renderImageWithDPI(0, 72);
-            assertTrue(red(img, 100, 200), "a filled arc is stroked back to its centre");
+            assertTrue(red(img, 241, 241), "the arc passes through its 45 degree point");
+            assertFalse(red(img, 100, 200), "a filled arc's radius is not outlined");
+            assertFalse(red(img, 200, 200), "a filled arc has no chord");
+        }
+    }
+
+    @Test
+    void aSolidFilledPowerPoint97ArcFillsItsWedgeAndOutlinesOnlyItsCurve() throws IOException {
+        byte[] ppt = deck(p -> legacyArc(p.createSlide()).setFillColor(Color.BLUE));
+        Path pdf = convert("arc-solid.ppt", ppt);
+        try (PDDocument d = Loader.loadPDF(pdf.toFile())) {
+            java.awt.image.BufferedImage img = new org.apache.pdfbox.rendering.PDFRenderer(d).renderImageWithDPI(0, 72);
+            assertEquals(0x0000FF, img.getRGB(150, 150) & 0xFFFFFF, "the wedge is filled");
+            assertTrue(red(img, 241, 241), "the arc passes through its 45 degree point");
+            assertFalse(red(img, 100, 200), "a filled arc's radius is not outlined");
+            assertFalse(red(img, 200, 200), "a filled arc has no chord");
         }
     }
 

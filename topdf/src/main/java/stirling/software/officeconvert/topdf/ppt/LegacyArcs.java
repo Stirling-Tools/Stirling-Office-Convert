@@ -87,14 +87,15 @@ final class LegacyArcs {
         boolean filled = filled(shape, 0);
         List<int[]> points = new ArrayList<>();
         List<Integer> segments = new ArrayList<>();
+        // SafeImageRenderer splits this back into an unstroked wedge and an unfilled curve, so the
+        // wedge must come first and be closed.
         if (filled) {
             arc(p[0], p[1], p[2], p[3], points, segments);
             add(p[8], points);
             segments.add(0x0001);
             segments.add(0x6001);
-        } else {
-            arc(p[4], p[5], p[6], p[7], points, segments);
         }
+        arc(p[4], p[5], p[6], p[7], points, segments);
         segments.add(0x8000);
         for (int[] q : points) {
             q[0] -= left;
