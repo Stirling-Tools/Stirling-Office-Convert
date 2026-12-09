@@ -16,12 +16,14 @@ import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InterruptedIOException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.WeakHashMap;
 import java.util.function.Consumer;
 
@@ -520,7 +522,78 @@ public final class SafeImageRenderer implements ImageRenderer {
 
         private static final double PATTERN_PIXEL = 0.75;
 
-        private static final Map<HSLFPictureData, Map<Long, Paint>> PATTERNS = new WeakHashMap<>();
+        // Failures are cached too, so a broken or oversized blip is decoded once rather than on every line draw.
+        private static final Map<HSLFPictureData, Optional<PatternMask>> PATTERNS = new WeakHashMap<>();
+
+        /** Pattern blip pixels; {@code foreground} is row-major and true where the line colour shows. */
+        private record PatternMask(int width, int height, boolean[] foreground, Map<Long, Paint> paints) {
+
+            Paint paint(Color fore, Color back) {
+                long key = (long) fore.getRGB() << 32 | (back == null ? 0 : back.getRGB() & 0xFFFFFFFFL);
+                synchronized (paints) {
+                    Paint cached = paints.get(key);
+                    if (cached != null) {
+                        return cached;
+                    }
+                }
+                BufferedImage tile = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+                for (int y = 0; y < height; y++) {
+                    for (int x = 0; x < width; x++) {
+                        Color c = foreground[y * width + x] ? fore : back;
+                        tile.setRGB(x, y, c == null ? 0 : c.getRGB());
+                    }
+                }
+                Paint made = new TexturePaint(tile,
+                        new Rectangle2D.Double(0, 0, width * PATTERN_PIXEL, height * PATTERN_PIXEL));
+                synchronized (paints) {
+                    paints.put(key, made);
+                }
+                return made;
+            }
+        }
+
+        private static Optional<PatternMask> mask(HSLFPictureData pic) throws InterruptedIOException {
+            synchronized (PATTERNS) {
+                Optional<PatternMask> known = PATTERNS.get(pic);
+                if (known != null) {
+                    return known;
+                }
+            }
+            Optional<PatternMask> read = readMask(pic);
+            synchronized (PATTERNS) {
+                PATTERNS.putIfAbsent(pic, read);
+            }
+            return read;
+        }
+
+        // PowerPoint stores the line colour as the non-black blip pixels and the background colour as the black
+        // ones, matching LibreOffice's msdffimp import of mso_fillPattern.
+        private static Optional<PatternMask> readMask(HSLFPictureData pic) throws InterruptedIOException {
+            try {
+                byte[] data = pic.getData();
+                Dimension size = PictureDecoder.pixelSize(data);
+                if (size.width <= 0 || size.height <= 0 || (long) size.width * size.height > MAX_PATTERN_PIXELS) {
+                    return Optional.empty();
+                }
+                BufferedImage bits = PictureDecoder.readRaster(data, MAX_PATTERN_PIXELS);
+                if (bits == null) {
+                    return Optional.empty();
+                }
+                int w = bits.getWidth();
+                int h = bits.getHeight();
+                boolean[] foreground = new boolean[w * h];
+                for (int y = 0; y < h; y++) {
+                    for (int x = 0; x < w; x++) {
+                        foreground[y * w + x] = (bits.getRGB(x, y) & 0xFFFFFF) != 0;
+                    }
+                }
+                return Optional.of(new PatternMask(w, h, foreground, new HashMap<>()));
+            } catch (InterruptedIOException e) {
+                throw e;
+            } catch (IOException | RuntimeException e) {
+                return Optional.empty();
+            }
+        }
 
         private static EscherBSERecord storeEntry(HSLFSlideShow show, int index) {
             EscherContainerRecord dgg = show.getDocumentRecord().getPPDrawingGroup().getDggContainer();
@@ -549,38 +622,9 @@ public final class SafeImageRenderer implements ImageRenderer {
                     return plain;
                 }
                 for (HSLFPictureData pic : s.getSheet().getSlideShow().getPictureData()) {
-                    if (pic.getOffset() != entry.getOffset()) {
-                        continue;
+                    if (pic.getOffset() == entry.getOffset()) {
+                        return mask(pic).map(m -> m.paint(fore, back)).orElse(plain);
                     }
-                    long key = (long) fore.getRGB() << 32 | (back == null ? 0 : back.getRGB() & 0xFFFFFFFFL);
-                    Map<Long, Paint> known;
-                    synchronized (PATTERNS) {
-                        known = PATTERNS.computeIfAbsent(pic, k -> new HashMap<>());
-                    }
-                    synchronized (known) {
-                        Paint cached = known.get(key);
-                        if (cached != null) {
-                            return cached;
-                        }
-                    }
-                    BufferedImage bits = PictureDecoder.readRaster(pic.getData(), MAX_PATTERN_PIXELS);
-                    if (bits == null) {
-                        return plain;
-                    }
-                    BufferedImage tile = new BufferedImage(bits.getWidth(), bits.getHeight(), BufferedImage.TYPE_INT_ARGB);
-                    for (int y = 0; y < bits.getHeight(); y++) {
-                        for (int x = 0; x < bits.getWidth(); x++) {
-                            boolean ink = (bits.getRGB(x, y) & 0xFFFFFF) == 0;
-                            Color c = ink ? fore : back;
-                            tile.setRGB(x, y, c == null ? 0 : c.getRGB());
-                        }
-                    }
-                    Paint made = new TexturePaint(tile, new Rectangle2D.Double(0, 0, bits.getWidth() * PATTERN_PIXEL,
-                            bits.getHeight() * PATTERN_PIXEL));
-                    synchronized (known) {
-                        known.put(key, made);
-                    }
-                    return made;
                 }
             } catch (IOException | RuntimeException e) {
                 return plain;

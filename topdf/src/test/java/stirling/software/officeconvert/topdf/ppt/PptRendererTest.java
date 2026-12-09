@@ -336,6 +336,76 @@ class PptRendererTest {
     }
 
     @Test
+    void aLinePatternDrawsItsLightPixelsInTheLineColour() throws IOException {
+        BufferedImage fivePercent = new BufferedImage(8, 8, BufferedImage.TYPE_BYTE_BINARY);
+        fivePercent.setRGB(0, 0, 0xFFFFFF);
+        fivePercent.setRGB(4, 4, 0xFFFFFF);
+        ByteArrayOutputStream bmp = new ByteArrayOutputStream();
+        ImageIO.write(fivePercent, "bmp", bmp);
+        int[] counts = patternLineColours(bmp.toByteArray());
+        int red = counts[0];
+        int light = counts[1];
+        assertTrue(red > 0 && light > 3 * red, red + " red, " + light + " light");
+    }
+
+    @Test
+    void anUndecodableLinePatternFallsBackToAPlainLine() throws IOException {
+        byte[] noise = new byte[256];
+        new Random(226).nextBytes(noise);
+        int[] counts = patternLineColours(noise);
+        int red = counts[0];
+        int light = counts[1];
+        assertTrue(red > 0 && light == 0, red + " red, " + light + " light");
+    }
+
+    @Test
+    void anOversizedLinePatternFallsBackToAPlainLine() throws IOException {
+        BufferedImage big = new BufferedImage(128, 128, BufferedImage.TYPE_BYTE_BINARY);
+        for (int y = 0; y < 128; y++) {
+            for (int x = 0; x < 128; x++) {
+                big.setRGB(x, y, (x + y) % 2 == 0 ? 0xFFFFFF : 0);
+            }
+        }
+        ByteArrayOutputStream bmp = new ByteArrayOutputStream();
+        ImageIO.write(big, "bmp", bmp);
+        int[] counts = patternLineColours(bmp.toByteArray());
+        int red = counts[0];
+        int light = counts[1];
+        assertTrue(red > 0 && light == 0, red + " red, " + light + " light");
+    }
+
+    /** Red and light pixel counts across the band of a 12pt red-on-white pattern line drawn with {@code blip}. */
+    private int[] patternLineColours(byte[] blip) throws IOException {
+        Converted c = convert("pattern.ppt", deck(p -> {
+            HSLFPictureData pattern = picture(p, blip, PictureType.DIB);
+            HSLFLine line = new HSLFLine();
+            line.setAnchor(new Rectangle2D.Double(100, 200, 400, 0));
+            line.setLineColor(Color.RED);
+            line.setLineBackgroundColor(Color.WHITE);
+            line.setLineWidth(12);
+            line.getEscherOptRecord().addEscherProperty(new EscherSimpleProperty(EscherPropertyTypes.LINESTYLE__LINETYPE, 1));
+            line.getEscherOptRecord().addEscherProperty(new EscherSimpleProperty(EscherPropertyTypes.LINESTYLE__FILLBLIP,
+                    pattern.getIndex()));
+            line.getEscherOptRecord().sortProperties();
+            p.createSlide().addShape(line);
+        }));
+        BufferedImage page = c.render(0);
+        int red = 0;
+        int light = 0;
+        for (int y = 196; y <= 204; y++) {
+            for (int x = 150; x < 450; x++) {
+                Color px = new Color(page.getRGB(x, y));
+                if (px.getRed() > 200 && px.getGreen() < 80) {
+                    red++;
+                } else if (px.getGreen() > 120) {
+                    light++;
+                }
+            }
+        }
+        return new int[] {red, light};
+    }
+
+    @Test
     void textIsWrittenWithEmbeddedFontsNotOutlines() throws IOException {
         Converted c = convert("fonts.ppt", deck(p -> text(p.createSlide(), "Embedded font text", 60, 60, 400, 60)
                 .getTextParagraphs().get(0).getTextRuns().get(0).setFontSize(18d)));
