@@ -1110,6 +1110,30 @@ class HtmlLayoutTest {
     }
 
     @Test
+    void aBlockTopBorderDrawsAboveItsFirstLineWithThePaddingBelowIt() throws IOException {
+        Laid l = lay("""
+                <html><head><style>
+                .s{border-top:4px solid #0000ff;padding-top:20px;margin-top:30px}
+                </style></head><body><p>Before</p><div class=s>Signed</div><div class=s>Dated</div></body></html>""");
+        // Word tops are baselines: the rule sits below the margin, above the 15pt of padding and the line's ascent
+        for (String[] pair : new String[][] {{"Before", "Signed"}, {"Signed", "Dated"}}) {
+            float above = l.word(pair[0]).top();
+            float below = l.word(pair[1]).top();
+            int x = Math.round(l.word(pair[1]).left()) + 2;
+            int line = -1;
+            for (int y = Math.round(above) + 4; y < Math.round(below) && line < 0; y++) {
+                int rgb = l.first().getRGB(x, y);
+                if ((rgb & 0xFF) > 0xC0 && (rgb >> 16 & 0xFF) < 0x40) {
+                    line = y;
+                }
+            }
+            assertTrue(line > 0, "no border above " + pair[1]);
+            assertTrue(below - line > 20, pair[1] + " baseline at " + below + ", border at " + line);
+            assertTrue(line - above > 18, pair[0] + " baseline at " + above + ", border at " + line);
+        }
+    }
+
+    @Test
     void gridItemsKeepTheirBottomPadding() throws IOException {
         Laid l = lay("""
                 <html><head><style>
