@@ -1,8 +1,10 @@
 package stirling.software.officeconvert.topdf.odf;
 
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -36,14 +38,24 @@ class OdfXmlBudgetTest {
 
     @Test
     void aContentPartPastTheElementBudgetIsRefusedNotSalvaged() throws IOException {
-        long over = XmlElements.domElements() + 10;
+        long over = XmlElements.documentElements() + 10;
         IOException e = refused("many.odt", OdfFixtures.odf(OdfFixtures.TEXT, emptyParagraphs(over), null));
         assertTrue(e.getMessage().contains("XML elements"), e.getMessage());
     }
 
     @Test
+    void aLongDocumentPastTheWholePartBudgetStillOpens() throws IOException {
+        long n = XmlElements.domElements() + 10;
+        assumeTrue(n < XmlElements.documentElements());
+        Path in = OdfFixtures.write(dir, "long.odt", OdfFixtures.odf(OdfFixtures.TEXT, emptyParagraphs(n), null));
+        try (OdfDocument d = assertTimeoutPreemptively(Duration.ofMinutes(2), () -> OdfDocument.open(in))) {
+            assertNotNull(d);
+        }
+    }
+
+    @Test
     void aFlatDocumentPastTheElementBudgetIsRefused() throws IOException {
-        long over = XmlElements.domElements() + 10;
+        long over = XmlElements.documentElements() + 10;
         String flat = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document " + OdfFixtures.NS
                 + " office:version=\"1.3\" office:mimetype=\"" + OdfFixtures.TEXT + "\"><office:body>"
                 + OdfFixtures.text("<text:p/>".repeat((int) over)) + "</office:body></office:document>";

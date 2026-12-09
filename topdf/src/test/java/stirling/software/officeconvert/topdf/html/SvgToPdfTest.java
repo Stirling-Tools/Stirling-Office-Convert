@@ -74,6 +74,27 @@ class SvgToPdfTest {
         return d.image().getRGB(x, y) & 0xFFFFFF;
     }
 
+    @Test
+    @Timeout(value = 60, unit = TimeUnit.SECONDS)
+    void aNestedPatternIsDrawnFromOneCellPerLevel() throws IOException {
+        StringBuilder svg = new StringBuilder("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100\" height=\"100\">"
+                + "<defs><pattern id=\"p0\" width=\"1\" height=\"1\" patternUnits=\"userSpaceOnUse\">"
+                + "<rect width=\"1\" height=\"1\" fill=\"#ff0000\"/></pattern>");
+        for (int i = 1; i <= 10; i++) {
+            svg.append("<pattern id=\"p").append(i)
+                    .append("\" width=\"2\" height=\"2\" patternUnits=\"userSpaceOnUse\">");
+            for (int c = 0; c < 4; c++) {
+                svg.append("<rect x=\"").append(c % 2).append("\" y=\"").append(c / 2)
+                        .append("\" width=\"1\" height=\"1\" fill=\"url(#p").append(i - 1).append(")\"/>");
+            }
+            svg.append("</pattern>");
+        }
+        svg.append("</defs><rect width=\"100\" height=\"100\" fill=\"url(#p10)\"/></svg>");
+        Drawn d = draw(svg.toString());
+        assertEquals(0xFF0000, rgb(d, 66, 66));
+        assertTrue(Files.size(dir.resolve("in.svg.pdf")) < 200_000);
+    }
+
     private static boolean near(int rgb, int want) {
         for (int shift = 0; shift <= 16; shift += 8) {
             if (Math.abs(((rgb >> shift) & 0xFF) - ((want >> shift) & 0xFF)) > 24) {

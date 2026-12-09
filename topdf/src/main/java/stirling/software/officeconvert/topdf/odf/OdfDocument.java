@@ -30,6 +30,7 @@ import stirling.software.officeconvert.topdf.io.OfficeZip;
 import stirling.software.officeconvert.topdf.io.ScratchFile;
 import stirling.software.officeconvert.topdf.io.SecureXml;
 import stirling.software.officeconvert.topdf.io.SourceFile;
+import stirling.software.officeconvert.topdf.io.XmlElements;
 import stirling.software.officeconvert.topdf.io.XmlSalvage;
 
 public final class OdfDocument implements Closeable {
@@ -199,13 +200,14 @@ public final class OdfDocument implements Closeable {
         Document doc;
         boolean damaged = false;
         try {
-            doc = SecureXml.parse(new ByteArrayInputStream(data), file.getFileName().toString());
+            doc = SecureXml.parse(new ByteArrayInputStream(data), file.getFileName().toString(),
+                    XmlElements.documentElements());
         } catch (IOException e) {
             if (spent(e)) {
                 throw e;
             }
             byte[] declared = withPrefixes(data, e);
-            Document fixed = declared == data ? null : parseOrNull(declared);
+            Document fixed = declared == data ? null : parseOrNull(declared, file.getFileName().toString());
             if (fixed != null) {
                 doc = fixed;
             } else {
@@ -213,7 +215,8 @@ public final class OdfDocument implements Closeable {
                 if (salvaged == null || salvaged == declared) {
                     throw e;
                 }
-                doc = SecureXml.parse(new ByteArrayInputStream(salvaged), file.getFileName().toString());
+                doc = SecureXml.parse(new ByteArrayInputStream(salvaged), file.getFileName().toString(),
+                        XmlElements.documentElements());
                 damaged = true;
             }
         }
@@ -359,13 +362,14 @@ public final class OdfDocument implements Closeable {
             return null;
         }
         try {
-            return SecureXml.parse(new ByteArrayInputStream(data), "/" + name).getDocumentElement();
+            return SecureXml.parse(new ByteArrayInputStream(data), "/" + name, XmlElements.documentElements())
+                    .getDocumentElement();
         } catch (IOException e) {
             if (spent(e)) {
                 throw e;
             }
             byte[] declared = withPrefixes(data, e);
-            Document fixed = declared == data ? null : parseOrNull(declared);
+            Document fixed = declared == data ? null : parseOrNull(declared, "/" + name);
             if (fixed != null) {
                 return fixed.getDocumentElement();
             }
@@ -373,7 +377,8 @@ public final class OdfDocument implements Closeable {
             byte[] salvaged = SecureXml.refusedDoctype(e) ? null : XmlSalvage.salvage(data);
             if (salvaged != null && salvaged != data) {
                 damaged = true;
-                return SecureXml.parse(new ByteArrayInputStream(salvaged), "/" + name).getDocumentElement();
+                return SecureXml.parse(new ByteArrayInputStream(salvaged), "/" + name, XmlElements.documentElements())
+                        .getDocumentElement();
             }
             if (required || SecureXml.refusedDoctype(e)) {
                 throw new IOException("The document is damaged: " + name + " is not well-formed XML", e);
@@ -387,9 +392,9 @@ public final class OdfDocument implements Closeable {
         return declared == null ? data : declared;
     }
 
-    private static Document parseOrNull(byte[] data) throws IOException {
+    private static Document parseOrNull(byte[] data, String part) throws IOException {
         try {
-            return SecureXml.parse(new ByteArrayInputStream(data));
+            return SecureXml.parse(new ByteArrayInputStream(data), part, XmlElements.documentElements());
         } catch (IOException e) {
             if (spent(e)) {
                 throw e;
