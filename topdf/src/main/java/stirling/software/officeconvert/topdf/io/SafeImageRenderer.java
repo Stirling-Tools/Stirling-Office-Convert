@@ -23,6 +23,7 @@ import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.graphics.form.PDFormXObject;
 import org.apache.poi.hemf.draw.HemfImageRenderer;
 import org.apache.poi.hwmf.draw.HwmfImageRenderer;
+import org.apache.poi.hwmf.usermodel.HwmfPicture;
 import org.apache.poi.sl.draw.BitmapImageRenderer;
 import org.apache.poi.sl.draw.DrawConnectorShape;
 import org.apache.poi.sl.draw.DrawFactory;
@@ -171,7 +172,7 @@ public final class SafeImageRenderer implements ImageRenderer {
                 }
                 MetafileGuard.check(bytes, k == PictureDecoder.Kind.EMF, PictureDecoder.DECODE_PIXELS,
                         2 * PictureDecoder.DECODE_PIXELS);
-                next = k == PictureDecoder.Kind.EMF ? new HemfImageRenderer() : new HwmfImageRenderer();
+                next = k == PictureDecoder.Kind.EMF ? new HemfImageRenderer() : new MaskedWmfRenderer();
                 next.loadImage(bytes, contentType);
             }
             case PICT -> {
@@ -409,6 +410,39 @@ public final class SafeImageRenderer implements ImageRenderer {
         @Override
         public boolean drawImage(Graphics2D graphics, Rectangle2D anchor, Insets clip) {
             pict.draw(graphics, anchor);
+            return true;
+        }
+    }
+
+    private static final class MaskedWmfRenderer extends HwmfImageRenderer {
+
+        private HwmfPicture masked;
+
+        @Override
+        public void loadImage(byte[] data, String contentType) throws IOException {
+            super.loadImage(data, contentType);
+            masked = getGenericRecord() instanceof HwmfPicture p && Metafiles.hasMaskedBitmaps(p) ? p : null;
+        }
+
+        @Override
+        public boolean drawImage(Graphics2D graphics, Rectangle2D anchor) {
+            return drawImage(graphics, anchor, null);
+        }
+
+        @Override
+        public boolean drawImage(Graphics2D graphics, Rectangle2D anchor, Insets clip) {
+            if (masked == null) {
+                return super.drawImage(graphics, anchor, clip);
+            }
+            java.awt.Shape old = graphics.getClip();
+            if (clip != null) {
+                graphics.clip(anchor);
+            }
+            try {
+                Metafiles.drawWmf(masked, graphics, getOuterBounds(anchor, clip == null ? new Insets(0, 0, 0, 0) : clip));
+            } finally {
+                graphics.setClip(old);
+            }
             return true;
         }
     }
