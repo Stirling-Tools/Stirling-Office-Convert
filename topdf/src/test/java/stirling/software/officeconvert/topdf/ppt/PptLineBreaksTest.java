@@ -86,6 +86,12 @@ class PptLineBreaksTest {
         assertTrue(ink(spaces, true) > ink(spaces, false) + 20);
     }
 
+    @Test
+    void aLineOfOneTypedSpaceKeepsItsUnderline() throws IOException {
+        String space = LINE_BREAKS.charAt(0) + " " + LINE_BREAKS.charAt(0);
+        assertTrue(ink(space, true) > ink(space, false) + 4);
+    }
+
     private int ink(String middle, boolean decorated) throws IOException {
         byte[] ppt;
         try (HSLFSlideShow show = new HSLFSlideShow(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {

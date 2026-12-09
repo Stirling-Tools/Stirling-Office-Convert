@@ -7,7 +7,13 @@ import org.apache.poi.sl.draw.DrawTextParagraph;
 import org.apache.poi.sl.usermodel.TextParagraph;
 import org.apache.poi.sl.usermodel.TextRun;
 
-final class LineBreaks {
+public final class LineBreaks {
+
+    /**
+     * Fills the empty line between two consecutive breaks, which LineBreakMeasurer would otherwise collapse. A
+     * no-break space rather than a space, so a text drawer can tell it from a line of one typed space.
+     */
+    public static final String PADDING = "\u00A0";
 
     private LineBreaks() {}
 
@@ -20,7 +26,7 @@ final class LineBreaks {
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i);
             if (c == '\n' && last == '\n') {
-                out.append(' ');
+                out.append(PADDING);
             }
             out.append(c);
             last = c;

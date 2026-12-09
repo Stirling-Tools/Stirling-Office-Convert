@@ -30,6 +30,7 @@ import stirling.software.officeconvert.topdf.font.BidiRuns;
 import stirling.software.officeconvert.topdf.font.FontFace;
 import stirling.software.officeconvert.topdf.font.FontRun;
 import stirling.software.officeconvert.topdf.font.GlyphRun;
+import stirling.software.officeconvert.topdf.io.LineBreaks;
 import stirling.software.officeconvert.topdf.pdf.PdfCanvas;
 import stirling.software.officeconvert.topdf.pdf.TextStyle;
 
@@ -122,7 +123,7 @@ final class SlideText implements IPdfBoxGraphics2DFontTextDrawer {
             largest = Math.max(largest, size);
         }
         if (pieces.stream().allMatch(p -> p.text().isBlank() && !p.underline() && !p.strike())
-                || pieces.size() == 1 && pieces.get(0).text().equals(" ")) {
+                || pieces.size() == 1 && pieces.get(0).text().equals(LineBreaks.PADDING)) {
             return;
         }
         float pad = 2 * largest;
