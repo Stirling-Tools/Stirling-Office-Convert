@@ -44,12 +44,17 @@ import org.apache.poi.hslf.usermodel.HSLFTextParagraph;
 import org.apache.poi.hslf.usermodel.HSLFTextRun;
 import org.apache.poi.hslf.usermodel.HSLFTextShape;
 import org.apache.poi.poifs.filesystem.POIFSFileSystem;
+import org.apache.poi.sl.draw.DrawPaint;
+import org.apache.poi.sl.usermodel.ColorStyle;
+import org.apache.poi.sl.usermodel.PaintStyle;
 import org.apache.poi.sl.usermodel.Placeholder;
 import org.apache.poi.sl.usermodel.ShapeType;
 import org.apache.poi.util.LittleEndian;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import stirling.software.officeconvert.topdf.OfficeToPdf;
 import stirling.software.officeconvert.topdf.testing.Fixtures;
@@ -435,15 +440,16 @@ class PptSlideFixesTest {
         }
     }
 
-    @Test
-    void aShadeColourTableStartsAtTheFarEndForAFullFocus() throws IOException {
+    @ParameterizedTest
+    @ValueSource(ints = {4, 7})
+    void aFullFocusShadeColourTableKeepsItsStopPositions(int fillType) throws IOException {
         byte[] ppt = deck(p -> {
             HSLFSlide slide = p.createSlide();
             HSLFAutoShape r = new HSLFAutoShape(ShapeType.RECT);
             r.setAnchor(new Rectangle2D.Double(100, 100, 400, 200));
             r.setLineColor(null);
             HSLFFill f = r.getFill();
-            f.setFillType(7);
+            f.setFillType(fillType);
             f.setForegroundColor(Color.RED);
             f.setBackgroundColor(Color.BLUE);
             r.setEscherProperty(EscherPropertyTypes.FILL__FOCUS, 100);
@@ -451,7 +457,7 @@ class PptSlideFixesTest {
             table.setNumberOfElementsInArray(3);
             table.setNumberOfElementsInMemory(3);
             table.setSizeOfElements(8);
-            int[][] entries = {{0x0000FF, 0}, {0x00FF00, 0x4000}, {0xFF0000, 0x10000}};
+            int[][] entries = {{0x0000FF, 0}, {0x00FF00, 0x4000}, {0xFF0000, 0x10000}}; // red, green, blue
             for (int i = 0; i < entries.length; i++) {
                 byte[] e = new byte[8];
                 LittleEndian.putInt(e, 0, entries[i][0]);
@@ -462,13 +468,28 @@ class PptSlideFixesTest {
             r.getEscherOptRecord().sortProperties();
             slide.addShape(r);
         });
-        Path pdf = convert("shade-table.ppt", ppt);
+        try (HSLFSlideShow show = new HSLFSlideShow(new ByteArrayInputStream(ppt))) {
+            ShadeTables.apply(show);
+            HSLFAutoShape shape = (HSLFAutoShape) show.getSlides().get(0).getShapes().get(0);
+            PaintStyle.GradientPaint paint = (PaintStyle.GradientPaint) shape.getFillStyle().getPaint();
+            List<Color> colours = new ArrayList<>();
+            for (ColorStyle c : paint.getGradientColors()) {
+                colours.add(DrawPaint.applyColorTransform(c));
+            }
+            assertEquals(List.of(Color.RED, Color.GREEN, Color.BLUE), colours);
+            float[] fractions = paint.getGradientFractions();
+            assertEquals(3, fractions.length);
+            assertEquals(0f, fractions[0], 1e-4f);
+            assertEquals(0.25f, fractions[1], 1e-4f);
+            assertEquals(1f, fractions[2], 1e-4f);
+        }
+        Path pdf = convert("shade-table-" + fillType + ".ppt", ppt);
         try (PDDocument d = Loader.loadPDF(pdf.toFile())) {
             java.awt.image.BufferedImage img = new org.apache.pdfbox.rendering.PDFRenderer(d).renderImageWithDPI(0, 72);
             Color top = new Color(img.getRGB(300, 110));
             Color bottom = new Color(img.getRGB(300, 294));
-            assertTrue(top.getRed() > 120 && top.getRed() > top.getGreen(), "top " + top);
-            assertTrue(bottom.getGreen() > 200 && bottom.getRed() < 40 && bottom.getBlue() < 40, "bottom " + bottom);
+            assertTrue(top.getGreen() > 200 && top.getRed() < 40, "top " + top);
+            assertTrue(bottom.getBlue() > bottom.getGreen() && bottom.getRed() < 40, "bottom " + bottom);
         }
     }
 

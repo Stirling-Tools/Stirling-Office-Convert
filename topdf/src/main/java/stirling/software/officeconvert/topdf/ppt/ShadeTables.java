@@ -20,13 +20,13 @@ final class ShadeTables {
 
     private static final int MAX_DEPTH = 64;
 
+    private static final int SHADE = 4;
+
     private static final int LINEAR_SHADE = 7;
 
     private static final int FULL_FOCUS = 100;
 
     private static final int ENTRY = 8;
-
-    private static final int WHOLE = 0x10000;
 
     private ShadeTables() {}
 
@@ -72,10 +72,12 @@ final class ShadeTables {
         }
     }
 
+    // POI reverses only the colours of a full-focus shade table and keeps its positions, so the
+    // colours are pre-reversed here to cancel that.
     private static void fix(AbstractEscherOptRecord opt, Set<AbstractEscherOptRecord> done) {
         if (opt == null || !done.add(opt)
                 || !(opt.lookup(EscherPropertyTypes.FILL__FILLTYPE) instanceof EscherSimpleProperty type)
-                || type.getPropertyValue() != LINEAR_SHADE
+                || (type.getPropertyValue() != SHADE && type.getPropertyValue() != LINEAR_SHADE)
                 || !(opt.lookup(EscherPropertyTypes.FILL__FOCUS) instanceof EscherSimpleProperty focus)
                 || focus.getPropertyValue() != FULL_FOCUS
                 || !(opt.lookup(EscherPropertyTypes.FILL__SHADECOLORS) instanceof EscherArrayProperty table)) {
@@ -90,10 +92,9 @@ final class ShadeTables {
         reversed.setNumberOfElementsInMemory(n);
         reversed.setSizeOfElements(ENTRY);
         for (int i = 0; i < n; i++) {
-            byte[] from = table.getElement(n - 1 - i);
             byte[] to = new byte[ENTRY];
-            LittleEndian.putInt(to, 0, LittleEndian.getInt(from, 0));
-            LittleEndian.putInt(to, 4, WHOLE - LittleEndian.getInt(from, 4));
+            LittleEndian.putInt(to, 0, LittleEndian.getInt(table.getElement(n - 1 - i), 0));
+            LittleEndian.putInt(to, 4, LittleEndian.getInt(table.getElement(i), 4));
             reversed.setElement(i, to);
         }
         opt.removeEscherProperty(EscherPropertyTypes.FILL__SHADECOLORS);
