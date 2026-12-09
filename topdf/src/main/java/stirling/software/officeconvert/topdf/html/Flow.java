@@ -1477,7 +1477,10 @@ final class Flow {
             row.splits = false;
             row.height = Math.max(row.height, Math.min(drawnHeight, ctx.pageRoom()));
         }
-        t.columnWidths.add(width);
+        // the table renderer draws a cell's right border just past its column, Word's way; a CSS border lies
+        // inside the box, so the column stops a border short and the box ends where its width says
+        float spill = !look.rightToLeft && cell.right.visible() ? Math.min(cell.right.width(), width / 2) : 0;
+        t.columnWidths.add(width - spill);
         t.indent = frame.left() + marginLeft;
         if (look.rightToLeft) {
             t.rightToLeft = true;
