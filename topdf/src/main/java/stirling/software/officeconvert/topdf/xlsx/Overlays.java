@@ -327,7 +327,7 @@ final class Overlays {
             job.checkpoint();
             @SuppressWarnings("unchecked")
             List<CellRangeAddress> ranges = (List<CellRangeAddress>) x[1];
-            rule((CTCfRule) x[0], ranges, grid);
+            rule((CTCfRule) x[0], ranges, grid, job);
         }
     }
 
@@ -476,7 +476,8 @@ final class Overlays {
         return out;
     }
 
-    private void rule(CTCfRule rule, List<CellRangeAddress> ranges, Grid grid) {
+    private void rule(CTCfRule rule, List<CellRangeAddress> ranges, Grid grid, RenderJob job)
+            throws InterruptedIOException {
         String type = rule.getType() == null ? "" : rule.getType().toString();
         if (budget <= 0) {
             return;
@@ -495,11 +496,36 @@ final class Overlays {
                 if (d == null) {
                     return;
                 }
-                for (Value v : matches(rule, type, values)) {
+                List<Value> hits = type.equals("expression")
+                        ? expression(rule, ranges, grid, values, job) : matches(rule, type, values);
+                for (Value v : hits) {
                     over.merge(key(v.row, v.col), d, Delta::then);
                 }
             }
         }
+    }
+
+    private List<Value> expression(CTCfRule rule, List<CellRangeAddress> ranges, Grid grid, List<Value> values,
+            RenderJob job) throws InterruptedIOException {
+        List<Value> out = new ArrayList<>();
+        String[] f = rule.getFormulaArray();
+        CfFormula.Node node = f.length > 0 ? CfFormula.parse(f[0]) : null;
+        if (node == null || !grid.storedValuesComplete()) {
+            return out;
+        }
+        CellRangeAddress first = ranges.get(0);
+        CfFormula.Cells cells = grid::storedValue;
+        int count = 0;
+        for (Value v : values) {
+            if ((++count & 255) == 0) {
+                job.checkpoint();
+            }
+            Boolean hit = CfFormula.test(node, first.getFirstRow(), first.getFirstColumn(), v.row, v.col, cells);
+            if (Boolean.TRUE.equals(hit)) {
+                out.add(v);
+            }
+        }
+        return out;
     }
 
     private List<Value> matches(CTCfRule rule, String type, List<Value> values) {

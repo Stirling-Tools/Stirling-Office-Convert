@@ -295,6 +295,64 @@ class XlsxContentTest {
     }
 
     @Test
+    void conditionalFormatFormulasAreEvaluatedPerCell() throws Exception {
+        String styles = "<fonts count=\"1\"><font><sz val=\"11\"/><name val=\"Arial\"/></font></fonts><fills count=\"2\">"
+                + "<fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill>"
+                + "</fills><borders count=\"1\"><border/></borders><cellXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\""
+                + " fillId=\"0\" borderId=\"0\"/></cellXfs><dxfs count=\"1\"><dxf>"
+                + "<fill><patternFill><bgColor rgb=\"FFFFC7CE\"/></patternFill></fill></dxf></dxfs>";
+        String cf = "<conditionalFormatting sqref=\"A2:A7\"><cfRule type=\"expression\" dxfId=\"0\" priority=\"1\">"
+                + "<formula>AND(ISEVEN(ROW()),$B2&gt;30)</formula></cfRule></conditionalFormatting>";
+        StringBuilder data = new StringBuilder("<sheetData>");
+        for (int i = 2; i <= 7; i++) {
+            data.append("<row r=\"").append(i).append("\">").append(RawXlsx.inline("A" + i, "Item" + i))
+                    .append(RawXlsx.number("B" + i, 0, Integer.toString(i * 10))).append("</row>");
+        }
+        data.append("</sheetData>");
+        RawXlsx x = new RawXlsx().styles(styles).sheet("S", data + cf);
+        Path in = stirling.software.officeconvert.topdf.testing.Fixtures.write(dir, "cfx.xlsx", x.bytes());
+        Path out = dir.resolve("cfx.pdf");
+        stirling.software.officeconvert.topdf.OfficeToPdf.convert(in, out);
+        java.awt.image.BufferedImage img = page(out);
+        for (int i = 2; i <= 7; i++) {
+            int[] item = find(img, "Item" + i, out);
+            java.awt.Color c = at(img, item[0] - 2, item[1]);
+            boolean expected = i % 2 == 0 && i > 3;
+            assertEquals(expected, c.getGreen() < 220, "Item" + i + " " + c);
+        }
+    }
+
+    @Test
+    void conditionalFormatFormulasReadStoredValuesNotShownText() throws Exception {
+        String styles = "<numFmts count=\"1\"><numFmt numFmtId=\"164\" formatCode=\"&quot;pre &quot;@\"/></numFmts>"
+                + "<fonts count=\"1\"><font><sz val=\"11\"/><name val=\"Arial\"/></font></fonts><fills count=\"2\">"
+                + "<fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill>"
+                + "</fills><borders count=\"1\"><border/></borders><cellXfs count=\"3\"><xf numFmtId=\"0\" fontId=\"0\""
+                + " fillId=\"0\" borderId=\"0\"/><xf numFmtId=\"49\" fontId=\"0\" fillId=\"0\" borderId=\"0\""
+                + " applyNumberFormat=\"1\"/><xf numFmtId=\"164\" fontId=\"0\" fillId=\"0\" borderId=\"0\""
+                + " applyNumberFormat=\"1\"/></cellXfs><dxfs count=\"1\"><dxf>"
+                + "<fill><patternFill><bgColor rgb=\"FFFFC7CE\"/></patternFill></fill></dxf></dxfs>";
+        String cf = "<conditionalFormatting sqref=\"A2:A5\"><cfRule type=\"expression\" dxfId=\"0\" priority=\"1\">"
+                + "<formula>OR($B2=5,AND(NOT(ISBLANK($B2)),$B2=\"\"),$B2=\"abc\")</formula></cfRule>"
+                + "</conditionalFormatting>";
+        String data = "<sheetData><row r=\"2\">" + RawXlsx.inline("A2", "Item2") + RawXlsx.number("B2", 1, "5")
+                + "</row><row r=\"3\">" + RawXlsx.inline("A3", "Item3")
+                + "<c r=\"B3\" t=\"str\"><f>\"\"</f><v></v></c></row><row r=\"4\">" + RawXlsx.inline("A4", "Item4")
+                + "<c r=\"B4\" s=\"2\" t=\"inlineStr\"><is><t>abc</t></is></c></row><row r=\"5\">"
+                + RawXlsx.inline("A5", "Item5") + "</row></sheetData>";
+        RawXlsx x = new RawXlsx().styles(styles).sheet("S", data + cf);
+        Path in = stirling.software.officeconvert.topdf.testing.Fixtures.write(dir, "cfstored.xlsx", x.bytes());
+        Path out = dir.resolve("cfstored.pdf");
+        stirling.software.officeconvert.topdf.OfficeToPdf.convert(in, out);
+        java.awt.image.BufferedImage img = page(out);
+        for (int i = 2; i <= 5; i++) {
+            int[] item = find(img, "Item" + i, out);
+            java.awt.Color c = at(img, item[0] - 2, item[1]);
+            assertEquals(i < 5, c.getGreen() < 220, "Item" + i + " " + c);
+        }
+    }
+
+    @Test
     void extendedConditionalFormatsWithTheirOwnFormatAreApplied() throws Exception {
         String styles = "<fonts count=\"1\"><font><sz val=\"11\"/><name val=\"Arial\"/></font></fonts><fills count=\"2\">"
                 + "<fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill>"
@@ -388,6 +446,58 @@ class XlsxContentTest {
             java.awt.Color c = at(img, at[0] - 2, at[1]);
             assertEquals(word.equals("11") || word.equals("101"), c.getGreen() < 100, word + " " + c);
         }
+    }
+
+    @Test
+    void aStringFormulaHiddenByItsFormatKeepsItsStoredValue() throws Exception {
+        String styles = "<numFmts count=\"1\"><numFmt numFmtId=\"164\" formatCode=\";;;\"/></numFmts>"
+                + "<fonts count=\"1\"><font><sz val=\"11\"/><name val=\"Arial\"/></font></fonts><fills count=\"2\">"
+                + "<fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill>"
+                + "</fills><borders count=\"1\"><border/></borders><cellXfs count=\"2\"><xf numFmtId=\"0\" fontId=\"0\""
+                + " fillId=\"0\" borderId=\"0\"/><xf numFmtId=\"164\" fontId=\"0\" fillId=\"0\" borderId=\"0\""
+                + " applyNumberFormat=\"1\"/></cellXfs><dxfs count=\"1\"><dxf>"
+                + "<fill><patternFill><bgColor rgb=\"FFFFC7CE\"/></patternFill></fill></dxf></dxfs>";
+        String cf = "<conditionalFormatting sqref=\"A2:A3\"><cfRule type=\"expression\" dxfId=\"0\" priority=\"1\">"
+                + "<formula>$B2=\"\"</formula></cfRule></conditionalFormatting>";
+        String data = "<sheetData><row r=\"2\">" + RawXlsx.inline("A2", "Item2")
+                + "<c r=\"B2\" s=\"1\" t=\"str\"><f>\"abc\"</f><v>abc</v></c></row><row r=\"3\">"
+                + RawXlsx.inline("A3", "Item3") + "<c r=\"B3\" s=\"1\" t=\"str\"><f>\"\"</f><v></v></c></row></sheetData>";
+        RawXlsx x = new RawXlsx().styles(styles).sheet("S", data + cf);
+        Path in = stirling.software.officeconvert.topdf.testing.Fixtures.write(dir, "cfhidden.xlsx", x.bytes());
+        Path out = dir.resolve("cfhidden.pdf");
+        stirling.software.officeconvert.topdf.OfficeToPdf.convert(in, out);
+        java.awt.image.BufferedImage img = page(out);
+        for (int i = 2; i <= 3; i++) {
+            int[] item = find(img, "Item" + i, out);
+            java.awt.Color c = at(img, item[0] - 2, item[1]);
+            assertEquals(i == 3, c.getGreen() < 220, "Item" + i + " " + c);
+        }
+    }
+
+    @Test
+    void formulaRulesMatchNothingOnceStoredValuesOverflow() throws Exception {
+        String styles = "<fonts count=\"1\"><font><sz val=\"11\"/><name val=\"Arial\"/></font></fonts><fills count=\"2\">"
+                + "<fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill>"
+                + "</fills><borders count=\"1\"><border/></borders><cellXfs count=\"2\"><xf numFmtId=\"0\" fontId=\"0\""
+                + " fillId=\"0\" borderId=\"0\"/><xf numFmtId=\"49\" fontId=\"0\" fillId=\"0\" borderId=\"0\""
+                + " applyNumberFormat=\"1\"/></cellXfs><dxfs count=\"1\"><dxf>"
+                + "<fill><patternFill><bgColor rgb=\"FFFFC7CE\"/></patternFill></fill></dxf></dxfs>";
+        int last = 100_003;
+        String cf = "<conditionalFormatting sqref=\"A1\"><cfRule type=\"expression\" dxfId=\"0\" priority=\"1\">"
+                + "<formula>$B$" + last + "=\"5\"</formula></cfRule></conditionalFormatting>";
+        StringBuilder data = new StringBuilder("<sheetData><row r=\"1\">" + RawXlsx.inline("A1", "Item1") + "</row>");
+        for (int r = 2; r <= last; r++) {
+            data.append("<row r=\"").append(r).append("\" hidden=\"1\">").append(RawXlsx.number("B" + r, 1, "5"))
+                    .append("</row>");
+        }
+        RawXlsx x = new RawXlsx().styles(styles).sheet("S", data + "</sheetData>" + cf);
+        Path in = stirling.software.officeconvert.topdf.testing.Fixtures.write(dir, "cfoverflow.xlsx", x.bytes());
+        Path out = dir.resolve("cfoverflow.pdf");
+        stirling.software.officeconvert.topdf.OfficeToPdf.convert(in, out);
+        java.awt.image.BufferedImage img = page(out);
+        int[] item = find(img, "Item1", out);
+        java.awt.Color c = at(img, item[0] - 2, item[1]);
+        assertTrue(c.getGreen() > 240, "a number past the limit compared as text: " + c);
     }
 
     @Test
