@@ -10,6 +10,7 @@ import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
+import java.awt.image.DataBufferByte;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -211,6 +212,44 @@ class PptRendererTest {
         assertEquals(195, c.getRed(), 12, c.toString());
         assertEquals(c.getRed(), c.getBlue(), 2, c.toString());
         assertEquals(Color.RED.getRGB(), page.getRGB(500, 200));
+    }
+
+    @Test
+    void aGreyPictureKeepsItsSamplesThroughTheLevels() throws IOException {
+        BufferedImage grey = new BufferedImage(20, 20, BufferedImage.TYPE_BYTE_GRAY);
+        Arrays.fill(((DataBufferByte) grey.getRaster().getDataBuffer()).getData(), (byte) 128);
+        byte[] png;
+        try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            ImageIO.write(grey, "png", out);
+            png = out.toByteArray();
+        }
+        byte[] ppt = deck(p -> {
+            HSLFPictureShape pic = p.createSlide().createPicture(picture(p, png, PictureType.PNG));
+            pic.setAnchor(new Rectangle2D.Double(100, 100, 200, 200));
+            pic.setEscherProperty(EscherPropertyTypes.BLIP__CONTRASTSETTING, 0x8000);
+        });
+        Color c = new Color(convert("grey.ppt", ppt).render(0).getRGB(200, 200));
+        assertEquals(128, c.getRed(), 3, c.toString());
+        assertEquals(c.getRed(), c.getBlue(), 2, c.toString());
+    }
+
+    @Test
+    void increasedContrastStretchesThePictureAroundItsBrightness() throws IOException {
+        byte[] ppt = deck(p -> {
+            HSLFSlide slide = p.createSlide();
+            int x = 100;
+            for (Color fill : List.of(new Color(100, 100, 100), new Color(150, 150, 150))) {
+                HSLFPictureShape pic = slide.createPicture(picture(p, Fixtures.png(20, 20, fill), PictureType.PNG));
+                pic.setAnchor(new Rectangle2D.Double(x, 100, 200, 200));
+                pic.setEscherProperty(EscherPropertyTypes.BLIP__CONTRASTSETTING, 0x20000);
+                pic.setEscherProperty(EscherPropertyTypes.BLIP__BRIGHTNESSSETTING, 0x2000);
+                x += 300;
+            }
+        });
+        BufferedImage page = convert("contrast.ppt", ppt).render(0);
+        // slope 2 about an offset of 128 + 255 * 0.25 / 1.25 = 179
+        assertEquals(123, new Color(page.getRGB(200, 200)).getRed(), 3);
+        assertEquals(223, new Color(page.getRGB(500, 200)).getRed(), 3);
     }
 
     private static byte[] photo(int w, int h) {
