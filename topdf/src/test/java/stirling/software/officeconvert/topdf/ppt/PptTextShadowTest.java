@@ -1,6 +1,7 @@
 package stirling.software.officeconvert.topdf.ppt;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Color;
@@ -10,6 +11,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 
@@ -161,5 +163,35 @@ class PptTextShadowTest {
         FontFace face = FontLibrary.of(List.of(fonts)).find("Wingdings", false, false);
         assertTrue(face.symbolFit(0xF0A7) != null, face.family());
         shadowMatchesText("", "Wingdings", false, false, isolated(fonts));
+    }
+
+    @Test
+    void aLongSyntheticBoldLineCastsItsShadowQuickly() throws IOException {
+        Path fonts = Files.createDirectories(dir.resolve("long-bold"));
+        Files.write(fonts.resolve("Plain.ttf"), TestFonts.renamed("Shadow Plain"));
+        byte[] ppt;
+        try (HSLFSlideShow show = new HSLFSlideShow(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            HSLFTextBox box = show.createSlide().createTextBox();
+            box.setText("The quick brown fox jumps over the lazy dog. ".repeat(9));
+            box.setWordWrap(false);
+            box.setAnchor(new Rectangle2D.Double(20, 100, 680, 40));
+            for (HSLFTextParagraph p : box.getTextParagraphs()) {
+                for (HSLFTextRun r : p.getTextRuns()) {
+                    r.setFontSize(8.0);
+                    r.setFontFamily("Shadow Plain");
+                    r.setBold(true);
+                    r.setShadowed(true);
+                }
+            }
+            show.write(out);
+            ppt = out.toByteArray();
+        }
+        Path in = dir.resolve("long.ppt");
+        Files.write(in, ppt);
+        Path pdf = dir.resolve("long.pdf");
+        assertTimeoutPreemptively(Duration.ofSeconds(10), () -> OfficeToPdf.convert(in, pdf, isolated(fonts)));
+        try (PDDocument d = Loader.loadPDF(pdf.toFile())) {
+            assertTrue(new PDFTextStripper().getText(d).contains("lazy dog"));
+        }
     }
 }

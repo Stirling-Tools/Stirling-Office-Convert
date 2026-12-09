@@ -197,9 +197,7 @@ final class SlideText implements IPdfBoxGraphics2DFontTextDrawer {
                         at += g.width(p.size()) * th;
                     } else {
                         for (FontRun r : job.fonts().runs((String) part, p.face())) {
-                            Path2D path = new Path2D.Float();
-                            at = chars(path, r.text(), r.face(), p.size(), th, at, baseline);
-                            outline.append(bolded(path, r.face(), p.size()), false);
+                            at = chars(outline, r.text(), r.face(), p.size(), th, at, baseline);
                         }
                     }
                 }
@@ -217,19 +215,20 @@ final class SlideText implements IPdfBoxGraphics2DFontTextDrawer {
             float baseline) {
         float scale = size / face.unitsPerEm();
         float skew = face.syntheticItalic() ? PdfCanvas.ITALIC_SKEW : 0;
+        float w = emboldening(face, size);
         for (int i = 0; i < text.length(); ) {
             int cp = text.codePointAt(i);
             int glyph = face.covers(cp) ? face.glyph(cp) : 0;
             Shape g = glyph > 0 ? face.glyphOutline(glyph) : null;
             float[] fit = g != null && face.symbolStandIn() ? face.symbolFit(cp) : null;
             if (fit != null) {
-                out.append(new AffineTransform(fit[0] * th * scale, 0, -skew * fit[1] * scale, fit[1] * scale,
+                out.append(bolded(new AffineTransform(fit[0] * th * scale, 0, -skew * fit[1] * scale, fit[1] * scale,
                         pen + fit[2] * size * th + skew * fit[3] * size, baseline - fit[3] * size)
-                        .createTransformedShape(g), false);
+                        .createTransformedShape(g), w), false);
             } else if (g != null) {
                 float sx = scale * th * (face.scaledPerGlyph() ? face.glyphScale(cp) : face.glyphStretch());
-                out.append(new AffineTransform(sx, 0, -skew * scale, scale, pen, baseline).createTransformedShape(g),
-                        false);
+                out.append(bolded(new AffineTransform(sx, 0, -skew * scale, scale, pen, baseline)
+                        .createTransformedShape(g), w), false);
             }
             pen += face.advance(cp, size) * th;
             i += Character.charCount(cp);
@@ -241,25 +240,32 @@ final class SlideText implements IPdfBoxGraphics2DFontTextDrawer {
         FontFace face = run.face();
         float scale = size / face.unitsPerEm();
         float skew = face.syntheticItalic() ? PdfCanvas.ITALIC_SKEW : 0;
+        float w = emboldening(face, size);
         Path2D out = new Path2D.Float();
         for (int i = 0; i < run.size(); i++) {
             Shape g = run.glyph(i) > 0 ? face.glyphOutline(run.glyph(i)) : null;
             if (g != null) {
                 float gy = run.y(i) * scale;
-                out.append(new AffineTransform(scale * th * run.stretch(), 0, -skew * scale, scale,
-                        x + run.x(i) * scale * th + skew * gy, baseline - gy).createTransformedShape(g), false);
+                out.append(bolded(new AffineTransform(scale * th * run.stretch(), 0, -skew * scale, scale,
+                        x + run.x(i) * scale * th + skew * gy, baseline - gy).createTransformedShape(g), w), false);
             }
         }
-        return bolded(out, face, size);
+        return out;
     }
 
-    private static Shape bolded(Path2D path, FontFace face, float size) {
-        float w = size * ((face.syntheticBold() ? PdfCanvas.BOLD_STROKE : 0) + face.embolden());
+    private static float emboldening(FontFace face, float size) {
+        return size * ((face.syntheticBold() ? PdfCanvas.BOLD_STROKE : 0) + face.embolden());
+    }
+
+    // One glyph at a time: an Area union costs far more than linear in its outline length, so a
+    // whole line's union runs into seconds. Filling and stroking the glyph in one paint is no
+    // substitute, as the half-transparent shadow would darken where fill and stroke overlap.
+    private static Shape bolded(Shape glyph, float w) {
         if (!(w > 0)) {
-            return path;
+            return glyph;
         }
-        Area area = new Area(path);
-        area.add(new Area(new BasicStroke(w, BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND).createStrokedShape(path)));
+        Area area = new Area(glyph);
+        area.add(new Area(new BasicStroke(w, BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND).createStrokedShape(glyph)));
         return area;
     }
 
