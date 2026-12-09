@@ -147,15 +147,8 @@ final class Fields {
         if ((bits & 3) != 1) {
             return null;
         }
-        int state = (bits >> 2) & 0x1F;
-        if (state == 25) {
-            try {
-                state = new FFData(data, at).getDefaultDropDownItemIndex();
-            } catch (RuntimeException e) {
-                return null;
-            }
-        }
-        return state == 1 ? "\u2612" : "\u2610";
+        // MS-DOC FFData: iRes 25 is an undefined state, shown unchecked whatever wDef says.
+        return ((bits >> 2) & 0x1F) == 1 ? "\u2612" : "\u2610";
     }
 
     static int checkBoxSize(Frame f, byte[] data) {

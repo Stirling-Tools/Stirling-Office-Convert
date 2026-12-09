@@ -34,6 +34,17 @@ class DocFormCheckboxTest {
     }
 
     @Test
+    void anUndefinedCheckBoxIsUncheckedWhateverItsDefault() throws IOException {
+        ByteBuffer data = ByteBuffer.wrap(formData(false)).order(ByteOrder.LITTLE_ENDIAN);
+        data.putShort(0x48, (short) (1 | 25 << 2)).putShort(0x52, (short) 1);
+        byte[] doc = new WordFixture().data(data.array()).para(List.of(WordFixture.run("Agree "),
+                WordFixture.run("\u0013", Sprms.special(), Sprms.u32(0x6A03, 0)), WordFixture.run(" FORMCHECKBOX "),
+                WordFixture.run("\u0015", Sprms.special()), WordFixture.run(" end")), 0).build();
+        String xml = DocTest.body(doc);
+        assertTrue(xml.contains("☐") && !xml.contains("☒"), xml);
+    }
+
+    @Test
     void aFixedSizeCheckBoxTakesItsOwnSize() throws IOException {
         ByteBuffer data = ByteBuffer.wrap(formData(true)).order(ByteOrder.LITTLE_ENDIAN);
         data.putShort(0x48, (short) (data.getShort(0x48) | 0x400)).putShort(0x4C, (short) 40);

@@ -77,6 +77,30 @@ class DocxTocHyperlinkTest {
         }
     }
 
+    @Test
+    void aSimpleTableOfContentsFieldDropsTheHyperlinkStyleToo() throws IOException {
+        String body = "<w:p><w:fldSimple w:instr=\" TOC \\o &quot;1-3&quot; \\h \">" + link("Contents")
+                + "</w:fldSimple></w:p><w:p>" + link("Elsewhere") + "</w:p>";
+        String style = "<w:style w:type=\"character\" w:styleId=\"Hyperlink\"><w:name w:val=\"Hyperlink\"/>"
+                + "<w:rPr><w:color w:val=\"0000FF\"/><w:u w:val=\"single\"/></w:rPr></w:style>";
+        DocxDoc.Rendered r = DocxDoc.render(dir, "tocsimple", new DocxDoc().styles(style).body(body).bytes());
+        float toc = -1;
+        float other = -1;
+        for (DocxDoc.Word w : r.words()) {
+            if (w.text().startsWith("Contents")) {
+                toc = w.y();
+            } else if (w.text().startsWith("Elsewhere")) {
+                other = w.y();
+            }
+        }
+        assertTrue(toc > 0 && other > 0, toc + " " + other);
+        try (PDDocument d = Loader.loadPDF(r.pdf().toFile())) {
+            BufferedImage img = new PDFRenderer(d).renderImageWithDPI(0, 72);
+            assertEquals(0, blue(img, toc));
+            assertTrue(blue(img, other) > 20);
+        }
+    }
+
     private static int blue(BufferedImage img, float baseline) {
         int n = 0;
         for (int y = Math.max(0, (int) baseline - 24); y < Math.min(img.getHeight(), (int) baseline + 6); y++) {

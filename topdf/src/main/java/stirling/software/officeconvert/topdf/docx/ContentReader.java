@@ -33,6 +33,10 @@ final class ContentReader {
 
     private final Deque<FieldState> fields = new ArrayDeque<>();
 
+    // A w:fldSimple TOC pushes no FieldState, so its scope is counted here for inTocResult.
+
+    private int simpleTocDepth;
+
     private final DrawingReader drawings;
 
     private int depth;
@@ -242,6 +246,9 @@ final class ContentReader {
     }
 
     private boolean inTocResult() {
+        if (simpleTocDepth > 0) {
+            return true;
+        }
         for (FieldState f : fields) {
             if (f.separated && "TOC".equals(f.name)) {
                 return true;
@@ -523,7 +530,17 @@ final class ContentReader {
                 return;
             }
         }
-        inline(k.kids, out, paraRun, inner != null ? inner : link);
+        boolean toc = name.equals("TOC");
+        if (toc) {
+            simpleTocDepth++;
+        }
+        try {
+            inline(k.kids, out, paraRun, inner != null ? inner : link);
+        } finally {
+            if (toc) {
+                simpleTocDepth--;
+            }
+        }
     }
 
     private static RunProps boxProps(FieldState f) {
