@@ -22,6 +22,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Random;
 import java.util.function.Consumer;
@@ -38,8 +39,12 @@ import org.apache.pdfbox.rendering.PDFRenderer;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.apache.pdfbox.text.TextPosition;
 import org.apache.poi.ddf.EscherComplexProperty;
+import org.apache.poi.ddf.EscherContainerRecord;
 import org.apache.poi.ddf.EscherPropertyTypes;
+import org.apache.poi.ddf.EscherRecord;
+import org.apache.poi.ddf.EscherSimpleProperty;
 import org.apache.poi.hslf.usermodel.HSLFAutoShape;
+import org.apache.poi.hslf.usermodel.HSLFLine;
 import org.apache.poi.hslf.usermodel.HSLFObjectShape;
 import org.apache.poi.hslf.usermodel.HSLFPictureData;
 import org.apache.poi.hslf.usermodel.HSLFPictureShape;
@@ -245,6 +250,159 @@ class PptRendererTest {
         for (int i = 1; i < glyphs.size(); i++) {
             assertTrue(glyphs.get(i).getX() > glyphs.get(i - 1).getX(), "glyphs run left to right");
         }
+    }
+
+    @Test
+    void aPatternFilledLineIsStrokedWithItsPattern() throws IOException {
+        BufferedImage checker = new BufferedImage(8, 8, BufferedImage.TYPE_BYTE_BINARY);
+        for (int y = 0; y < 8; y++) {
+            for (int x = 0; x < 8; x++) {
+                checker.setRGB(x, y, (x + y) % 2 == 0 ? 0xFFFFFF : 0);
+            }
+        }
+        ByteArrayOutputStream bmp = new ByteArrayOutputStream();
+        ImageIO.write(checker, "bmp", bmp);
+        Converted c = convert("pattern.ppt", deck(p -> {
+            HSLFPictureData pattern = picture(p, bmp.toByteArray(), PictureType.DIB);
+            HSLFLine line = new HSLFLine();
+            line.setAnchor(new Rectangle2D.Double(100, 200, 400, 0));
+            line.setLineColor(Color.RED);
+            line.setLineBackgroundColor(Color.WHITE);
+            line.setLineWidth(12);
+            line.getEscherOptRecord().addEscherProperty(new EscherSimpleProperty(EscherPropertyTypes.LINESTYLE__LINETYPE, 1));
+            line.getEscherOptRecord().addEscherProperty(new EscherSimpleProperty(EscherPropertyTypes.LINESTYLE__FILLBLIP,
+                    pattern.getIndex()));
+            line.getEscherOptRecord().sortProperties();
+            p.createSlide().addShape(line);
+        }));
+        BufferedImage page = c.render(0);
+        int red = 0;
+        int light = 0;
+        for (int x = 150; x < 450; x++) {
+            Color px = new Color(page.getRGB(x, 200));
+            if (px.getRed() > 200 && px.getGreen() < 80) {
+                red++;
+            } else if (px.getGreen() > 120) {
+                light++;
+            }
+        }
+        assertTrue(red > 30 && light > 30, red + " red, " + light + " light");
+    }
+
+    @Test
+    void aLinePatternIsFoundThroughItsBlipStoreEntry() throws IOException {
+        BufferedImage blank = new BufferedImage(8, 8, BufferedImage.TYPE_BYTE_BINARY);
+        BufferedImage checker = new BufferedImage(8, 8, BufferedImage.TYPE_BYTE_BINARY);
+        for (int y = 0; y < 8; y++) {
+            for (int x = 0; x < 8; x++) {
+                blank.setRGB(x, y, 0xFFFFFF);
+                checker.setRGB(x, y, (x + y) % 2 == 0 ? 0xFFFFFF : 0);
+            }
+        }
+        ByteArrayOutputStream blankBmp = new ByteArrayOutputStream();
+        ImageIO.write(blank, "bmp", blankBmp);
+        ByteArrayOutputStream checkerBmp = new ByteArrayOutputStream();
+        ImageIO.write(checker, "bmp", checkerBmp);
+        Converted c = convert("store.ppt", deck(p -> {
+            picture(p, blankBmp.toByteArray(), PictureType.DIB);
+            picture(p, checkerBmp.toByteArray(), PictureType.DIB);
+            EscherContainerRecord store = p.getDocumentRecord().getPPDrawingGroup().getDggContainer()
+                    .getChildById(EscherContainerRecord.BSTORE_CONTAINER);
+            List<EscherRecord> entries = new ArrayList<>(store.getChildRecords());
+            Collections.reverse(entries);
+            store.setChildRecords(entries);
+            HSLFLine line = new HSLFLine();
+            line.setAnchor(new Rectangle2D.Double(100, 200, 400, 0));
+            line.setLineColor(Color.RED);
+            line.setLineBackgroundColor(Color.WHITE);
+            line.setLineWidth(12);
+            line.getEscherOptRecord().addEscherProperty(new EscherSimpleProperty(EscherPropertyTypes.LINESTYLE__LINETYPE, 1));
+            line.getEscherOptRecord().addEscherProperty(new EscherSimpleProperty(EscherPropertyTypes.LINESTYLE__FILLBLIP, 1));
+            line.getEscherOptRecord().sortProperties();
+            p.createSlide().addShape(line);
+        }));
+        BufferedImage page = c.render(0);
+        int red = 0;
+        int light = 0;
+        for (int x = 150; x < 450; x++) {
+            Color px = new Color(page.getRGB(x, 200));
+            if (px.getRed() > 200 && px.getGreen() < 80) {
+                red++;
+            } else if (px.getGreen() > 120) {
+                light++;
+            }
+        }
+        assertTrue(red > 30 && light > 30, red + " red, " + light + " light");
+    }
+
+    @Test
+    void aLinePatternDrawsItsLightPixelsInTheLineColour() throws IOException {
+        BufferedImage fivePercent = new BufferedImage(8, 8, BufferedImage.TYPE_BYTE_BINARY);
+        fivePercent.setRGB(0, 0, 0xFFFFFF);
+        fivePercent.setRGB(4, 4, 0xFFFFFF);
+        ByteArrayOutputStream bmp = new ByteArrayOutputStream();
+        ImageIO.write(fivePercent, "bmp", bmp);
+        int[] counts = patternLineColours(bmp.toByteArray());
+        int red = counts[0];
+        int light = counts[1];
+        assertTrue(red > 0 && light > 3 * red, red + " red, " + light + " light");
+    }
+
+    @Test
+    void anUndecodableLinePatternFallsBackToAPlainLine() throws IOException {
+        byte[] noise = new byte[256];
+        new Random(226).nextBytes(noise);
+        int[] counts = patternLineColours(noise);
+        int red = counts[0];
+        int light = counts[1];
+        assertTrue(red > 0 && light == 0, red + " red, " + light + " light");
+    }
+
+    @Test
+    void anOversizedLinePatternFallsBackToAPlainLine() throws IOException {
+        BufferedImage big = new BufferedImage(128, 128, BufferedImage.TYPE_BYTE_BINARY);
+        for (int y = 0; y < 128; y++) {
+            for (int x = 0; x < 128; x++) {
+                big.setRGB(x, y, (x + y) % 2 == 0 ? 0xFFFFFF : 0);
+            }
+        }
+        ByteArrayOutputStream bmp = new ByteArrayOutputStream();
+        ImageIO.write(big, "bmp", bmp);
+        int[] counts = patternLineColours(bmp.toByteArray());
+        int red = counts[0];
+        int light = counts[1];
+        assertTrue(red > 0 && light == 0, red + " red, " + light + " light");
+    }
+
+    /** Red and light pixel counts across the band of a 12pt red-on-white pattern line drawn with {@code blip}. */
+    private int[] patternLineColours(byte[] blip) throws IOException {
+        Converted c = convert("pattern.ppt", deck(p -> {
+            HSLFPictureData pattern = picture(p, blip, PictureType.DIB);
+            HSLFLine line = new HSLFLine();
+            line.setAnchor(new Rectangle2D.Double(100, 200, 400, 0));
+            line.setLineColor(Color.RED);
+            line.setLineBackgroundColor(Color.WHITE);
+            line.setLineWidth(12);
+            line.getEscherOptRecord().addEscherProperty(new EscherSimpleProperty(EscherPropertyTypes.LINESTYLE__LINETYPE, 1));
+            line.getEscherOptRecord().addEscherProperty(new EscherSimpleProperty(EscherPropertyTypes.LINESTYLE__FILLBLIP,
+                    pattern.getIndex()));
+            line.getEscherOptRecord().sortProperties();
+            p.createSlide().addShape(line);
+        }));
+        BufferedImage page = c.render(0);
+        int red = 0;
+        int light = 0;
+        for (int y = 196; y <= 204; y++) {
+            for (int x = 150; x < 450; x++) {
+                Color px = new Color(page.getRGB(x, y));
+                if (px.getRed() > 200 && px.getGreen() < 80) {
+                    red++;
+                } else if (px.getGreen() > 120) {
+                    light++;
+                }
+            }
+        }
+        return new int[] {red, light};
     }
 
     @Test

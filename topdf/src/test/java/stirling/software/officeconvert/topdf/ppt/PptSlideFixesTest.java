@@ -402,6 +402,54 @@ class PptSlideFixesTest {
     }
 
     @Test
+    void aLinearShadeRunsFromEdgeToEdgeOfItsShape() throws IOException {
+        byte[] ppt = deck(p -> {
+            HSLFSlide slide = p.createSlide();
+            HSLFAutoShape r = new HSLFAutoShape(ShapeType.RECT);
+            r.setAnchor(new Rectangle2D.Double(100, 100, 400, 200));
+            r.setLineColor(null);
+            HSLFFill f = r.getFill();
+            f.setFillType(7);
+            f.setForegroundColor(Color.RED);
+            f.setBackgroundColor(Color.BLUE);
+            r.setEscherProperty(EscherPropertyTypes.FILL__FOCUS, 100);
+            slide.addShape(r);
+        });
+        Path pdf = convert("shade-extent.ppt", ppt);
+        try (PDDocument d = Loader.loadPDF(pdf.toFile())) {
+            java.awt.image.BufferedImage img = new org.apache.pdfbox.rendering.PDFRenderer(d).renderImageWithDPI(0, 72);
+            Color top = new Color(img.getRGB(300, 102));
+            Color bottom = new Color(img.getRGB(300, 297));
+            assertTrue(top.getRed() > 230 && top.getBlue() < 30, "top " + top);
+            assertTrue(bottom.getBlue() > 230 && bottom.getRed() < 30, "bottom " + bottom);
+        }
+    }
+
+    @Test
+    void aShadeAngledBackwardsRunsTheWayPowerPointDrawsIt() throws IOException {
+        byte[] ppt = deck(p -> {
+            HSLFSlide slide = p.createSlide();
+            HSLFAutoShape r = new HSLFAutoShape(ShapeType.RECT);
+            r.setAnchor(new Rectangle2D.Double(100, 100, 400, 200));
+            r.setLineColor(null);
+            HSLFFill f = r.getFill();
+            f.setFillType(7);
+            f.setForegroundColor(Color.RED);
+            f.setBackgroundColor(Color.BLUE);
+            r.setEscherProperty(EscherPropertyTypes.FILL__ANGLE, -90 << 16);
+            r.setEscherProperty(EscherPropertyTypes.FILL__FOCUS, 100);
+            slide.addShape(r);
+        });
+        Path pdf = convert("shade-angle.ppt", ppt);
+        try (PDDocument d = Loader.loadPDF(pdf.toFile())) {
+            java.awt.image.BufferedImage img = new org.apache.pdfbox.rendering.PDFRenderer(d).renderImageWithDPI(0, 72);
+            Color left = new Color(img.getRGB(110, 200));
+            Color right = new Color(img.getRGB(490, 200));
+            assertTrue(left.getRed() > left.getBlue() && right.getBlue() > right.getRed(), left + " " + right);
+        }
+    }
+
+    @Test
     @Timeout(20)
     void manyShadedShapesStayCheapAndSmall() throws IOException {
         byte[] ppt = deck(p -> {

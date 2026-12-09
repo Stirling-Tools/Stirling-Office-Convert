@@ -1,30 +1,49 @@
 package stirling.software.officeconvert.topdf.io;
 
+import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Graphics2D;
 import java.awt.Insets;
+import java.awt.LinearGradientPaint;
+import java.awt.Paint;
 import java.awt.RenderingHints;
+import java.awt.TexturePaint;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Dimension2D;
 import java.awt.geom.Path2D;
+import java.awt.geom.Point2D;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InterruptedIOException;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.WeakHashMap;
 import java.util.function.Consumer;
 
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.graphics.form.PDFormXObject;
+import org.apache.poi.ddf.AbstractEscherOptRecord;
+import org.apache.poi.ddf.EscherBSERecord;
+import org.apache.poi.ddf.EscherContainerRecord;
+import org.apache.poi.ddf.EscherPropertyTypes;
+import org.apache.poi.ddf.EscherSimpleProperty;
 import org.apache.poi.hemf.draw.HemfImageRenderer;
+import org.apache.poi.hslf.usermodel.HSLFPictureData;
+import org.apache.poi.hslf.usermodel.HSLFSimpleShape;
+import org.apache.poi.hslf.usermodel.HSLFSlideShow;
 import org.apache.poi.hwmf.draw.HwmfImageRenderer;
 import org.apache.poi.sl.draw.BitmapImageRenderer;
 import org.apache.poi.sl.draw.DrawConnectorShape;
 import org.apache.poi.sl.draw.DrawFactory;
 import org.apache.poi.sl.draw.DrawFreeformShape;
+import org.apache.poi.sl.draw.DrawPaint;
 import org.apache.poi.sl.draw.DrawShape;
 import org.apache.poi.sl.draw.DrawTextBox;
 import org.apache.poi.sl.draw.DrawTextShape;
@@ -37,6 +56,8 @@ import org.apache.poi.sl.draw.geom.Outline;
 import org.apache.poi.sl.draw.geom.PathIf;
 import org.apache.poi.sl.usermodel.ConnectorShape;
 import org.apache.poi.sl.usermodel.FreeformShape;
+import org.apache.poi.sl.usermodel.PaintStyle;
+import org.apache.poi.sl.usermodel.PlaceableShape;
 import org.apache.poi.sl.usermodel.Shape;
 import org.apache.poi.sl.usermodel.Sheet;
 import org.apache.poi.sl.usermodel.SimpleShape;
@@ -404,6 +425,11 @@ public final class SafeImageRenderer implements ImageRenderer {
         public DrawTextBox getDrawable(TextBox<?, ?> shape) {
             return new DrawTextBox(shape) {
                 @Override
+                protected Paint getLinePaint(Graphics2D graphics) {
+                    return patterned(getShape(), super.getLinePaint(graphics));
+                }
+
+                @Override
                 protected Collection<Outline> computeOutlines(Graphics2D graphics) {
                     return outlines(getShape(), graphics);
                 }
@@ -413,6 +439,11 @@ public final class SafeImageRenderer implements ImageRenderer {
         @Override
         public DrawFreeformShape getDrawable(FreeformShape<?, ?> shape) {
             return new DrawFreeformShape(shape) {
+                @Override
+                protected Paint getLinePaint(Graphics2D graphics) {
+                    return patterned(getShape(), super.getLinePaint(graphics));
+                }
+
                 @Override
                 protected Collection<Outline> computeOutlines(Graphics2D graphics) {
                     return outlines(getShape(), graphics);
@@ -424,6 +455,11 @@ public final class SafeImageRenderer implements ImageRenderer {
         public DrawTextShape getDrawable(TextShape<?, ?> shape) {
             return new DrawTextShape(shape) {
                 @Override
+                protected Paint getLinePaint(Graphics2D graphics) {
+                    return patterned(getShape(), super.getLinePaint(graphics));
+                }
+
+                @Override
                 protected Collection<Outline> computeOutlines(Graphics2D graphics) {
                     return outlines(getShape(), graphics);
                 }
@@ -434,10 +470,166 @@ public final class SafeImageRenderer implements ImageRenderer {
         public DrawConnectorShape getDrawable(ConnectorShape<?, ?> shape) {
             return new DrawConnectorShape(shape) {
                 @Override
+                protected Paint getLinePaint(Graphics2D graphics) {
+                    return patterned(getShape(), super.getLinePaint(graphics));
+                }
+
+                @Override
                 protected Collection<Outline> computeOutlines(Graphics2D graphics) {
                     return outlines(getShape(), graphics);
                 }
             };
+        }
+
+        @Override
+        public DrawPaint getPaint(PlaceableShape<?, ?> shape) {
+            return new DrawPaint(shape) {
+                @Override
+                protected Paint createLinearGradientPaint(PaintStyle.GradientPaint fill, Graphics2D graphics) {
+                    Paint plain = super.createLinearGradientPaint(fill, graphics);
+                    float[] stops = fill.getGradientFractions();
+                    return stops == null || stops.length != 2 ? plain
+                            : spanned(plain, DrawShape.getAnchor(graphics, shape));
+                }
+            };
+        }
+
+        private static Paint spanned(Paint paint, Rectangle2D anchor) {
+            if (!(paint instanceof LinearGradientPaint p) || anchor == null) {
+                return paint;
+            }
+            double dx = p.getEndPoint().getX() - p.getStartPoint().getX();
+            double dy = p.getEndPoint().getY() - p.getStartPoint().getY();
+            double length = Math.hypot(dx, dy);
+            if (!(length > 0)) {
+                return paint;
+            }
+            double ux = dx / length;
+            double uy = dy / length;
+            double half = (Math.abs(anchor.getWidth() * ux) + Math.abs(anchor.getHeight() * uy)) / 2;
+            if (!(half > 0) || Double.isInfinite(half)) {
+                return paint;
+            }
+            Point2D start = new Point2D.Double(anchor.getCenterX() - ux * half, anchor.getCenterY() - uy * half);
+            Point2D end = new Point2D.Double(anchor.getCenterX() + ux * half, anchor.getCenterY() + uy * half);
+            return new LinearGradientPaint(start, end, p.getFractions(), p.getColors(), p.getCycleMethod(),
+                    p.getColorSpace(), p.getTransform());
+        }
+
+        private static final int PATTERN_LINE = 1;
+
+        private static final int MAX_PATTERN_PIXELS = 4096;
+
+        private static final double PATTERN_PIXEL = 0.75;
+
+        // Failures are cached too, so a broken or oversized blip is decoded once rather than on every line draw.
+        private static final Map<HSLFPictureData, Optional<PatternMask>> PATTERNS = new WeakHashMap<>();
+
+        /** Pattern blip pixels; {@code foreground} is row-major and true where the line colour shows. */
+        private record PatternMask(int width, int height, boolean[] foreground, Map<Long, Paint> paints) {
+
+            Paint paint(Color fore, Color back) {
+                long key = (long) fore.getRGB() << 32 | (back == null ? 0 : back.getRGB() & 0xFFFFFFFFL);
+                synchronized (paints) {
+                    Paint cached = paints.get(key);
+                    if (cached != null) {
+                        return cached;
+                    }
+                }
+                BufferedImage tile = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+                for (int y = 0; y < height; y++) {
+                    for (int x = 0; x < width; x++) {
+                        Color c = foreground[y * width + x] ? fore : back;
+                        tile.setRGB(x, y, c == null ? 0 : c.getRGB());
+                    }
+                }
+                Paint made = new TexturePaint(tile,
+                        new Rectangle2D.Double(0, 0, width * PATTERN_PIXEL, height * PATTERN_PIXEL));
+                synchronized (paints) {
+                    paints.put(key, made);
+                }
+                return made;
+            }
+        }
+
+        private static Optional<PatternMask> mask(HSLFPictureData pic) throws InterruptedIOException {
+            synchronized (PATTERNS) {
+                Optional<PatternMask> known = PATTERNS.get(pic);
+                if (known != null) {
+                    return known;
+                }
+            }
+            Optional<PatternMask> read = readMask(pic);
+            synchronized (PATTERNS) {
+                PATTERNS.putIfAbsent(pic, read);
+            }
+            return read;
+        }
+
+        // PowerPoint stores the line colour as the non-black blip pixels and the background colour as the black
+        // ones, matching LibreOffice's msdffimp import of mso_fillPattern.
+        private static Optional<PatternMask> readMask(HSLFPictureData pic) throws InterruptedIOException {
+            try {
+                byte[] data = pic.getData();
+                Dimension size = PictureDecoder.pixelSize(data);
+                if (size.width <= 0 || size.height <= 0 || (long) size.width * size.height > MAX_PATTERN_PIXELS) {
+                    return Optional.empty();
+                }
+                BufferedImage bits = PictureDecoder.readRaster(data, MAX_PATTERN_PIXELS);
+                if (bits == null) {
+                    return Optional.empty();
+                }
+                int w = bits.getWidth();
+                int h = bits.getHeight();
+                boolean[] foreground = new boolean[w * h];
+                for (int y = 0; y < h; y++) {
+                    for (int x = 0; x < w; x++) {
+                        foreground[y * w + x] = (bits.getRGB(x, y) & 0xFFFFFF) != 0;
+                    }
+                }
+                return Optional.of(new PatternMask(w, h, foreground, new HashMap<>()));
+            } catch (InterruptedIOException e) {
+                throw e;
+            } catch (IOException | RuntimeException e) {
+                return Optional.empty();
+            }
+        }
+
+        private static EscherBSERecord storeEntry(HSLFSlideShow show, int index) {
+            EscherContainerRecord dgg = show.getDocumentRecord().getPPDrawingGroup().getDggContainer();
+            EscherContainerRecord store = dgg == null ? null : dgg.getChildById(EscherContainerRecord.BSTORE_CONTAINER);
+            if (store == null || index < 1 || index > store.getChildCount()) {
+                return null;
+            }
+            return store.getChild(index - 1) instanceof EscherBSERecord bse ? bse : null;
+        }
+
+        private static Paint patterned(SimpleShape<?, ?> shape, Paint plain) {
+            if (!(shape instanceof HSLFSimpleShape s) || plain == null) {
+                return plain;
+            }
+            try {
+                AbstractEscherOptRecord opt = s.getEscherOptRecord();
+                if (opt == null || !(opt.lookup(EscherPropertyTypes.LINESTYLE__LINETYPE) instanceof EscherSimpleProperty t)
+                        || t.getPropertyValue() != PATTERN_LINE
+                        || !(opt.lookup(EscherPropertyTypes.LINESTYLE__FILLBLIP) instanceof EscherSimpleProperty b)) {
+                    return plain;
+                }
+                Color fore = s.getLineColor();
+                Color back = s.getLineBackgroundColor();
+                EscherBSERecord entry = storeEntry(s.getSheet().getSlideShow(), b.getPropertyValue());
+                if (fore == null || entry == null) {
+                    return plain;
+                }
+                for (HSLFPictureData pic : s.getSheet().getSlideShow().getPictureData()) {
+                    if (pic.getOffset() == entry.getOffset()) {
+                        return mask(pic).map(m -> m.paint(fore, back)).orElse(plain);
+                    }
+                }
+            } catch (IOException | RuntimeException e) {
+                return plain;
+            }
+            return plain;
         }
 
         private static List<Outline> outlines(SimpleShape<?, ?> shape, Graphics2D graphics) {
