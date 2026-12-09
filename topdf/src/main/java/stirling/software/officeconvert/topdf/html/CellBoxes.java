@@ -146,6 +146,10 @@ final class CellBoxes {
         if (!display.equals("block") || !(Layout.framed(cd) || BoxCss.shadowed(cd) || BoxCss.hasEdges(cd))) {
             return null;
         }
+        if (only.childrenSize() == 0 && only.text().isBlank() && BoxCss.boxLength(cd.get("width"), look, 0) != null) {
+            // an empty box of its own width, like a check box, is drawn at that size, not as the whole cell
+            return null;
+        }
         return cd;
     }
 
