@@ -88,6 +88,26 @@ class DocxFlowRulesTest {
     }
 
     @Test
+    void computedFieldsAndMathInALaterParagraphOfASetResultStayHidden() throws IOException {
+        String body = "<w:p>" + run("Before") + "<w:r><w:fldChar w:fldCharType=\"begin\"/></w:r><w:r><w:instrText>"
+                + " SET total 10 </w:instrText></w:r><w:r><w:fldChar w:fldCharType=\"separate\"/></w:r>" + run("HiddenOne")
+                + "</w:p><w:p xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\">"
+                + "<w:fldSimple w:instr=\" PAGE \"><w:bookmarkStart w:id=\"1\" w:name=\"markPage\"/>"
+                + run("9") + "</w:fldSimple><m:oMath><m:r><m:t>xyz</m:t></m:r></m:oMath>"
+                + "<w:r><w:fldChar w:fldCharType=\"end\"/></w:r>" + run("After") + "</w:p>"
+                + "<w:p><w:hyperlink w:anchor=\"markPage\">" + run("Jump") + "</w:hyperlink></w:p>";
+        DocxDoc.Rendered r = render("setcomputed", "", body);
+        assertEquals("Before After Jump", r.text().replaceAll("\\s+", " ").trim());
+        int links = 0;
+        try (PDDocument d = r.open()) {
+            for (PDAnnotation a : d.getPage(0).getAnnotations()) {
+                links += a instanceof PDAnnotationLink ? 1 : 0;
+            }
+        }
+        assertEquals(1, links);
+    }
+
+    @Test
     void aDropDownFormFieldShowsItsChosenEntry() throws IOException {
         String field = "<w:r><w:fldChar w:fldCharType=\"begin\"><w:ffData><w:name w:val=\"City\"/><w:enabled/><w:ddList>"
                 + "<w:result w:val=\"2\"/><w:listEntry w:val=\"Alpha\"/><w:listEntry w:val=\"Bravo\"/><w:listEntry"

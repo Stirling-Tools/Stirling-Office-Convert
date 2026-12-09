@@ -271,6 +271,9 @@ final class ContentReader {
                     }
                 }
                 case "m:oMathPara", "m:oMath" -> {
+                    if (outputSuppressed()) {
+                        continue;
+                    }
                     if (displayMath >= 0 && k.is("m:oMath")) {
                         if (MathReader.display(k, out, paraRun, link, drawings.fonts(), r -> runProps(r, paraRun),
                                 displayMath == 0)) {
@@ -499,6 +502,10 @@ final class ContentReader {
         String instr = k.attr("instr", "");
         String name = ActiveContent.fieldName(instr);
         if (ActiveContent.computedField(instr)) {
+            if (outputSuppressed()) {
+                bookmarks(k, out, 0);
+                return;
+            }
             XEl firstRun = k.child("w:r");
             RunProps rp = runProps(firstRun == null ? null : firstRun.child("w:rPr"), paraRun);
             out.add(new Inline.Field(name, rp, collectText(k), link, fieldFormat(instr), fieldArgument(instr)));
@@ -811,14 +818,8 @@ final class ContentReader {
         }
     }
 
-    private boolean suppressed(RunProps rp) {
-        if (fields.isEmpty()) {
-            return false;
-        }
-        if (inInstruction()) {
-            return true;
-        }
-        return !computedParentAllowsOutput();
+    private boolean outputSuppressed() {
+        return !fields.isEmpty() && (inInstruction() || !computedParentAllowsOutput());
     }
 
     private void cache(String text, RunProps rp) {
@@ -835,7 +836,7 @@ final class ContentReader {
 
     private void runChild(XEl k, RunProps rp, List<Inline> out, Inline.Link outerLink) {
         Inline.Link link = fieldLinkInScope(outerLink);
-        if (suppressed(rp)) {
+        if (outputSuppressed()) {
             if (k.is("w:t") && !inInstruction()) {
                 cache(k.text(), rp);
             }
