@@ -46,10 +46,12 @@ def load_features(path, version=None):
 def load_expectations(path):
     waivers = []
     if path.exists():
-        for line in path.read_text().splitlines():
+        for n, line in enumerate(path.read_text().splitlines(), 1):
             if not line.strip() or line.startswith("engine\t"):
                 continue
             engine, corpus, conversion, match, problem, reason = (line.split("\t") + [""] * 6)[:6]
+            if not reason.strip():
+                raise ValueError(f"{path}:{n}: needs engine, corpus, conversion, match, problem and a reason")
             waivers.append({"engine": engine, "corpus": corpus, "conversion": conversion, "match": match,
                             "problem": problem, "reason": reason})
     return waivers
@@ -211,7 +213,7 @@ def failing_elsewhere(problem, key, others):
         elif problem == "recall" and m.get("recall") is not None:
             verdicts.append(m["recall"] < LOW_TEXT)
         elif problem.startswith("olmocr:") and m.get("olmocr") is not None:
-            verdicts.append(m["olmocr"] < 1.0)
+            verdicts.append(problem.split(":")[1] in m["olmocrFailed"])
     return all(verdicts) if verdicts else None
 
 
@@ -273,7 +275,9 @@ def per_file_measures(engine, rows, fid, scores):
                 if f.get(k) is not None:
                     m[k] = f[k]
     for file, s in scores.get("olmocr", {}).get(engine, {}).get("files", {}).items():
-        measures[("olmocr-bench", "md", file)]["olmocr"] = s["passed"] / s["scored"] if s["scored"] else None
+        m = measures[("olmocr-bench", "md", file)]
+        m["olmocr"] = s["passed"] / s["scored"] if s["scored"] else None
+        m["olmocrFailed"] = {t.split(":", 1)[0] for t in s["failed"]}
     for d in scores.get("icdar2013", {}).get(engine, {}).get("files", []):
         if d["expected"]:
             p, r = d["precision"], d["recall"]
@@ -293,7 +297,7 @@ def compare(engine, current, baseline):
                             "measure": "status", "before": a["status"], "after": b["status"]})
             continue
         for k in ("text", "olmocr", "icdar") + FIDELITY_METRICS:
-            if a.get(k) is not None and b.get(k) is not None and abs(b[k] - a[k]) >= MIN_DELTA:
+            if a.get(k) is not None and b.get(k) is not None and round(abs(b[k] - a[k]), 4) >= MIN_DELTA:
                 changes.append({"key": key, "change": "improvement" if b[k] > a[k] else "regression",
                                 "measure": k, "before": a[k], "after": b[k]})
         if a.get("ms") and b.get("ms") and b["ms"] > a["ms"] * SLOWER_RATIO and b["ms"] - a["ms"] >= SLOWER_MS:

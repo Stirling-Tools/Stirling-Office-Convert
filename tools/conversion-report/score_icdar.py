@@ -116,10 +116,15 @@ def workbook(path):
     return sheets
 
 
-def main():
-    corpus = pathlib.Path(sys.argv[1])
-    outputs = pathlib.Path(sys.argv[2])
-    target = pathlib.Path(sys.argv[3])
+def first_output(outputs, name):
+    return next((d / name for d in outputs if (d / name).exists()), None)
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    corpus = pathlib.Path(argv[0])
+    target = pathlib.Path(argv[1])
+    outputs = [pathlib.Path(a) for a in argv[2:]]
     docs = []
     tp = fp = fn = 0
     for pdf in sorted(corpus.rglob("*.pdf")):
@@ -131,12 +136,13 @@ def main():
         for t in truth(gt_file):
             expected += relations(t)
         found = Counter()
-        out = outputs / (rel + ".xlsx")
-        if out.exists():
+        out = first_output(outputs, rel + ".xlsx")
+        if out:
             try:
                 for sheet in workbook(out):
                     found += relations(sheet)
-            except (zipfile.BadZipFile, KeyError, ElementTree.ParseError):
+            except (zipfile.BadZipFile, KeyError, ElementTree.ParseError, IndexError, ValueError, TypeError,
+                    AttributeError):
                 pass
         hit = sum((expected & found).values())
         e, f = sum(expected.values()), sum(found.values())

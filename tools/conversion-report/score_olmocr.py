@@ -330,7 +330,7 @@ def parse_html_tables(content):
 
 
 def run_presence(t, md):
-    ref = t["text"]
+    ref = normalize_text(t["text"])
     md = normalize_text(md)
     if not t.get("case_sensitive", True):
         ref, md = ref.lower(), md.lower()
@@ -421,10 +421,15 @@ RUNNERS = {"present": run_presence, "absent": run_presence, "order": run_order, 
            "baseline": run_baseline}
 
 
-def main():
-    bench = pathlib.Path(sys.argv[1])
-    outputs = pathlib.Path(sys.argv[2])
-    target = pathlib.Path(sys.argv[3])
+def first_output(outputs, name):
+    return next((d / name for d in outputs if (d / name).exists()), None)
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    bench = pathlib.Path(argv[0])
+    target = pathlib.Path(argv[1])
+    outputs = [pathlib.Path(a) for a in argv[2:]]
     suites = {}
     for jsonl in sorted(bench.glob("*.jsonl")):
         suites[jsonl.stem] = [json.loads(line) for line in jsonl.read_text().splitlines() if line.strip()]
@@ -441,8 +446,8 @@ def main():
             if runner is None:
                 unscored += 1
                 continue
-            md_file = outputs / (t["pdf"] + ".md")
-            md = without_embedded_data(md_file.read_text(encoding="utf-8", errors="replace")) if md_file.exists() else None
+            md_file = first_output(outputs, t["pdf"] + ".md")
+            md = without_embedded_data(md_file.read_text(encoding="utf-8", errors="replace")) if md_file else None
             if md is None:
                 missing += 1
             ok = md is not None and runner(t, md)

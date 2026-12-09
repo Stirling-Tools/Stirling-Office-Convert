@@ -74,9 +74,10 @@ share over ink either has, so a missing or extra page costs what it carries. **L
 the paired page within 3% of their place. **Text recall** and **Text precision**: words of the source found in the
 output, and words of the output found in the source. **Order**: share of source words in the order poppler reads them. **Pages**:
 page counts agree. **Images**: images in the output against the source, capped at 1. **Links**: source web links kept.
-Outputs are compared with the source itself, never with another engine's output: Visual and Layout are scored only
-where the source is a PDF or PostScript file and the output is PDF, PDF/A or SVG, and for Office sources only the text
-read straight from the file and validity are scored. Pages are paired by their words, so an extra or missing page does
+Outputs are compared with the source itself, never with another engine's output: Visual and Layout are scored where
+the source is a PDF or PostScript file, or an Office file with a reference PDF exported by Microsoft Office (PDF
+conversion), and the output is PDF, PDF/A or SVG; other Office sources get only the text read straight from the file
+and validity. Pages are paired by their words, so an extra or missing page does
 not shift the rest. Visual and Layout are left empty when the source does not render or uses fonts it does not
 embed, since the reference would show a stand-in font. For SVG, Visual compares Chromium's render with poppler's, so
 it is agreement between two renderers."""
@@ -962,12 +963,40 @@ def public_only(info, items):
     return [r for r in items if is_public(info, r["corpus"])]
 
 
-def clean_public_target(target, ids):
-    names = [target / n for n in ("README.md", "causes.md", "examples.md")] + [target / f"{c}.md" for c in ids]
-    names += [target / "issues" / f"{c}.tsv" for c in ids | {"all", "waived", "changes"}]
-    for f in names:
+def clean_public_target(target):
+    """Remove every page and worklist a report writes, so none from an earlier or internal run survives.
+
+    Leaves examples/ alone: photos.sh owns it."""
+    for f in sorted(target.glob("*.md")) + sorted(target.glob("issues/*.tsv")):
         if f.is_file():
             f.unlink()
+
+
+def run_keys(run):
+    keys = set()
+    for f in sorted(run.glob("*/*/files.jsonl")):
+        for line in f.read_text().splitlines():
+            if line.strip():
+                r = json.loads(line)
+                keys.add((r.get("engine", f.parent.parent.name), r["corpus"], r["conversion"], r["file"]))
+    return keys
+
+
+def fid_key(f):
+    return f["engine"], f["corpus"], f["conversion"], f["file"]
+
+
+def overlay_fidelity(res, overlays, fid):
+    """A file an overlay reran keeps only that overlay's fidelity, none if the rerun was not scored: the base run's
+    scores describe the output the rerun replaced."""
+    owner = {}
+    for o in overlays:
+        for k in run_keys(res / o):
+            owner.setdefault(k, o)
+    kept = [f for f in fid if fid_key(f) not in owner]
+    for o in overlays:
+        kept += [f for f in load_fidelity(res / o) if owner.get(fid_key(f)) == o]
+    return kept
 
 
 def main():
@@ -988,11 +1017,12 @@ def main():
 def write(args):
     res = args.results
     machines, rows, scores = load(res / args.label, [res / o for o in args.overlay])
-    fid = load_fidelity(res / (args.fidelity or f"{args.label}-fid"))
+    fid = overlay_fidelity(res, args.overlay, load_fidelity(res / (args.fidelity or f"{args.label}-fid")))
     info = corpora()
-    ids = set(info) | {r["corpus"] for r in rows}
     if args.public:
         rows, fid = public_only(info, rows), public_only(info, fid)
+        if not rows:
+            raise SystemExit(f"no public rows in {args.label}; nothing to publish")
     mixed = mixed_versions(rows, fid)
     if mixed and not args.allow_mixed_versions:
         raise SystemExit("Rows were scored by different versions of the measures, so their numbers do not compare:\n  "
@@ -1028,7 +1058,7 @@ def write(args):
     issues_dir = target / "issues"
     issues_dir.mkdir(exist_ok=True)
     if args.public:
-        clean_public_target(target, ids)
+        clean_public_target(target)
     (issues_dir / "all.tsv").write_text(issues_tsv(found))
     (issues_dir / "waived.tsv").write_text(issues_tsv(waived, ISSUE_COLUMNS + ("reasons",)))
     if changes is not None:

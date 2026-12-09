@@ -67,7 +67,7 @@ public final class ConversionReport {
     private static final Set<String> ZIP_INPUTS = Set.of("docx", "docm", "dotx", "pptx", "pptm", "ppsx", "xlsx",
             "xlsm", "odt", "ott", "ods", "odp", "odg", "epub", "uot", "uos", "uop");
 
-    private static final String MEASURE_VERSION = "2026-12-05.2";
+    private static final String MEASURE_VERSION = "2026-12-08.1";
 
     private static final int MAX_WORDS = 200_000;
     private static final int TEXT_PAGES = 300;
@@ -129,6 +129,7 @@ public final class ConversionReport {
         Files.createDirectories(Path.of("/tmp/stirling-pdf/libre"));
         VeraGreenfieldFoundryProvider.initialise();
         ExecutorService pool = newPool();
+        dropTornTail(out.resolve("files.jsonl"));
         Set<String> finished = done(out.resolve("files.jsonl"));
         Path inflightFile = out.resolve("inflight");
         String[] inflight = Files.exists(inflightFile) ? Files.readString(inflightFile).split("\n") : new String[0];
@@ -626,6 +627,24 @@ public final class ConversionReport {
         }
     }
 
+    /** Cuts a last row with no newline, left by a crash mid-write, so it is rerun and the next row starts clean. */
+    private static void dropTornTail(Path files) throws IOException {
+        if (!Files.exists(files)) {
+            return;
+        }
+        byte[] data = Files.readAllBytes(files);
+        if (data.length == 0 || data[data.length - 1] == '\n') {
+            return;
+        }
+        int end = data.length - 1;
+        while (end >= 0 && data[end] != '\n') {
+            end--;
+        }
+        try (java.nio.channels.FileChannel channel = java.nio.channels.FileChannel.open(files, StandardOpenOption.WRITE)) {
+            channel.truncate(end + 1);
+        }
+    }
+
     private static Set<String> done(Path files) throws IOException {
         Set<String> keys = new HashSet<>();
         if (!Files.exists(files)) {
@@ -991,7 +1010,9 @@ public final class ConversionReport {
     private static final Pattern CELL_VALUE = Pattern.compile("<v>([^<]*)</v>");
     private static final Pattern INLINE_STRING = Pattern.compile("(?s)<is>(.*?)</is>");
     private static final Pattern ODF_INLINE = Pattern.compile("</?text:(span|a|soft-page-break|bookmark[^ >]*)\\b[^>]*>");
-    private static final Pattern ODF_HEADER = Pattern.compile("(?s)<style:(header|footer)(-left|-first)?>.*?</style:\\1\\2>");
+    private static final Pattern ODF_HEADER =
+            Pattern.compile("(?s)<style:((?:header|footer)(?:-left|-first)?)(\\s[^>]*)?(?<!/)>(.*?)</style:\\1>");
+    private static final Pattern ODF_HIDDEN = Pattern.compile("\\bstyle:display\\s*=\\s*[\"']false[\"']");
     private static final Pattern ODF_SPACE = Pattern.compile("<text:(s|tab|line-break)\\b[^>]*/>");
 
     private static String packageKind(String ext) {
@@ -1062,7 +1083,9 @@ public final class ConversionReport {
                 text.append(odfText(parts.getOrDefault("content.xml", ""))).append(' ');
                 var m = ODF_HEADER.matcher(parts.getOrDefault("styles.xml", ""));
                 while (m.find()) {
-                    text.append(odfText(m.group())).append(' ');
+                    if (m.group(2) == null || !ODF_HIDDEN.matcher(m.group(2)).find()) {
+                        text.append(odfText(m.group(3))).append(' ');
+                    }
                 }
             }
             default -> parts.values().forEach(xml -> text.append(markupText(xml)).append(' '));
@@ -1206,7 +1229,9 @@ public final class ConversionReport {
         while (item.find()) {
             shared.add(stringItem(item.group()));
         }
-        Set<Integer> referenced = new java.util.TreeSet<>();
+        int[] sharedWords = new int[shared.size()];
+        java.util.Arrays.fill(sharedWords, -1);
+        int appendedWords = 0;
         for (String name : visibleSheets(parts)) {
             String xml = parts.get(name);
             List<int[]> hiddenColumns = new ArrayList<>();
@@ -1236,8 +1261,18 @@ public final class ConversionReport {
                     String type = attribute(cell.group(1), "t");
                     var value = CELL_VALUE.matcher(cell.group(2));
                     if ("s".equals(type)) {
-                        if (value.find() && value.group(1).strip().matches("\\d{1,9}")) {
-                            referenced.add(Integer.parseInt(value.group(1).strip()));
+                        int index = value.find() && value.group(1).strip().matches("\\d{1,9}")
+                                ? Integer.parseInt(value.group(1).strip()) : -1;
+                        // Each visible copy prints, so a repeated string counts once per cell; the bounds stop a
+                        // long string repeated over many cells from growing the text past what the measure reads.
+                        if (index >= 0 && index < shared.size() && appendedWords < MAX_WORDS
+                                && text.length() < MAX_PACKAGE_CHARS) {
+                            if (sharedWords[index] < 0) {
+                                sharedWords[index] = words(shared.get(index)).values().stream()
+                                        .mapToInt(Integer::intValue).sum();
+                            }
+                            appendedWords += sharedWords[index];
+                            text.append(shared.get(index)).append(' ');
                         }
                     } else if ("inlineStr".equals(type)) {
                         var inline = INLINE_STRING.matcher(cell.group(2));
@@ -1248,11 +1283,6 @@ public final class ConversionReport {
                         text.append(unescape(value.group(1))).append(' ');
                     }
                 }
-            }
-        }
-        for (int index : referenced) {
-            if (index < shared.size()) {
-                text.append(shared.get(index)).append(' ');
             }
         }
     }
@@ -1292,20 +1322,23 @@ public final class ConversionReport {
         odf.append("boxed</text:p></office:text>");
         Path odt = zip(dir.resolve("t.odt"), Map.of("content.xml", odf.toString(),
                 "styles.xml", "<office:styles><text:p>unusedstyletext</text:p></office:styles><style:master-page>"
-                        + "<style:header><text:p>boxed</text:p></style:header></style:master-page>",
+                        + "<style:header><text:p>pageheading</text:p></style:header></style:master-page>",
                 "settings.xml", "<config:config-item>PrinterName ViewAreaTop</config:config-item>",
                 "meta.xml", "<meta:generator>GeneratorName</meta:generator>"));
         String printed = visible + " boxed";
         boolean ok = true;
         for (Path p : List.of(docx, xlsx, odt)) {
-            Double kept = textRecall(sourceText(p), printed);
-            Double extra = textRecall(printed, sourceText(p));
+            String expected = p.equals(odt) ? printed + " pageheading" : printed;
+            Double kept = textRecall(sourceText(p), expected);
+            Double extra = textRecall(expected, sourceText(p));
             boolean pass = kept != null && kept == 1.0 && extra != null && extra >= 0.99
                     && words(sourceText(p)).getOrDefault("boxed", 0) == 1;
             ok &= pass;
             System.out.printf(Locale.ROOT, "measure  %-34s %s (kept %s)%n", p.getFileName(), pass ? "PASS" : "FAIL", kept);
         }
         ok &= printedOnly(dir);
+        ok &= repeatedSharedString(dir, words);
+        ok &= tornTail(dir);
         String pdfWords = "The ﬁnance ofﬁce";
         Double ligatureKept = textRecall("the finance office " + visible, pdfWords + " " + visible);
         boolean ligatures = ligatureKept != null && ligatureKept == 1.0;
@@ -1313,6 +1346,37 @@ public final class ConversionReport {
         System.out.printf(Locale.ROOT, "measure  %-34s %s%n", "ligatures normalised", ligatures ? "PASS" : "FAIL");
         deleteTree(dir);
         return ok;
+    }
+
+    private static boolean repeatedSharedString(Path dir, String[] words) throws IOException {
+        StringBuilder shared = new StringBuilder("<sst>");
+        StringBuilder cells = new StringBuilder("<sheetData><row r=\"1\">");
+        for (int i = 0; i < words.length; i++) {
+            shared.append("<si><t>").append(words[i]).append("</t></si>");
+            cells.append("<c t=\"s\"><v>").append(i).append("</v></c>");
+        }
+        cells.append("<c t=\"s\"><v>0</v></c></row></sheetData>");
+        String source = sourceText(zip(dir.resolve("repeated.xlsx"), Map.of(
+                "xl/sharedStrings.xml", shared.append("</sst>").toString(), "xl/worksheets/sheet1.xml", cells.toString())));
+        String once = String.join(" ", words);
+        Double onceKept = textRecall(source, once);
+        Double twiceKept = textRecall(source, once + " " + words[0]);
+        boolean pass = onceKept != null && onceKept < 1.0 && twiceKept != null && twiceKept == 1.0;
+        System.out.printf(Locale.ROOT, "measure  %-34s %s%n", "shared string counted per cell", pass ? "PASS" : "FAIL");
+        return pass;
+    }
+
+    private static boolean tornTail(Path dir) throws IOException {
+        Path files = dir.resolve("files.jsonl");
+        String whole = "{\"corpus\":\"c\",\"conversion\":\"pdf\",\"file\":\"a\",\"status\":\"ok\"}\n";
+        Files.writeString(files, whole + "{\"corpus\":\"c\",\"conversion\":\"pdf\",\"file\":\"b\",\"sta");
+        dropTornTail(files);
+        boolean pass = Files.readString(files).equals(whole) && done(files).equals(Set.of("c\tpdf\ta"));
+        Files.writeString(files, whole);
+        dropTornTail(files);
+        pass &= Files.readString(files).equals(whole);
+        System.out.printf(Locale.ROOT, "measure  %-34s %s%n", "torn last row dropped", pass ? "PASS" : "FAIL");
+        return pass;
     }
 
     private static boolean printedOnly(Path dir) throws IOException {
@@ -1353,6 +1417,13 @@ public final class ConversionReport {
         Map<String, Integer> slides = words(sourceText(zip(dir.resolve("hidden.pptx"), Map.of(
                 "ppt/slides/slide1.xml", slide.formatted("", "shownslide"),
                 "ppt/slides/slide2.xml", slide.formatted(" show=\"0\"", "hiddenslide")))));
+        Map<String, Integer> pageStyles = words(sourceText(zip(dir.resolve("headers.odt"), Map.of(
+                "content.xml", "<office:text><text:p>bodyword</text:p></office:text>",
+                "styles.xml", "<style:master-page><style:header><text:p>plainhead</text:p></style:header>"
+                        + "<style:header-left style:display=\"false\"><text:p>hiddenleft</text:p></style:header-left>"
+                        + "<style:header-first style:display=\"false\"/>"
+                        + "<style:footer style:display=\"true\"><text:p>shownfoot</text:p></style:footer>"
+                        + "<style:footer-first><text:p>firstfoot</text:p></style:footer-first></style:master-page>"))));
         Map<String, Integer> wrapped = words("第一章 概要\nこの文書は変換の\n試験です ภาษาไทย");
         Map<String, Integer> unwrapped = words("第一章 概要 この文書は変換の試験です ภาษาไทย");
         Map<String, Boolean> checks = new LinkedHashMap<>();
@@ -1364,6 +1435,8 @@ public final class ConversionReport {
                 "evenhead")) && !both.containsKey("orphanhead"));
         checks.put("excel hidden cells left out", sheets.keySet().equals(Set.of("shownvalue")));
         checks.put("powerpoint hidden slide left out", slides.keySet().equals(Set.of("shownslide")));
+        checks.put("odf page headers and footers", pageStyles.keySet().equals(Set.of("bodyword", "plainhead",
+                "shownfoot", "firstfoot")));
         checks.put("unspaced scripts per character", wrapped.equals(unwrapped) && wrapped.getOrDefault("第", 0) == 1);
         checks.put("soft hyphen joined", words("con\u00ADversion").containsKey("conversion"));
         checks.put("html entities decoded", words(markupText("<p>caf&eacute; na&#239;ve &#x4e2d; &yuml;x &bogus; fin</p>"))

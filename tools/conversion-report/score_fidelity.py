@@ -2,7 +2,8 @@ import concurrent.futures, difflib, hashlib, html, json, os, re, shutil, signal,
 from collections import Counter
 from pathlib import Path
 
-SCORER_VERSION = "2026-12-07.1"
+SCORER_VERSION = "2026-12-08.1"
+SVG_RENDER_VERSION = "2"  # bump to redo the cached Chromium renders in svgpng/
 MAX_PAGES = 20
 MAX_PAGE_WORDS = 50_000
 LAYOUT_TOLERANCE_PT = 18.0
@@ -629,8 +630,24 @@ class Cdp:
         return result
 
 
+def page_url(keep_url_root, rel):
+    import urllib.parse
+    return f"{keep_url_root}/{urllib.parse.quote(rel, safe='/')}"
+
+
+def drop_torn_tail(path):
+    """Cut a last line that has no newline, so a run killed mid-write resumes and appends on a clean line."""
+    if not path.exists() or not path.stat().st_size:
+        return
+    data = path.read_bytes()
+    if not data.endswith(b"\n"):
+        os.truncate(path, data.rfind(b"\n") + 1)
+
+
 def cdp_render(jobs, keep_url_root, out_dir, port=9222):
     import base64, urllib.request
+    stamp = Path(out_dir) / "render-version"
+    reuse = stamp.exists() and stamp.read_text().strip() == SVG_RENDER_VERSION
     for _ in range(30):
         try:
             urllib.request.urlopen(f"http://127.0.0.1:{port}/json/version", timeout=5).read()
@@ -647,12 +664,13 @@ def cdp_render(jobs, keep_url_root, out_dir, port=9222):
             continue
         rel, w, h, dsf = line.split("\t")
         png = Path(out_dir) / (rel + ".png")
-        if png.exists() and png.stat().st_size:
+        if reuse and png.exists() and png.stat().st_size:
             continue
         png.parent.mkdir(parents=True, exist_ok=True)
+        png.unlink(missing_ok=True)
         try:
             cdp.call("Emulation.setDeviceMetricsOverride", width=int(w), height=int(h), deviceScaleFactor=float(dsf), mobile=False)
-            cdp.call("Page.navigate", wait_event="Page.loadEventFired", url=f"{keep_url_root}/{rel}")
+            cdp.call("Page.navigate", wait_event="Page.loadEventFired", url=page_url(keep_url_root, rel))
             shot = cdp.call("Page.captureScreenshot", format="png", captureBeyondViewport=False)
             png.write_bytes(base64.b64decode(shot["data"]))
             done += 1
@@ -661,6 +679,7 @@ def cdp_render(jobs, keep_url_root, out_dir, port=9222):
             print(f"failed {rel}: {e}", flush=True)
             if isinstance(e, (OSError, RuntimeError)) and "closed" in str(e):
                 raise
+    stamp.write_text(SVG_RENDER_VERSION + "\n")
     print(f"rendered {done} SVG pages, {failed} failed", flush=True)
 
 
@@ -1083,6 +1102,7 @@ def main():
     sources = {}
     limit = int(opts.get("limit", "0"))
     done = {}
+    drop_torn_tail(out)
     if out.exists():
         for l in out.read_text().splitlines():
             if l.strip():

@@ -23,19 +23,29 @@ PAGED_ROUNDTRIP = {"docx", "pptx", "xlsx", "odt", "odp", "ods"}
 OFFICE_SOURCES = set(sf.REFERENCE_APPS) | {"xlsb", "ods", "odp", "odt"}
 
 
-def png_from_pgm(pgm, target):
-    data = pgm.read_bytes()
+def pgm_pixels(data):
+    """Width, height and pixel bytes of a binary PGM; ValueError when the header or pixels are cut short."""
     tokens, pos = [], 0
-    while len(tokens) < 4:
-        while data[pos:pos + 1].isspace():
+    while len(tokens) < 4 and pos < len(data):
+        while pos < len(data) and data[pos:pos + 1].isspace():
             pos += 1
         end = pos
-        while not data[end:end + 1].isspace():
+        while end < len(data) and not data[end:end + 1].isspace():
             end += 1
-        tokens.append(data[pos:end])
+        if end > pos:
+            tokens.append(data[pos:end])
         pos = end
+    if len(tokens) < 4:
+        raise ValueError("truncated PGM header")
     w, h = int(tokens[1]), int(tokens[2])
     px = data[pos + 1:pos + 1 + w * h]
+    if len(px) < w * h:
+        raise ValueError("truncated PGM pixel data")
+    return w, h, px
+
+
+def png_from_pgm(pgm, target):
+    w, h, px = pgm_pixels(pgm.read_bytes())
     raw = b"".join(b"\x00" + px[y * w:(y + 1) * w] for y in range(h))
 
     def chunk(kind, body):
@@ -121,6 +131,29 @@ def output_view(out, conv, target, work, profile):
     return None
 
 
+def groups_of(e):
+    """The causes a worklist row belongs to, one per problem: status plus signature, or conversion plus problem."""
+    found = []
+    for problem in e.get("problems", "").split(","):
+        group = (problem[7:], e.get("signature", "")) if problem.startswith("status:") else (e["conversion"], problem)
+        if group not in found:
+            found.append(group)
+    return found
+
+
+def sample(lines, per):
+    """Header plus the rows that bring some cause of theirs closer to `per` examples."""
+    header, seen = lines[0].split("\t"), defaultdict(int)
+    kept = [lines[0]]
+    for line in lines[1:]:
+        short = [g for g in groups_of(dict(zip(header, line.split("\t")))) if seen[g] < per]
+        for g in short:
+            seen[g] += 1
+        if short:
+            kept.append(line)
+    return kept
+
+
 def sources(corpora, root):
     found, private = {}, set()
     for line in corpora.read_text().splitlines()[1:]:
@@ -134,6 +167,9 @@ def sources(corpora, root):
 
 def main():
     opts = dict(a[2:].split("=", 1) for a in sys.argv[1:] if a.startswith("--") and "=" in a)
+    if "sample" in opts:
+        print("\n".join(sample(pathlib.Path(opts["sample"]).read_text().splitlines(), int(opts["per"]))))
+        return
     worklist, keep, out = pathlib.Path(opts["worklist"]), pathlib.Path(opts["keep"]), pathlib.Path(opts["out"])
     corpus_dirs, private = sources(pathlib.Path(opts["corpora"]), pathlib.Path(opts["corpus-root"]))
     lines = worklist.read_text().splitlines()
@@ -176,11 +212,8 @@ def main():
             view["error"] = f"{type(ex).__name__}: {str(ex)[:200]}"
         finally:
             shutil.rmtree(work, ignore_errors=True)
-        problem = e.get("problems", "").split(",")[0]
-        if problem.startswith("status:"):
-            groups[(problem[7:], e.get("signature", ""))].append(view)
-        else:
-            groups[(conv, problem)].append(view)
+        for group in groups_of(e):
+            groups[group].append(view)
         print(f"{i + 1}/{len(entries)}", flush=True)
     page = ["<!doctype html><meta charset=utf-8><title>Triage</title><style>"
             "body{font:14px system-ui;margin:20px}td{vertical-align:top;padding:6px;border-top:1px solid #ccc}"

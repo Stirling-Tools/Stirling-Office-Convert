@@ -19,7 +19,7 @@ def read_rows(paths, engine):
             raise SystemExit(f"no fidelity.jsonl or files.jsonl under {p}")
         for f in files:
             machine = f.parent / "machine.json"
-            if p.is_dir() and machine.exists() and json.loads(machine.read_text()).get("engine", engine) != engine:
+            if machine.exists() and json.loads(machine.read_text()).get("engine", engine) != engine:
                 continue
             for line in f.read_text().splitlines():
                 if line.strip():
@@ -41,14 +41,15 @@ def versions(side, keys):
 
 
 def read_allow(path):
+    """Accepted exceptions: corpus, conversion, file and change are fnmatch patterns, the reason is required."""
     allow = []
     for n, line in enumerate(Path(path).read_text().splitlines(), 1):
         cols = line.split("\t")
         if not line.strip() or line.startswith("#") or cols[0] == "corpus":
             continue
-        if len(cols) < 4 or not cols[3].strip():
-            raise ValueError(f"{path}:{n}: needs corpus, conversion, file and a reason")
-        allow.append({"key": tuple(cols[:3]), "reason": cols[3].strip(), "used": 0})
+        if len(cols) < 5 or not cols[3].strip() or not cols[4].strip():
+            raise ValueError(f"{path}:{n}: needs corpus, conversion, file, change and a reason")
+        allow.append({"key": tuple(cols[:3]), "change": cols[3].strip(), "reason": cols[4].strip(), "used": 0})
     return allow
 
 
@@ -120,22 +121,36 @@ def classify(key, b, c, threshold):
     return out
 
 
+def reference_moved(b, c):
+    rb, rc = b.get("fid", {}).get("reference"), c.get("fid", {}).get("reference")
+    return rb is not None and rc is not None and rb != rc
+
+
 def compare(base, cand, threshold=0.02, allow=(), files=None, mixed=False):
     keys = sorted(set(files) if files is not None else cand)
+    if files is not None and keys and not any(k in base for k in keys):
+        return ["baseline holds none of the expected files"], [], 2
     vb, vc = versions(base, keys), versions(cand, keys)
     if len(vb | vc) > 1 and not mixed:
         return [f"refusing to compare rows of different scorer versions: baseline {sorted(vb)}, "
                 f"candidate {sorted(vc)}"], [], 2
+    moved = [k for k in keys if k in base and k in cand and reference_moved(base[k], cand[k])]
+    if moved and not mixed:
+        return [f"baseline and candidate used different Office references for {len(moved)} files"], [], 2
     items, groups = [], defaultdict(list)
     for key in keys:
         b, c = base.get(key), cand.get(key, {})
         if b is None:
             groups[key[:2]].append((key, None))
-            continue
-        groups[key[:2]].append((key, (b, c)))
+            if files is None or key in cand:
+                continue
+            b = {}
+        else:
+            groups[key[:2]].append((key, (b, c)))
         for it in classify(key, b, c, threshold):
             for a in allow if it["fail"] else ():
-                if all(fnmatch.fnmatchcase(k, p) for k, p in zip(key, a["key"])):
+                if (all(fnmatch.fnmatchcase(k, p) for k, p in zip(key, a["key"]))
+                        and fnmatch.fnmatchcase(it["change"], a["change"])):
                     a["used"] += 1
                     it["allowed"] = a["reason"]
                     break
@@ -174,7 +189,7 @@ def compare(base, cand, threshold=0.02, allow=(), files=None, mixed=False):
     accepted = [it for it in items if it["fail"] and "allowed" in it]
     unused = [a for a in allow if not a["used"]]
     for a in unused:
-        lines.append(f"note: exception matched nothing: {' '.join(a['key'])}")
+        lines.append(f"note: exception matched nothing: {' '.join(a['key'])} {a['change']}")
     lines.append(f"gate: {'FAIL' if failing else 'PASS'}, {len(failing)} regressions, {len(accepted)} accepted, "
                  f"threshold {threshold}")
     return lines, items, 1 if failing else 0
@@ -190,7 +205,7 @@ def main():
     ap.add_argument("--candidate", nargs="+", required=True)
     ap.add_argument("--files", help="worklist of expected files (corpus, conversion, file)")
     ap.add_argument("--threshold", type=float, default=0.02)
-    ap.add_argument("--allow", help="TSV of accepted exceptions: corpus, conversion, file, reason")
+    ap.add_argument("--allow", help="TSV of accepted exceptions: corpus, conversion, file, change, reason")
     ap.add_argument("--engine", default="office-convert")
     ap.add_argument("--tsv", help="write every change here")
     ap.add_argument("--allow-mixed-versions", action="store_true")

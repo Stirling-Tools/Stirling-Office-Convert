@@ -3,6 +3,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 label=${1:-m5pro}
 printf '%-16s %-10s %8s %-9s %s\n' engine shard rows state "current step"
 for d in "$here"/results/"$label"/*/*/; do
+  [ -d "$d" ] || continue
   engine=$(basename "$(dirname "$d")")
   shard=$(basename "$d")
   rows=$(wc -l < "$d/files.jsonl" 2>/dev/null | tr -d ' ')

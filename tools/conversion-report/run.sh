@@ -11,6 +11,7 @@ image=${IMAGE:-stirlingtools/stirling-pdf:3.5.0}
 jdk=$(javac -version 2>&1 | sed -n 's/^javac \([0-9]*\).*/\1/p')
 [ "${jdk:-0}" -ge 25 ] || { echo "run.sh needs JDK 25 or newer on the host (javac reports ${jdk:-none})" >&2; exit 1; }
 mkdir -p "$out"
+out=$(cd "$out" && pwd)
 classes=$(mktemp -d)
 javac -nowarn -d "$classes" -cp "$jar" "$here/ConversionReport.java"
 case "$(uname)" in

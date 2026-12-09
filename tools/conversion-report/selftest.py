@@ -1,7 +1,12 @@
 import argparse
+import contextlib
+import io
 import json
 import os
 import pathlib
+import shutil
+import stat
+import subprocess
 import sys
 import tempfile
 import zipfile
@@ -9,11 +14,16 @@ import zipfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import analysis
 import compare
+import features
 import photos
 import fetch
 import report
 import score_fidelity as fidelity
+import score_icdar as icdar
 import score_olmocr as olm
+import triage
+
+HERE = pathlib.Path(__file__).resolve().parent
 
 TABLE_MD = "| Name | Score |\n| --- | --- |\n| Ann | 3 |\n| Bob | 5 |\n"
 TABLE_HTML = "<table><tr><th>Name</th><th>Score</th></tr><tr><td>Ann</td><td>3</td></tr></table>"
@@ -27,6 +37,10 @@ def olmocr_cases():
         ("present fuzzy", {"type": "present", "text": "quick brown fox", "max_diffs": 1}, "The quick brwn fox", True),
         ("absent header kept", {"type": "absent", "text": "Page 92"}, "Body text\n\nPage 92", False),
         ("absent header gone", {"type": "absent", "text": "Page 92"}, "Body text", True),
+        ("present typographic reference", {"type": "present", "text": "the \u201cquick\u201d fox \u2013 jumps"},
+         "So the \u201cquick\u201d fox \u2013 jumps.", True),
+        ("absent typographic reference", {"type": "absent", "text": "Page\u00a0 \u201c92\u201d"},
+         "Body text\n\nPage \u201c92\u201d", False),
         ("order right", {"type": "order", "before": "first part", "after": "second part"},
          "first part then second part", True),
         ("order wrong", {"type": "order", "before": "first part", "after": "second part"},
@@ -99,6 +113,26 @@ def analysis_cases():
     results.append(("odf visual against office is not a problem", "o" not in flagged))
     results.append(("excel on other paper is not a problem", "x.xls" not in flagged))
     results.append(("excel on the same paper is a problem", flagged.get("y.xls", {}).get("problems") == ["visual"]))
+    step = [dict(r, quality=0.80) for r in before[:1]]
+    stepped = analysis.compare("e", ([dict(r, quality=0.82) for r in step], [], {}), (step, [], {}))
+    results.append(("change of exactly 0.02 found", [c["measure"] for c in stepped] == ["text"]))
+    olm_scores = lambda failed: {"olmocr": {"e": {"files": {"s/x.pdf": {"passed": 1, "scored": 2, "failed": failed}}}}}
+    peer_table = analysis.per_file_measures("e", [], [], olm_scores(["table: t1"]))
+    peer_order = analysis.per_file_measures("e", [], [], olm_scores(["order: o1"]))
+    key = ("olmocr-bench", "md", "s/x.pdf")
+    results.append(("peer failing the same olmocr check",
+                    analysis.failing_elsewhere("olmocr:table:s", key, [peer_table]) is True))
+    results.append(("peer failing another olmocr check",
+                    analysis.failing_elsewhere("olmocr:table:s", key, [peer_order]) is False))
+    with tempfile.TemporaryDirectory() as folder:
+        path = pathlib.Path(folder) / "expectations.tsv"
+        path.write_text("engine\tcorpus\tconversion\tmatch\tproblem\treason\n*\t*\t*\t*\tstatus:password\t \n")
+        try:
+            analysis.load_expectations(path)
+            blank_refused = False
+        except ValueError:
+            blank_refused = True
+    results.append(("waiver without reason refused", blank_refused))
     return results
 
 
@@ -263,13 +297,13 @@ def version_cases():
 
 
 def compare_cases():
-    def side(*specs, scorer="1"):
+    def side(*specs, scorer="1", reference="16.1"):
         rows = []
         for f, status, visual, pages, ref in specs:
             rows.append({"engine": "office-convert", "corpus": "c", "conversion": "pdf", "file": f, "status": status,
                          "pages": pages})
             if visual is not None:
-                rows.append({"corpus": "c", "conversion": "pdf", "file": f, "scorer": scorer,
+                rows.append({"corpus": "c", "conversion": "pdf", "file": f, "scorer": scorer, "reference": reference,
                              "kind": "reference-office", "visual": visual, "pagesIn": ref, "pagesOut": pages})
         return compare.index(rows)
 
@@ -285,16 +319,29 @@ def compare_cases():
     flip = run(base, side(("b", "timeout", None, None, None)))
     away = run(base, side(("a", "ok", 0.90, 3, 2)))
     toward = run(side(("a", "ok", 0.90, 4, 2)), side(("a", "ok", 0.90, 3, 2)))
-    allowed = run(base, side(("a", "ok", 0.80, 2, 2)), [{"key": ("c", "pdf", "a"), "reason": "known"}])
+    allowed = run(base, side(("a", "ok", 0.80, 2, 2)), [{"key": ("c", "pdf", "a"), "change": "down", "reason": "known"}])
+    other_change = run(base, side(("a", "timeout", None, None, None)),
+                       [{"key": ("c", "pdf", "a"), "change": "down", "reason": "known"}])
+    any_change = run(base, side(("a", "timeout", None, None, None)),
+                     [{"key": ("c", "pdf", "*"), "change": "*", "reason": "known"}])
     missing = run(base, side(("a", "ok", 0.90, 2, 2)), files=[("c", "pdf", "a"), ("c", "pdf", "b")])
+    absent_both = run(base, side(("a", "ok", 0.90, 2, 2)), files=[("c", "pdf", "a"), ("c", "pdf", "z")])
+    empty_base = compare.compare({}, side(("a", "ok", 0.90, 2, 2)), 0.02, [], [("c", "pdf", "a")])[2]
     mixed = compare.compare(base, side(("a", "ok", 0.90, 2, 2), scorer="2"))[2]
-    bad_allow = pathlib.Path(tempfile.mkdtemp()) / "allow.tsv"
-    bad_allow.write_text("c\tpdf\ta\t\n")
-    try:
-        compare.read_allow(bad_allow)
-        refused = False
-    except ValueError:
-        refused = True
+    moved_ref = compare.compare(base, side(("a", "ok", 0.90, 2, 2), reference="16.2"))[2]
+    moved_allowed = compare.compare(base, side(("a", "ok", 0.90, 2, 2), reference="16.2"), mixed=True)[2]
+    folder = pathlib.Path(tempfile.mkdtemp())
+    (folder / "allow.tsv").write_text("c\tpdf\ta\tdown\t\n")
+    (folder / "old.tsv").write_text("c\tpdf\ta\tknown\n")
+    (folder / "good.tsv").write_text("corpus\tconversion\tfile\tchange\treason\nc\tpdf\t*\tpages away\tnew layout\n")
+    refused = all(_allow_refused(folder / n) for n in ("allow.tsv", "old.tsv"))
+    good = compare.read_allow(folder / "good.tsv")
+    write_jsonl(folder / "lo" / "fidelity.jsonl", [{"corpus": "c", "conversion": "pdf", "file": "a", "scorer": "1",
+                                                   "visual": 0.5}])
+    write_jsonl(folder / "lo" / "files.jsonl", [{"corpus": "c", "conversion": "pdf", "file": "a", "status": "ok"}])
+    (folder / "lo" / "machine.json").write_text(json.dumps({"engine": "libreoffice"}))
+    other_engine = compare.read_rows([folder / "lo" / "fidelity.jsonl"], "office-convert")
+    shutil.rmtree(folder)
     return [
         ("unchanged run passes", same == (0, set())),
         ("drop of exactly 0.02 fails", down == (1, {("a", "down")})),
@@ -304,10 +351,25 @@ def compare_cases():
         ("pages away from reference fail", away == (1, {("a", "pages away")})),
         ("pages toward reference pass", toward == (0, {("a", "pages")})),
         ("accepted exception passes", allowed == (0, {("a", "down")})),
+        ("exception covers only its change", other_change[0] == 1),
+        ("exception for any change", any_change[0] == 0),
         ("missing expected file fails", missing == (1, {("b", "missing")})),
+        ("expected file absent from both fails", absent_both == (1, {("z", "missing")})),
+        ("baseline without expected files refused", empty_base == 2),
         ("mixed scorer versions refused", mixed == 2),
-        ("exception without reason refused", refused),
+        ("different office references refused", moved_ref == 2 and moved_allowed == 0),
+        ("exception without reason or change refused", refused),
+        ("exception change column read", [(a["key"], a["change"]) for a in good] == [(("c", "pdf", "*"), "pages away")]),
+        ("other engine's fidelity file skipped", other_engine == []),
     ]
+
+
+def _allow_refused(path):
+    try:
+        compare.read_allow(path)
+    except ValueError:
+        return True
+    return False
 
 
 def reference_list_cases():
@@ -360,16 +422,50 @@ def public_report_cases():
         (target / "issues").mkdir(parents=True)
         (target / "office.md").write_text(digest)
         (target / "issues" / "office.tsv").write_text(digest)
+        (target / "dropped-corpus.md").write_text(digest)
+        (target / "issues" / "dropped-corpus.tsv").write_text(digest)
         args = argparse.Namespace(label="t", target=target, fidelity=None, baseline=None, baseline_fidelity=None,
                                   overlay=[], allow_mixed_versions=False, public=True, results=res)
         report.write(args)
         text = "\n".join(p.read_text() for p in target.rglob("*") if p.is_file())
         readme = (target / "README.md").read_text()
+        internal = pathlib.Path(folder) / "internal"
+        (internal / "issues").mkdir(parents=True)
+        (internal / "README.md").write_text("published")
+        for engine in ("office-convert", "libreoffice"):
+            write_jsonl(res / "i" / engine / "s" / "files.jsonl",
+                        [r for r in rows if r["engine"] == engine and r["corpus"] == "office"])
+        try:
+            report.write(argparse.Namespace(**{**vars(args), "label": "i", "target": internal}))
+            refused = False
+        except SystemExit:
+            refused = True
+        untouched = (internal / "README.md").read_text() == "published"
     leaks = [s for s in (digest, "(office.md)", "issues/office.tsv", "| office |", "unlisted-corpus", "secret.doc")
              if s in text]
     return [("public report leaks nothing private", not leaks),
+            ("public run without public rows refused", refused and untouched),
             ("public report keeps public rows", "(pdfjs.md)" in readme),
             ("frames rows explained", "writer_pdf_import" in readme and "0.0% ¹" in readme)]
+
+
+def overlay_cases():
+    def fid(f, visual):
+        return {"corpus": "c", "conversion": "pdf", "file": f, "visual": visual, "scorer": "1"}
+
+    def run(f):
+        return {"engine": "office-convert", "corpus": "c", "conversion": "pdf", "file": f, "status": "ok"}
+
+    with tempfile.TemporaryDirectory() as folder:
+        res = pathlib.Path(folder)
+        write_jsonl(res / "t-fid" / "office-convert" / "s" / "fidelity.jsonl",
+                    [fid("rescored", 0.1), fid("unscored", 0.2), fid("untouched", 0.3)])
+        write_jsonl(res / "fix1" / "office-convert" / "x" / "files.jsonl", [run("rescored")])
+        write_jsonl(res / "fix1" / "office-convert" / "x" / "fidelity.jsonl", [fid("rescored", 0.9)])
+        write_jsonl(res / "fix2" / "office-convert" / "x" / "files.jsonl", [run("unscored")])
+        got = {f["file"]: f["visual"] for f in
+               report.overlay_fidelity(res, ["fix1", "fix2"], report.load_fidelity(res / "t-fid"))}
+    return [("overlay replaces fidelity of rerun files", got == {"rescored": 0.9, "untouched": 0.3})]
 
 
 def scenario_cases():
@@ -403,6 +499,251 @@ def scenario_cases():
              and report.corpora()["poi-office"]["tuning"] == "in-sample")]
 
 
+def pgm_cases():
+    good = b"P5\n3 2\n255\n" + bytes(range(6))
+    results = [("pgm read", triage.pgm_pixels(good) == (3, 2, bytes(range(6))))]
+    for name, data in (("empty pgm refused", b""), ("truncated pgm header refused", b"P5\n3 2"),
+                       ("truncated pgm pixels refused", good[:-1])):
+        try:
+            triage.pgm_pixels(data)
+            results.append((name, False))
+        except ValueError:
+            results.append((name, True))
+    with tempfile.TemporaryDirectory() as folder:
+        work = pathlib.Path(folder)
+        (work / "w-1.pgm").write_bytes(b"")
+        original, triage.render_first = triage.render_first, lambda *a: None
+        try:
+            skipped = photos.render_panel(work / "x.pdf", 100, work, "w") is None
+        finally:
+            triage.render_first = original
+    results.append(("photos skip a truncated render", skipped))
+    return results
+
+
+def triage_cases():
+    rows = ["corpus\tconversion\tfile\tproblems\tsignature"]
+    rows += [f"c\tpdf\tv{i}\tvisual\t" for i in range(3)]
+    rows += ["c\tpdf\tboth\tvisual,layout\t", "c\tpdf\tcrash\tstatus:crash\tBoom"]
+    picked = [r.split("\t")[2] for r in triage.sample(rows, 2)[1:]]
+    groups = triage.groups_of({"conversion": "pdf", "problems": "visual,status:crash", "signature": "Boom"})
+    return [("triage samples later problems", picked == ["v0", "v1", "both", "crash"]),
+            ("triage groups every problem", groups == [("pdf", "visual"), ("crash", "Boom")])]
+
+
+def features_cases():
+    with tempfile.TemporaryDirectory() as folder:
+        doc = package(folder, "split.docx", {"word/document.xml": "<w:document><w:tbl></w:tbl></w:document>",
+                                             "word/footnotes.xml": "<w:footnoteReference/>",
+                                             "word/media/x.png": "png"})
+        found = features.office_features(doc, "docx")
+        budget, features.MAX_SCANNED = features.MAX_SCANNED, 10
+        try:
+            capped = features.office_features(doc, "docx")
+        finally:
+            features.MAX_SCANNED = budget
+    return [("office markers found across parts", {"tables", "footnotes", "images"} <= set(found)),
+            ("office scan stops at its budget", "tables" in capped and "footnotes" not in capped)]
+
+
+def resume_cases():
+    with tempfile.TemporaryDirectory() as folder:
+        out = pathlib.Path(folder) / "fidelity.jsonl"
+        out.write_text('{"file": "a"}\n{"file": "b", "sc')
+        fidelity.drop_torn_tail(out)
+        torn = out.read_text()
+        out.write_text('{"file": "a"}\n')
+        fidelity.drop_torn_tail(out)
+        whole = out.read_text()
+        out.write_text('{"file": "a"')
+        fidelity.drop_torn_tail(out)
+        only = out.read_text()
+    url = fidelity.page_url("file:///k", "c/a #1 100%?.svg/page-1.svg")
+    return [("torn fidelity row dropped", torn == '{"file": "a"}\n' and whole == torn and only == ""),
+            ("svg page url escaped", url == "file:///k/c/a%20%231%20100%25%3F.svg/page-1.svg")]
+
+
+def workbook(folder, name, cells, shared):
+    return package(folder, name, {
+        "xl/workbook.xml": '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r='
+                           '"http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'
+                           '<sheet name="a" sheetId="1" r:id="rId1"/></sheets></workbook>',
+        "xl/_rels/workbook.xml.rels": '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/>'
+                                      '</Relationships>',
+        "xl/sharedStrings.xml": '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+                                + "".join(f"<si><t>{t}</t></si>" for t in shared) + "</sst>",
+        "xl/worksheets/sheet1.xml": '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+                                    f"<sheetData><row>{cells}</row></sheetData></worksheet>"})
+
+
+def benchmark_cases():
+    truth = ('<document><table><region><cell start-row="0" start-col="0"><content>Name</content></cell>'
+             '<cell start-row="0" start-col="1"><content>Score</content></cell></region></table></document>')
+    good = '<c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c>'
+    with tempfile.TemporaryDirectory() as folder:
+        root = pathlib.Path(folder)
+        bench, first, second = root / "bench", root / "out0", root / "out1"
+        for d in (bench, first, second):
+            d.mkdir()
+        for name in ("a", "b", "c", "d"):
+            (bench / f"{name}.pdf").write_bytes(b"%PDF")
+            (bench / f"{name}-str.xml").write_text(truth)
+        os.replace(workbook(folder, "a.xlsx", good, ["Name", "Score"]), first / "a.pdf.xlsx")
+        os.replace(workbook(folder, "b.xlsx", good, ["Name", "Score"]), second / "b.pdf.xlsx")
+        os.replace(workbook(folder, "c.xlsx", '<c r="A1" t="s"><v>7</v></c>', ["Name"]), first / "c.pdf.xlsx")
+        os.replace(workbook(folder, "d.xlsx", '<c t="s"><v>0</v></c>', ["Name"]), first / "d.pdf.xlsx")
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            icdar.main([str(bench), str(root / "icdar.json"), str(first), str(second)])
+        docs = {d["file"]: d["found"] for d in json.loads((root / "icdar.json").read_text())["files"]}
+        (root / "olm" / "pdfs" / "s").mkdir(parents=True)
+        for name in ("x", "y"):
+            (root / "olm" / "pdfs" / "s" / f"{name}.pdf").write_bytes(b"%PDF")
+        (root / "olm" / "s.jsonl").write_text("".join(json.dumps(
+            {"pdf": f"s/{n}.pdf", "page": 1, "id": n, "type": "present", "text": "kept words"}) + "\n" for n in "xy"))
+        (first / "s").mkdir()
+        (second / "s").mkdir()
+        (first / "s" / "x.pdf.md").write_text("Some kept words.")
+        (second / "s" / "y.pdf.md").write_text("More kept words.")
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            olm.main([str(root / "olm"), str(root / "olm.json"), str(first), str(second)])
+        olm_result = json.loads((root / "olm.json").read_text())
+    return [("icdar reads every outputs folder", docs.get("a.pdf") == 1 and docs.get("b.pdf") == 1),
+            ("icdar survives bad shared index and missing r", docs.get("c.pdf") == 0 and docs.get("d.pdf") == 0),
+            ("olmocr reads every outputs folder", olm_result["missingOutputs"] == 0
+             and olm_result["suites"]["s"]["passed"] == 2)]
+
+
+STUBS = {
+    "docker": '#!/bin/sh\nfor a in "$@"; do printf "%s\\n" "$a"; done >> "$STUB_LOG"\necho "--end--" >> "$STUB_LOG"\n'
+              # STUB_KEEP=<container path> copies that mount's host file to STUB_KEPT, since scripts delete temp mounts.
+              '[ -z "${STUB_KEEP:-}" ] || for a in "$@"; do case "$a" in *":${STUB_KEEP:-}:ro") cp "${a%%:*}" "$STUB_KEPT" ;; esac; done\n'
+              'exit "${STUB_DOCKER_RC:-0}"\n',
+    "javac": '#!/bin/sh\n[ "$1" = -version ] && echo "javac 25"\nexit 0\n',
+    "run-shard.sh": '#!/bin/sh\nmkdir -p "$(dirname "$0")/results/$1/$2/$3"\nexit "${SHARD_RC:-0}"\n',
+    "fidelity.sh": '#!/bin/sh\ntouch "$2"\nexit "${FID_RC:-0}"\n',
+    "svg_chromium.sh": "#!/bin/sh\nexit 0\n",
+}
+
+
+class Scripts:
+    """Runs the shell scripts with docker and javac stubbed out, recording every docker call."""
+
+    def __init__(self, root):
+        self.root, self.bin, self.log = root, root / "bin", root / "docker.log"
+        self.bin.mkdir()
+        for name in ("docker", "javac"):
+            (self.bin / name).write_text(STUBS[name])
+            (self.bin / name).chmod(0o755)
+
+    def run(self, script, *args, cwd=None, here=HERE, **env):
+        self.log.write_text("")
+        full = {**os.environ, "PATH": f"{self.bin}:{os.environ['PATH']}", "STUB_LOG": str(self.log), **env}
+        p = subprocess.run(["sh", str(here / script), *map(str, args)], cwd=cwd or self.root, env=full,
+                           capture_output=True, text=True, timeout=120)
+        calls = [c.strip("\n").split("\n") for c in self.log.read_text().split("--end--\n") if c.strip()]
+        return p.returncode, p.stdout + p.stderr, calls
+
+    def copy(self, *names):
+        here = self.root / "tool"
+        here.mkdir()
+        for n in names:
+            shutil.copy(HERE / n, here / n)
+        for n in ("run-shard.sh", "fidelity.sh", "svg_chromium.sh"):
+            (here / n).write_text(STUBS[n])
+        return here
+
+
+def mounted(call, host, target):
+    return any(a == f"{host}:{target}" or a == f"{host}:{target}:ro" for a in call)
+
+
+def script_cases():
+    out = []
+    with tempfile.TemporaryDirectory() as folder:
+        root = pathlib.Path(folder).resolve()
+        sh = Scripts(root)
+        (root / "bench").mkdir()
+        (root / "out 0").mkdir()
+        (root / "out1").mkdir()
+        rc, _, calls = sh.run("score.sh", "score_icdar.py", "missing", "r.json", "out1")
+        out.append(("score refuses a missing benchmark", rc == 2 and not calls))
+        rc, _, calls = sh.run("score.sh", "score_icdar.py", "bench", "r.json", "out1", "gone")
+        out.append(("score refuses a missing outputs folder", rc == 2 and not calls))
+        rc, _, calls = sh.run("score.sh", "score_icdar.py", "bench", "r.json", "out 0", "out1")
+        call = calls[0] if calls else []
+        out.append(("score mounts every outputs folder", rc == 0 and mounted(call, root / "bench", "/score/bench")
+                    and mounted(call, root / "out 0", "/score/outputs/0")
+                    and mounted(call, root / "out1", "/score/outputs/1")
+                    and call[-4:] == ["/score/bench", "/score/result.json", "/score/outputs/0", "/score/outputs/1"]))
+
+        rc, text, _ = sh.run("status.sh", "no-such-label")
+        out.append(("status lists no shards for an empty label", rc == 0 and "*" not in text))
+
+        (root / "results" / "empty" / "e" / "s").mkdir(parents=True)
+        (root / "results" / "empty" / "e" / "s" / "files.jsonl").write_text("")
+        rc, _, calls = sh.run("features.sh", "missing", RESULTS=root / "results")
+        rc2, _, calls2 = sh.run("features.sh", "empty", RESULTS=root / "results", OUT=root / "f.jsonl")
+        out.append(("features refuses a run with no keys", rc == 1 and rc2 == 1 and not calls and not calls2))
+        (root / "results" / "one" / "e" / "s").mkdir(parents=True)
+        (root / "results" / "one" / "e" / "s" / "files.jsonl").write_text('{"corpus": "c", "file": "a.docx"}\n')
+        rc, _, calls = sh.run("features.sh", "one", RESULTS=root / "results", OUT=root / "f.jsonl",
+                              STUB_KEEP="/report/keys.tsv", STUB_KEPT=root / "keys.tsv")
+        kept = (root / "keys.tsv").read_text() if (root / "keys.tsv").exists() else ""
+        out.append(("features mounts the run's keys", rc == 0 and len(calls) == 1 and kept == "c\ta.docx\n"))
+
+        (root / "refs").mkdir()
+        rc, text, calls = sh.run("gate.sh", "x.jar", "quick", root / "gate", OFFICE_REF=root / "nowhere")
+        out.append(("gate checks the OFFICE_REF folder", rc == 3 and str(root / "nowhere") in text))
+        (root / "used").mkdir()
+        (root / "used" / "files.jsonl").write_text("{}\n")
+        rc, text, _ = sh.run("gate.sh", "x.jar", "quick", root / "used", OFFICE_REF=root / "refs")
+        out.append(("gate refuses a folder holding a run", rc == 3 and "already holds a run" in text))
+
+        tool = sh.copy("fid-chain.sh", "score_fidelity.py", "corpora.tsv")
+        chain = lambda *a, **env: sh.run("fid-chain.sh", "lab", "office-convert", *a, here=tool, **env)[:2]
+        missing = chain("s1", REFS="1", OFFICE_REF=root / "nowhere")
+        empty = chain("s1", REFS="1", OFFICE_REF=root / "refs")
+        (root / "badrefs" / "word").mkdir(parents=True)
+        (root / "badrefs" / "word" / "index.jsonl").write_text("{not json\n")
+        broken = chain("s1", REFS="1", OFFICE_REF=root / "badrefs")
+        out.append(("fid-chain refuses missing, empty or broken references",
+                    missing[0] == 1 and empty[0] == 1 and "no office references" in empty[1]
+                    and broken[0] == 1 and "reference list failed" in broken[1]))
+        out.append(("fid-chain fails when a shard fails", chain("s1", "s2", SHARD_RC="1")[0] == 1))
+        failed = chain("s1", FID_RC="1")
+        out.append(("fid-chain fails when scoring fails", failed[0] == 1 and "fidelity failed for s1" in failed[1]))
+        out.append(("fid-chain passes when all is scored", chain("s1")[0] == 0))
+
+        results = root / "res ults"
+        (results / "m").mkdir(parents=True)
+        (root / "site" / "examples").mkdir(parents=True)
+        (root / "site" / "examples" / "old.png").write_text("x")
+        rc, _, calls = sh.run("photos.sh", root / "site", "m", RESULTS=results, STUB_DOCKER_RC="1")
+        kept = (root / "site" / "examples" / "old.png").exists()
+        out.append(("photos keep examples when rendering fails", rc != 0 and kept))
+        rc, _, calls = sh.run("photos.sh", root / "site", "m", RESULTS=results)
+        call = calls[0] if calls else []
+        out.append(("photos render without office references", rc == 0 and mounted(call, results / "m", "/results/m")
+                    and not any("office-ref" in a for a in call)
+                    and not (root / "site" / "examples" / "old.png").exists()))
+
+        (root / "shard" / "keep").mkdir(parents=True)
+        rc, _, _ = sh.run("svg_chromium.sh", root / "shard", FONTS=root / "cache" / "fonts", STUB_DOCKER_RC="1")
+        out.append(("failed font extraction is not cached", rc != 0 and not (root / "cache" / "fonts").exists()))
+
+        rc, _, calls = sh.run("run.sh", "--limit=0", OUT="rel/run", JAR=root / "x.jar", CORPUS=root)
+        out.append(("run mounts a relative output folder", rc == 0 and bool(calls)
+                    and mounted(calls[0], root / "rel" / "run", "/out")))
+        (root / "work.tsv").write_text("corpus\tconversion\tfile\tproblems\nc\tpdf\ta\tvisual\n")
+        rc, _, calls = sh.run("triage.sh", root / "work.tsv", "rel/tri", OFFICE_REF=root / "refs", JAR=root / "x.jar",
+                              CORPUS=root)
+        last = calls[-1] if calls else []
+        out.append(("triage mounts its output and OFFICE_REF", rc == 0 and len(calls) == 2
+                    and mounted(last, root / "rel" / "tri", "/score/out")
+                    and mounted(last, root / "refs", "/score/office-ref") and "OFFICE_REF=/score/office-ref" in last))
+    return out
+
+
 def photo_cases():
     cands = [{"conversion": "pdf", "against": "libreoffice", "corpus": "c", "file": f"f{i}", "gap": g}
              for i, g in enumerate((0.3, 0.1, 0.0, -0.01, -0.2, -0.4))]
@@ -426,9 +767,11 @@ def main():
         print(f"olmocr   {name:32s} {'PASS' if got == want else 'FAIL'}")
     for group, cases in (("analysis", analysis_cases()), ("measure", printed_text_cases()),
                          ("report", version_cases()), ("compare", compare_cases()),
-                         ("fidelity", reference_list_cases()), ("report", public_report_cases()),
+                         ("fidelity", reference_list_cases()), ("report", public_report_cases()), ("report", overlay_cases()),
                          ("report", scenario_cases()), ("photos", photo_cases()),
-                         ("fetch", fetch_cases())):
+                         ("fetch", fetch_cases()), ("photos", pgm_cases()), ("triage", triage_cases()),
+                         ("features", features_cases()), ("fidelity", resume_cases()),
+                         ("bench", benchmark_cases()), ("scripts", script_cases())):
         for name, passed in cases:
             ok &= passed
             print(f"{group:8s} {name:32s} {'PASS' if passed else 'FAIL'}")

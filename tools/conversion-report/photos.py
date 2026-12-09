@@ -118,18 +118,8 @@ def pick(cands, per_side=PER_SIDE, typical=TYPICAL):
 
 
 def read_pgm(path):
-    data = path.read_bytes()
-    tokens, pos = [], 0
-    while len(tokens) < 4:
-        while data[pos:pos + 1].isspace():
-            pos += 1
-        end = pos
-        while not data[end:end + 1].isspace():
-            end += 1
-        tokens.append(data[pos:end])
-        pos = end
-    w, h = int(tokens[1]), int(tokens[2])
-    px = data[pos + 1:pos + 1 + w * h]
+    import triage
+    w, h, px = triage.pgm_pixels(path.read_bytes())
     return w, h, [px[y * w:(y + 1) * w] for y in range(h)]
 
 
@@ -164,7 +154,12 @@ def render_panel(pdf, width, work, name):
     prefix = work / name
     triage.render_first(pdf, prefix, ("-scale-to-x", str(width), "-scale-to-y", "-1"))
     pgm = next(iter(sorted(work.glob(name + "-*.pgm"))), None)
-    return read_pgm(pgm) if pgm else None
+    if pgm is None:
+        return None
+    try:
+        return read_pgm(pgm)
+    except ValueError:
+        return None
 
 
 def page_pdf(path, conv, work, profile):

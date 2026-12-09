@@ -8,8 +8,11 @@ import zipfile
 import zlib
 from concurrent.futures import ProcessPoolExecutor
 
-VERSION = "2026-12-07.1"
+VERSION = "2026-12-08.1"
 TIMEOUT = 60
+# One worker per CPU shares the container's memory, so both a single part and a whole package are capped.
+MAX_PART = 50_000_000
+MAX_SCANNED = 256_000_000
 PRODUCERS = [("word", r"microsoft.*word|word for"), ("office", r"microsoft"), ("libreoffice", r"libreoffice|openoffice"),
              ("tex", r"tex|dvipdf|xetex|luatex"), ("ghostscript", r"ghostscript|gpl ghostscript"),
              ("chrome", r"skia|chrom"), ("quartz", r"quartz|mac os"), ("itext", r"itext"), ("pdfbox", r"pdfbox"),
@@ -84,13 +87,27 @@ def pdf_features(path):
     return sorted(tags)
 
 
+def has_marker(marker, part):
+    return marker.search(part) if isinstance(marker, re.Pattern) else marker in part
+
+
 def office_features(path, ext):
     ext = FAMILY.get(ext, ext)
     tags = set()
+    pending = list(OFFICE_MARKERS.get(ext, []))
     try:
         with zipfile.ZipFile(path) as z:
             names = z.namelist()
-            blob = b"".join(z.read(n) for n in names if n.endswith(".xml") and z.getinfo(n).file_size < 50_000_000)
+            scanned = 0
+            for info in z.infolist():
+                if not pending or scanned > MAX_SCANNED:
+                    break
+                if not info.filename.endswith(".xml") or info.file_size >= MAX_PART:
+                    continue
+                part = z.read(info)
+                scanned += len(part)
+                tags.update(tag for tag, marker in pending if has_marker(marker, part))
+                pending = [(tag, marker) for tag, marker in pending if tag not in tags]
     except (zipfile.BadZipFile, zlib.error, EOFError, OSError, RuntimeError, ValueError):
         return ["unreadable"]
     if any("/media/" in n for n in names):
@@ -99,9 +116,6 @@ def office_features(path, ext):
         tags.add("charts")
     if any("embeddings/" in n for n in names):
         tags.add("embedded-objects")
-    for tag, marker in OFFICE_MARKERS.get(ext, []):
-        if (marker.search(blob) if isinstance(marker, re.Pattern) else marker in blob):
-            tags.add(tag)
     if ext == "xlsx":
         sheets = sum(1 for n in names if re.match(r"xl/worksheets/sheet\d+\.xml$", n))
         tags.add("sheets-1" if sheets <= 1 else "sheets-2+")

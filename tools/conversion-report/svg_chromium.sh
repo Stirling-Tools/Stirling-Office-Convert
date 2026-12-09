@@ -7,8 +7,14 @@ fonts=${FONTS:-$HOME/.cache/oc-fonts}
 shard=$(cd "$1" && pwd)
 [ -d "$shard/keep" ] || { echo "no keep/ in $shard"; exit 1; }
 if [ ! -d "$fonts" ]; then
-  mkdir -p "$fonts"
-  docker run --rm --network=none --entrypoint tar "$image" -chf - -C /usr/share/fonts truetype opentype | tar -xf - -C "$fonts"
+  mkdir -p "$(dirname "$fonts")"
+  tmp=$(mktemp -d "$fonts.XXXX")
+  if ! docker run --rm --network=none --entrypoint tar "$image" -chf - -C /usr/share/fonts truetype opentype > "$tmp.tar" \
+      || ! tar -xf "$tmp.tar" -C "$tmp" || [ -z "$(ls -A "$tmp")" ]; then
+    echo "no fonts extracted from $image" >&2; rm -rf "$tmp" "$tmp.tar"; exit 1
+  fi
+  rm -f "$tmp.tar"
+  mv "$tmp" "$fonts"
 fi
 mkdir -p "$shard/svgpng"
 cid=$(docker run -d --rm --network=none --read-only --cap-drop=ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" \
