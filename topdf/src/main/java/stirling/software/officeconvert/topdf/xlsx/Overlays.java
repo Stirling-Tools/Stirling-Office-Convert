@@ -510,7 +510,7 @@ final class Overlays {
         List<Value> out = new ArrayList<>();
         String[] f = rule.getFormulaArray();
         CfFormula.Node node = f.length > 0 ? CfFormula.parse(f[0]) : null;
-        if (node == null) {
+        if (node == null || !grid.storedValuesComplete()) {
             return out;
         }
         CellRangeAddress first = ranges.get(0);

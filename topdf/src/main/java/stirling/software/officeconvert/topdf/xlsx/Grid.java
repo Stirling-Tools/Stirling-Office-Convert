@@ -156,6 +156,10 @@ final class Grid {
 
     private static final int MAX_STORED_VALUES = 100_000;
 
+    // Set once a stored value had to be dropped at MAX_STORED_VALUES: from then on storedValue can return the shown
+    // text for a cell whose stored value differs, so formula rules must not be evaluated at all.
+    private boolean storedValuesIncomplete;
+
     private final double defaultSource;
 
     private final double defaultDescent;
@@ -1003,12 +1007,18 @@ final class Grid {
         return e == null ? null : e.text();
     }
 
+    /** False once a stored value was dropped at the retention limit; formula rules then match nothing. */
+    boolean storedValuesComplete() {
+        return !storedValuesIncomplete;
+    }
+
     private void rememberStoredValue(int row, RawRow.Cell cell, CellFormat format, CellText shown) {
-        if (storedValues.size() >= MAX_STORED_VALUES) {
+        if (storedValuesIncomplete) {
             return;
         }
-        if (shown != null && shown.isEmpty() && "str".equals(cell.type())) {
-            storedValues.put(key(row, cell.col()), shown);
+        if (shown != null && shown.isEmpty() && "str".equals(cell.type())
+                && (cell.value() == null || cell.value().isEmpty())) {
+            keepStoredValue(row, cell.col(), shown);
             return;
         }
         boolean shownAsStored = shown != null && !shown.isEmpty() && shown.kind() != CellText.Kind.TEXT;
@@ -1017,8 +1027,17 @@ final class Grid {
         }
         CellText stored = book.formatter().display(cell, format.withFormat("General"));
         if (stored != null && (shown == null || stored.kind() != shown.kind() || !stored.plain().equals(shown.plain()))) {
-            storedValues.put(key(row, cell.col()), stored);
+            keepStoredValue(row, cell.col(), stored);
         }
+    }
+
+    private void keepStoredValue(int row, int col, CellText stored) {
+        if (storedValues.size() >= MAX_STORED_VALUES) {
+            storedValuesIncomplete = true;
+            storedValues.clear();
+            return;
+        }
+        storedValues.put(key(row, col), stored);
     }
 
     CellFormat formatAt(int row, int col) {
