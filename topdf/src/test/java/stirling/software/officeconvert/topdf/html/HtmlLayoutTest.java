@@ -901,6 +901,16 @@ class HtmlLayoutTest {
     }
 
     @Test
+    void theSpaceAfterALineBreakIsDroppedUnlessWhiteSpaceKeepsIt() throws IOException {
+        Laid l = lay("""
+                <!doctype html><html><body><div>Alpha one<br>
+                      Bravo two</div>
+                <div style="white-space:pre-wrap">Charlie three<br>   Delta four</div></body></html>""");
+        assertEquals(l.word("Alpha").left(), l.word("Bravo").left(), 0.5f, l.words().toString());
+        assertTrue(l.word("Delta").left() > l.word("Charlie").left() + 5, l.words().toString());
+    }
+
+    @Test
     void aNormalLineIsAWholeNumberOfPixelsTallAsInABrowser() throws IOException {
         Laid l = lay("""
                 <!doctype html><html><body><div>One<br>Two<br>Three</div>
