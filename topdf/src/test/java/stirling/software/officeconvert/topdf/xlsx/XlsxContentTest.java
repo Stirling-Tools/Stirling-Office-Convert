@@ -323,6 +323,38 @@ class XlsxContentTest {
     }
 
     @Test
+    void mainAndExtendedRulesApplyInOnePriorityOrder() throws Exception {
+        String styles = "<fonts count=\"1\"><font><sz val=\"11\"/><name val=\"Arial\"/></font></fonts><fills count=\"2\">"
+                + "<fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill>"
+                + "</fills><borders count=\"1\"><border/></borders><cellXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\""
+                + " fillId=\"0\" borderId=\"0\"/></cellXfs><dxfs count=\"1\"><dxf><fill><patternFill><bgColor"
+                + " rgb=\"FFFF0000\"/></patternFill></fill></dxf></dxfs>";
+        String cf = "<conditionalFormatting sqref=\"A2:A4\"><cfRule type=\"cellIs\" dxfId=\"0\" priority=\"1\""
+                + " operator=\"equal\"><formula>\"Apple\"</formula></cfRule></conditionalFormatting>";
+        String ext = "<extLst><ext uri=\"{78C0D931-6437-407d-A8EE-F0AAD7539E65}\" xmlns:x14=\"http://schemas.microsoft"
+                + ".com/office/spreadsheetml/2009/9/main\"><x14:conditionalFormattings><x14:conditionalFormatting"
+                + " xmlns:xm=\"http://schemas.microsoft.com/office/excel/2006/main\"><x14:cfRule type=\"beginsWith\""
+                + " priority=\"2\" operator=\"beginsWith\" id=\"{00000000-0000-0000-0000-000000000002}\"><xm:f>LEFT(A2,"
+                + "LEN($B$2))=$B$2</xm:f><xm:f>$B$2</xm:f><x14:dxf><fill><patternFill><bgColor rgb=\"FF00FF00\"/>"
+                + "</patternFill></fill></x14:dxf></x14:cfRule><xm:sqref>A2:A4</xm:sqref></x14:conditionalFormatting>"
+                + "</x14:conditionalFormattings></ext></extLst>";
+        String data = "<sheetData><row r=\"2\">" + RawXlsx.inline("A2", "Apple") + RawXlsx.inline("B2", "Ap")
+                + "</row><row r=\"3\">" + RawXlsx.inline("A3", "Pear") + "</row><row r=\"4\">"
+                + RawXlsx.inline("A4", "Apricot") + "</row></sheetData>";
+        RawXlsx x = new RawXlsx().styles(styles).sheet("S", data + cf + ext);
+        Path in = stirling.software.officeconvert.topdf.testing.Fixtures.write(dir, "x14order.xlsx", x.bytes());
+        Path out = dir.resolve("x14order.pdf");
+        stirling.software.officeconvert.topdf.OfficeToPdf.convert(in, out);
+        java.awt.image.BufferedImage img = page(out);
+        java.awt.Color apple = at(img, find(img, "Apple", out)[0] - 2, find(img, "Apple", out)[1]);
+        java.awt.Color apricot = at(img, find(img, "Apricot", out)[0] - 2, find(img, "Apricot", out)[1]);
+        java.awt.Color pear = at(img, find(img, "Pear", out)[0] - 2, find(img, "Pear", out)[1]);
+        assertTrue(apple.getRed() > 200 && apple.getGreen() < 100, "main-list priority 1 wins: " + apple);
+        assertTrue(apricot.getGreen() > 200 && apricot.getRed() < 100, "extension rule applied: " + apricot);
+        assertTrue(pear.getRed() > 200 && pear.getGreen() > 200, "no rule matches: " + pear);
+    }
+
+    @Test
     void extendedAverageAndRankRulesKeepTheirSelection() throws Exception {
         String styles = "<fonts count=\"1\"><font><sz val=\"11\"/><name val=\"Arial\"/></font></fonts><fills count=\"2\">"
                 + "<fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill>"

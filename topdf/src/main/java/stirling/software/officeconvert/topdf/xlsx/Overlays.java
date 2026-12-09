@@ -10,6 +10,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 
 import javax.xml.namespace.QName;
@@ -82,6 +83,10 @@ final class Overlays {
     private static final String XM = "http://schemas.microsoft.com/office/excel/2006/main";
 
     private static final String NS = "declare namespace x14='" + X14 + "' declare namespace xm='" + XM + "' ";
+
+    /** Rule types whose second formula names the text they match; the others never read it. */
+    private static final Set<STCfType.Enum> TEXT_RULES = Set.of(STCfType.CONTAINS_TEXT, STCfType.NOT_CONTAINS_TEXT,
+            STCfType.BEGINS_WITH, STCfType.ENDS_WITH);
 
     private long budget = 5_000_000;
 
@@ -344,12 +349,15 @@ final class Overlays {
         if (!ws.isSetExtLst()) {
             return;
         }
+        int visited = rules.size();
         for (CTExtension ext : ws.getExtLst().getExtArray()) {
             for (XmlObject cf : ext.selectPath(NS + "./x14:conditionalFormattings/x14:conditionalFormatting")) {
                 XmlObject[] sqref = cf.selectPath(NS + "./xm:sqref");
                 List<CellRangeAddress> ranges = ranges(List.of(sqref.length == 0 ? "" : text(sqref[0])));
                 for (XmlObject r : cf.selectPath(NS + "./x14:cfRule")) {
-                    if (rules.size() > 1000) {
+                    // Counts skipped rules too: dataBar and iconSet entries carry no dxf, and a file can hold
+                    // millions of them.
+                    if (++visited > 1000) {
                         return;
                     }
                     CTCfRule rule = extendedRule(r, grid);
@@ -413,7 +421,7 @@ final class Overlays {
                 rule.addFormula(text(f));
             }
             String text = !attribute(r, "text").isEmpty() ? attribute(r, "text")
-                    : formulas.size() > 1 ? literal(formulas.get(1), grid) : null;
+                    : formulas.size() > 1 && TEXT_RULES.contains(type) ? literal(formulas.get(1), grid) : null;
             if (text != null) {
                 rule.setText(text);
             }
