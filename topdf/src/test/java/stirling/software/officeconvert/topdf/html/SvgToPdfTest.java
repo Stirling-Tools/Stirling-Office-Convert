@@ -75,6 +75,20 @@ class SvgToPdfTest {
     }
 
     @Test
+    void aPatternDrawnInsideAnotherIsDrawnWholeWhereItIsUsedAlone() throws IOException {
+        Drawn d = draw("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"200\" height=\"100\"><defs>"
+                + "<pattern id=\"p\" width=\"20\" height=\"20\" patternUnits=\"userSpaceOnUse\">"
+                + "<rect width=\"20\" height=\"20\" fill=\"#00ff00\"/><rect width=\"5\" height=\"5\" fill=\"url(#q)\"/>"
+                + "</pattern><pattern id=\"q\" width=\"20\" height=\"20\" patternUnits=\"userSpaceOnUse\">"
+                + "<rect width=\"10\" height=\"20\" fill=\"#0000ff\"/>"
+                + "<rect x=\"10\" width=\"10\" height=\"20\" fill=\"url(#p)\"/></pattern></defs>"
+                + "<rect width=\"100\" height=\"100\" fill=\"url(#p)\"/>"
+                + "<rect x=\"100\" width=\"100\" height=\"100\" fill=\"url(#q)\"/></svg>");
+        assertEquals(0x0000FF, rgb(d, 140, 40));
+        assertEquals(0x00FF00, rgb(d, 153, 40));
+    }
+
+    @Test
     @Timeout(value = 60, unit = TimeUnit.SECONDS)
     void aNestedPatternIsDrawnFromOneCellPerLevel() throws IOException {
         StringBuilder svg = new StringBuilder("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100\" height=\"100\">"
