@@ -106,6 +106,45 @@ class DocxGraphicsTest {
     }
 
     @Test
+    void rightToLeftWordArtIsOutlinedWhereItsFillIsDrawn() throws IOException {
+        String art = "<w:p><w:r><w:pict><v:shape id=\"wr\" type=\"#_x0000_t136\" style=\"position:absolute;"
+                + "margin-left:100pt;margin-top:200pt;width:400pt;height:150pt;z-index:-1;"
+                + "mso-position-horizontal-relative:page;mso-position-vertical-relative:page\" fillcolor=\"red\""
+                + " strokecolor=\"black\" strokeweight=\"1pt\"><v:textpath style=\"font-family:&quot;Liberation"
+                + " Sans&quot;;font-size:1pt\" string=\"\u0645\u0631\u062d\u0628\u0627\"/></v:shape></w:pict></w:r></w:p>";
+        DocxDoc.Rendered r = DocxDoc.render(dir, "wordart-rtl", doc().body(art + DocxDoc.p("Body")).bytes());
+        BufferedImage page;
+        try (PDDocument d = r.open()) {
+            page = new PDFRenderer(d).renderImage(0, 2);
+        }
+        int outline = 0;
+        int stray = 0;
+        for (int y = 400; y < 700; y++) {
+            for (int x = 200; x < 1000; x++) {
+                java.awt.Color c = new java.awt.Color(page.getRGB(x, y));
+                if (c.getRed() < 100 && c.getGreen() < 100) {
+                    outline++;
+                    stray += nearRed(page, x, y, 3) ? 0 : 1;
+                }
+            }
+        }
+        assertTrue(outline > 500, "outline pixels " + outline);
+        assertTrue(stray < outline / 20, stray + " of " + outline + " outline pixels away from the fill");
+    }
+
+    private static boolean nearRed(BufferedImage page, int x, int y, int radius) {
+        for (int dy = -radius; dy <= radius; dy++) {
+            for (int dx = -radius; dx <= radius; dx++) {
+                java.awt.Color c = new java.awt.Color(page.getRGB(x + dx, y + dy));
+                if (c.getRed() > 180 && c.getGreen() < 100 && c.getBlue() < 100) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    @Test
     void aTextPathOnAnUntypedShapeKeepsItsDefaultOutline() throws IOException {
         String art = "<w:p><w:r><w:pict><v:shape id=\"wu\" style=\"position:absolute;"
                 + "margin-left:100pt;margin-top:200pt;width:300pt;height:120pt;z-index:-1;"

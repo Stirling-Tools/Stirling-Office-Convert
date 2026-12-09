@@ -209,7 +209,6 @@ final class Painter {
         }
     }
 
-    // Text one face cannot show as it stands (other scripts, right to left, shaping) goes face by face in visual order
     static float text(PdfCanvas c, Op.Text t) throws IOException {
         String s = t.text();
         FontFace face = t.style().face();
@@ -217,6 +216,35 @@ final class Painter {
             return c.text(s, t.x(), t.baseline(), t.style());
         }
         float x = t.x();
+        for (Piece p : pieces(s, face, c.output().fonts()::fallback)) {
+            TextStyle st = t.style().face(p.face());
+            if (p.shaped()) {
+                x += c.drawGlyphs(p.face().shape(p.text(), p.rightToLeft()), x, t.baseline(), st);
+            } else {
+                x += c.text(p.text(), x, t.baseline(), st);
+            }
+        }
+        return x - t.x();
+    }
+
+    record Piece(String text, FontFace face, boolean rightToLeft) {
+
+        boolean shaped() {
+            return (rightToLeft || FontFace.needsShaping(text)) && face.shapeable();
+        }
+    }
+
+    interface Fallback {
+        FontFace face(int codePoint, FontFace like);
+    }
+
+    /**
+     * Text one face cannot show as it stands (other scripts, right to left, shaping), split into the pieces drawn one
+     * face at a time, in visual order. Anything that outlines text must split it the same way, or the outline drifts
+     * from the drawn text.
+     */
+    static List<Piece> pieces(String s, FontFace face, Fallback fallback) {
+        List<Piece> out = new ArrayList<>();
         for (BidiRuns.Run run : BidiRuns.visual(BidiRuns.logical(s, null))) {
             List<String> parts = new ArrayList<>();
             List<FontFace> faces = new ArrayList<>();
@@ -225,7 +253,7 @@ final class Painter {
             FontFace current = null;
             for (int i = 0; i < part.length(); ) {
                 int cp = part.codePointAt(i);
-                FontFace f = shows(face, cp) ? face : c.output().fonts().fallback(cp, face);
+                FontFace f = shows(face, cp) ? face : fallback.face(cp, face);
                 if (f == null || Character.getType(cp) == Character.NON_SPACING_MARK && current != null) {
                     f = current == null ? face : current;
                 }
@@ -241,17 +269,10 @@ final class Painter {
             faces.add(current == null ? face : current);
             for (int k = 0; k < parts.size(); k++) {
                 int at = run.rightToLeft() ? parts.size() - 1 - k : k;
-                String p = parts.get(at);
-                FontFace f = faces.get(at);
-                TextStyle st = t.style().face(f);
-                if ((run.rightToLeft() || FontFace.needsShaping(p)) && f.shapeable()) {
-                    x += c.drawGlyphs(f.shape(p, run.rightToLeft()), x, t.baseline(), st);
-                } else {
-                    x += c.text(p, x, t.baseline(), st);
-                }
+                out.add(new Piece(parts.get(at), faces.get(at), run.rightToLeft()));
             }
         }
-        return x - t.x();
+        return out;
     }
 
     private static boolean covered(FontFace face, String s) {
