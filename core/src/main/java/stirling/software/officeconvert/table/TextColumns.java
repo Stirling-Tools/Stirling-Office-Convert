@@ -10,6 +10,10 @@ final class TextColumns {
 
     private static final float MIN_GUTTER_EM = 0.4f;
 
+    private static final float WORD_GAP_GUTTER = 1.4f;
+
+    private static final int MIN_WORD_GAPS = 8;
+
     private static final float EDGE_ALIGNMENT = 0.6f;
 
     private static final float HEADED_GUTTER = 0.75f;
@@ -31,15 +35,21 @@ final class TextColumns {
         int tabular = 0;
         List<Span> words = new ArrayList<>();
         List<Float> sizes = new ArrayList<>();
+        List<Float> wordGaps = new ArrayList<>();
         for (ChunkedLine line : lines) {
             if (!line.tabular()) {
                 continue;
             }
             tabular++;
             for (List<PdfWord> chunk : line.chunks()) {
+                PdfWord prev = null;
                 for (PdfWord w : chunk) {
                     words.add(new Span(w.x(), w.right()));
                     sizes.add(w.fontSize());
+                    if (prev != null && w.x() > prev.right() && (wordy(prev) || wordy(w))) {
+                        wordGaps.add(w.x() - prev.right());
+                    }
+                    prev = w;
                 }
             }
         }
@@ -47,9 +57,15 @@ final class TextColumns {
             return new TextColumns(List.of());
         }
         sizes.sort(Float::compare);
-        float minGutter = Math.max(1f, MIN_GUTTER_EM * sizes.get(sizes.size() / 2));
+        wordGaps.sort(Float::compare);
+        float wordGap = wordGaps.size() < MIN_WORD_GAPS ? 0f : wordGaps.get(wordGaps.size() / 2);
+        float minGutter = Math.max(Math.max(1f, MIN_GUTTER_EM * sizes.get(sizes.size() / 2)), WORD_GAP_GUTTER * wordGap);
         int allowance = tabular >= 4 ? Math.max(1, tabular / 10) : 0;
         return new TextColumns(sweep(words, allowance, minGutter, lines));
+    }
+
+    private static boolean wordy(PdfWord w) {
+        return !w.text().isEmpty() && Character.isLetter(w.text().codePointAt(0));
     }
 
     private static List<Span> sweep(

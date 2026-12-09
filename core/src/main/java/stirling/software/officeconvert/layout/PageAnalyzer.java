@@ -11,6 +11,7 @@ import java.util.ListIterator;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 import stirling.software.officeconvert.extract.Glyph;
 import stirling.software.officeconvert.extract.PageData;
@@ -25,6 +26,8 @@ public final class PageAnalyzer {
 
     private static final int OUTLINED_LETTERS = 80;
     private static final float PROSE_OVER_DRAWING = 0.3f;
+    private static final float OUTLINED_SHARE = 0.6f;
+    private static final Pattern AMOUNT = Pattern.compile("[-+(]?\\$?\\d[\\d.,]*%?\\)?");
 
     private final DocStats stats;
     private final ParagraphBuilder paragraphs;
@@ -92,7 +95,8 @@ public final class PageAnalyzer {
         }
         LinkMarker.mark(glyphs, page.links());
         List<Line> segments = new ArrayList<>(LineBuilder.build(glyphs));
-        segments.removeIf(s -> stats.headerFooter.match(page, s) != null);
+        List<Line> running = segments.stream().filter(s -> stats.headerFooter.match(page, s) != null).toList();
+        segments.removeAll(running);
         List<Line> furnitureLines = new ArrayList<>(stats.headerFooter.furniture(page, segments));
         float flowBottom = stats.frame(page.width(), page.height()).flowBottom(page.height());
         furnitureLines.addAll(PlacedText.belowFlow(segments, furnitureLines, flowBottom));
@@ -159,7 +163,12 @@ public final class PageAnalyzer {
         }
         Polls.check();
         List<Box> strong = new ArrayList<>(MathFinder.displayMath(segments, stats.bodySize));
-        for (Box b : FigureFinder.strongRegions(unused(art, usedMarks), page.width(), page.height())) {
+        List<PageGraphics.VectorMark> unusedArt = unused(art, usedMarks);
+        List<Box> rowOutlines = unusedArt.stream().filter(m -> outlinesALine(m, segments))
+                .map(m -> new Box(m.x(), m.top(), m.right(), m.bottom())).toList();
+        List<PageGraphics.VectorMark> loose = unusedArt.stream()
+                .filter(m -> !Regions.insideAny(new Box(m.x(), m.top(), m.right(), m.bottom()), rowOutlines, 1f)).toList();
+        for (Box b : FigureFinder.strongRegions(loose, page.width(), page.height())) {
             if (!FigureFinder.isProse(b, segments)) {
                 strong.add(b);
             }
@@ -192,6 +201,9 @@ public final class PageAnalyzer {
                 ? tableFinder.find(page, frame.textLeft(), frame.textRight(), segments, rules, fills, strong)
                 : new ArrayList<>();
         tables.removeIf(t -> TableShaper.looksLikeList(t, TableShaper.assign(t, TableFinder.wordsInside(segments, t))));
+        List<Line> nearTables = concat(concat(segments, furnitureLines), running);
+        tables.replaceAll(t -> t.ruled() ? t
+                : TableShaper.foldHeaderColumns(TableShaper.settledUnder(t, segments, nearTables), segments));
         if (detectTables) {
             addKeyValueTables(tables, segments, frame);
         }
@@ -438,6 +450,25 @@ public final class PageAnalyzer {
             out.add(new FigureLabels.Label(b.onPage(), b.size(), b.text()));
         }
         return out;
+    }
+
+    private static boolean outlinesALine(PageGraphics.VectorMark m, List<Line> segments) {
+        if (!m.boxy() || m.filled() || !m.stroked()) {
+            return false;
+        }
+        float from = Float.MAX_VALUE;
+        float to = -Float.MAX_VALUE;
+        int figures = 0;
+        for (Line l : segments) {
+            if (l.x >= m.x() - 1 && l.right <= m.right() + 1 && l.top >= m.top() - 2 && l.bottom <= m.bottom() + 2) {
+                from = Math.min(from, l.x);
+                to = Math.max(to, l.right);
+                for (Word w : l.words) {
+                    figures += AMOUNT.matcher(w.text).matches() ? 1 : 0;
+                }
+            }
+        }
+        return figures >= 2 && to - from >= m.width() * OUTLINED_SHARE;
     }
 
     private static List<PageGraphics.VectorMark> unused(List<PageGraphics.VectorMark> marks, Set<Object> used) {

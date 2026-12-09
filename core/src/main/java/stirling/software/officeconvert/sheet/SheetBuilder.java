@@ -93,7 +93,8 @@ public final class SheetBuilder {
         Conventions[] prior = settings.split() != Split.PAGE && open != null && open.last != null
                 ? open.last.grid().conventions : null;
         PageItems.Prepared prepared =
-                PageItems.of(layout, stats, document, prior, settings.typed(), settings.dropHyphens());
+                PageItems.of(layout, stats, document, prior, settings.typed(), settings.dropHyphens(),
+                        settings.split() == Split.TABLE);
         omitted = prepared.taken();
         pageTables = 0;
         List<Object> items = prepared.items();
