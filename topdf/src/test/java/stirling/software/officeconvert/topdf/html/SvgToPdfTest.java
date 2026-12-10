@@ -74,6 +74,57 @@ class SvgToPdfTest {
         return d.image().getRGB(x, y) & 0xFFFFFF;
     }
 
+    @Test
+    void aPatternDrawnInsideAnotherIsDrawnWholeWhereItIsUsedAlone() throws IOException {
+        Drawn d = draw("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"200\" height=\"100\"><defs>"
+                + "<pattern id=\"p\" width=\"20\" height=\"20\" patternUnits=\"userSpaceOnUse\">"
+                + "<rect width=\"20\" height=\"20\" fill=\"#00ff00\"/><rect width=\"5\" height=\"5\" fill=\"url(#q)\"/>"
+                + "</pattern><pattern id=\"q\" width=\"20\" height=\"20\" patternUnits=\"userSpaceOnUse\">"
+                + "<rect width=\"10\" height=\"20\" fill=\"#0000ff\"/>"
+                + "<rect x=\"10\" width=\"10\" height=\"20\" fill=\"url(#p)\"/></pattern></defs>"
+                + "<rect width=\"100\" height=\"100\" fill=\"url(#p)\"/>"
+                + "<rect x=\"100\" width=\"100\" height=\"100\" fill=\"url(#q)\"/></svg>");
+        assertEquals(0x0000FF, rgb(d, 140, 40));
+        assertEquals(0x00FF00, rgb(d, 153, 40));
+    }
+
+    @Test
+    void aPatternCellDrawnInsideAFilterImageIsNotReusedOutsideIt() throws IOException {
+        Drawn d = draw("<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\""
+                + " width=\"200\" height=\"100\"><defs>"
+                + "<pattern id=\"p\" width=\"20\" height=\"20\" patternUnits=\"userSpaceOnUse\">"
+                + "<rect width=\"20\" height=\"20\" fill=\"#ff0000\" filter=\"url(#f)\"/></pattern>"
+                + "<filter id=\"f\" filterUnits=\"userSpaceOnUse\" x=\"0\" y=\"0\" width=\"200\" height=\"100\">"
+                + "<feImage xlink:href=\"#tile\"/></filter>"
+                + "<rect id=\"tile\" width=\"200\" height=\"100\" fill=\"url(#p)\"/></defs>"
+                + "<g opacity=\"0.99\"><g opacity=\"0.99\">"
+                + "<rect width=\"100\" height=\"100\" fill=\"url(#p)\"/></g></g>"
+                + "<rect x=\"100\" width=\"100\" height=\"100\" fill=\"#00ff00\" filter=\"url(#f)\"/></svg>");
+        assertEquals(0xFF0000, rgb(d, 50, 50));
+        assertEquals(0xFF0000, rgb(d, 150, 50));
+    }
+
+    @Test
+    @Timeout(value = 60, unit = TimeUnit.SECONDS)
+    void aNestedPatternIsDrawnFromOneCellPerLevel() throws IOException {
+        StringBuilder svg = new StringBuilder("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100\" height=\"100\">"
+                + "<defs><pattern id=\"p0\" width=\"1\" height=\"1\" patternUnits=\"userSpaceOnUse\">"
+                + "<rect width=\"1\" height=\"1\" fill=\"#ff0000\"/></pattern>");
+        for (int i = 1; i <= 10; i++) {
+            svg.append("<pattern id=\"p").append(i)
+                    .append("\" width=\"2\" height=\"2\" patternUnits=\"userSpaceOnUse\">");
+            for (int c = 0; c < 4; c++) {
+                svg.append("<rect x=\"").append(c % 2).append("\" y=\"").append(c / 2)
+                        .append("\" width=\"1\" height=\"1\" fill=\"url(#p").append(i - 1).append(")\"/>");
+            }
+            svg.append("</pattern>");
+        }
+        svg.append("</defs><rect width=\"100\" height=\"100\" fill=\"url(#p10)\"/></svg>");
+        Drawn d = draw(svg.toString());
+        assertEquals(0xFF0000, rgb(d, 66, 66));
+        assertTrue(Files.size(dir.resolve("in.svg.pdf")) < 200_000);
+    }
+
     private static boolean near(int rgb, int want) {
         for (int shift = 0; shift <= 16; shift += 8) {
             if (Math.abs(((rgb >> shift) & 0xFF) - ((want >> shift) & 0xFF)) > 24) {

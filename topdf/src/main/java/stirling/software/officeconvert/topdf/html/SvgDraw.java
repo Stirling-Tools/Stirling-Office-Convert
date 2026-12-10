@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -62,6 +63,7 @@ final class SvgDraw {
     static final int MAX_DEPTH = 64;
     static final int MAX_USE_DEPTH = 24;
     static final int MAX_GROUP_DEPTH = 24;
+    static final int MAX_PATTERN_CELLS = 2_000;
     static final long MAX_WORK = 400_000_000L;
     static final int MAX_PATH_CHARS = 8_000_000;
     static final float MAX_PAGE_PT = 14_400f;
@@ -77,7 +79,14 @@ final class SvgDraw {
     static final class Budget {
         long elements;
         long work;
+        int patternCells;
     }
+
+    private record PatternCell(Element pattern, float width, float height, AffineTransform content, float viewWidth,
+            float viewHeight, Paint fill, Paint stroke, int groups, Set<Element> open, int feImages,
+            Set<Element> filters) {}
+
+    private final Map<PatternCell, PDFormXObject> patternCells = new HashMap<>();
 
     private Budget budget = new Budget();
     private int groups;
@@ -2495,34 +2504,17 @@ final class SvgDraw {
             }
             float cw = Math.max(pw, 1e-3f);
             float ch = Math.max(ph, 1e-3f);
-            PdfCanvas saved = canvas;
-            PdfCanvas cell = output.newForm(cw, ch, 0);
-            canvas = cell;
-            Deque<float[]> savedViewports = new ArrayDeque<>(viewports);
-            groups++;
-            float outerScale = dashScale;
-            double outerLength = dashedLength;
-            AffineTransform outerRaw = rawOverride;
-            dashScale = 1;
-            dashedLength = 0;
-            rawOverride = null;
-            try {
-                cell.transform(content);
-                if (vbt != null) {
-                    viewports.push(new float[] {vb[2], vb[3]});
+            PatternCell key = new PatternCell(e, cw, ch, new AffineTransform(content), vbt == null ? vw() : 0,
+                    vbt == null ? vh() : 0, contextFill, contextStroke, groups, Set.copyOf(active), feImages,
+                    Set.copyOf(activeFilters));
+            PDFormXObject form = patternCells.get(key);
+            if (form == null) {
+                if (++budget.patternCells > MAX_PATTERN_CELLS) {
+                    return null;
                 }
-                group(contentOwner, ps, 0, 0, null);
-            } finally {
-                rawOverride = outerRaw;
-                dashScale = outerScale;
-                dashedLength = outerLength;
-                groups--;
-                canvas = saved;
-                cell.close();
-                viewports.clear();
-                viewports.addAll(savedViewports);
+                form = patternCell(contentOwner, ps, cw, ch, content, vbt == null ? null : vb);
+                patternCells.put(key, form);
             }
-            PDFormXObject form = cell.form();
             PDTilingPattern tp = new PDTilingPattern();
             tp.setBBox(new PDRectangle(0, 0, cw, ch));
             tp.setXStep(cw);
@@ -2542,6 +2534,38 @@ final class SvgDraw {
         } finally {
             active.remove(e);
         }
+    }
+
+    private PDFormXObject patternCell(Element owner, SvgStyle ps, float cw, float ch, AffineTransform content,
+            float[] vb) throws IOException {
+        PdfCanvas saved = canvas;
+        PdfCanvas cell = output.newForm(cw, ch, 0);
+        canvas = cell;
+        Deque<float[]> savedViewports = new ArrayDeque<>(viewports);
+        groups++;
+        float outerScale = dashScale;
+        double outerLength = dashedLength;
+        AffineTransform outerRaw = rawOverride;
+        dashScale = 1;
+        dashedLength = 0;
+        rawOverride = null;
+        try {
+            cell.transform(content);
+            if (vb != null) {
+                viewports.push(new float[] {vb[2], vb[3]});
+            }
+            group(owner, ps, 0, 0, null);
+        } finally {
+            rawOverride = outerRaw;
+            dashScale = outerScale;
+            dashedLength = outerLength;
+            groups--;
+            canvas = saved;
+            cell.close();
+            viewports.clear();
+            viewports.addAll(savedViewports);
+        }
+        return cell.form();
     }
 
     private static float frac(String v) {
