@@ -89,6 +89,22 @@ class SvgToPdfTest {
     }
 
     @Test
+    void aPatternCellDrawnInsideAFilterImageIsNotReusedOutsideIt() throws IOException {
+        Drawn d = draw("<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\""
+                + " width=\"200\" height=\"100\"><defs>"
+                + "<pattern id=\"p\" width=\"20\" height=\"20\" patternUnits=\"userSpaceOnUse\">"
+                + "<rect width=\"20\" height=\"20\" fill=\"#ff0000\" filter=\"url(#f)\"/></pattern>"
+                + "<filter id=\"f\" filterUnits=\"userSpaceOnUse\" x=\"0\" y=\"0\" width=\"200\" height=\"100\">"
+                + "<feImage xlink:href=\"#tile\"/></filter>"
+                + "<rect id=\"tile\" width=\"200\" height=\"100\" fill=\"url(#p)\"/></defs>"
+                + "<g opacity=\"0.99\"><g opacity=\"0.99\">"
+                + "<rect width=\"100\" height=\"100\" fill=\"url(#p)\"/></g></g>"
+                + "<rect x=\"100\" width=\"100\" height=\"100\" fill=\"#00ff00\" filter=\"url(#f)\"/></svg>");
+        assertEquals(0xFF0000, rgb(d, 50, 50));
+        assertEquals(0xFF0000, rgb(d, 150, 50));
+    }
+
+    @Test
     @Timeout(value = 60, unit = TimeUnit.SECONDS)
     void aNestedPatternIsDrawnFromOneCellPerLevel() throws IOException {
         StringBuilder svg = new StringBuilder("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100\" height=\"100\">"

@@ -83,7 +83,8 @@ final class SvgDraw {
     }
 
     private record PatternCell(Element pattern, float width, float height, AffineTransform content, float viewWidth,
-            float viewHeight, Paint fill, Paint stroke, int groups, Set<Element> open) {}
+            float viewHeight, Paint fill, Paint stroke, int groups, Set<Element> open, int feImages,
+            Set<Element> filters) {}
 
     private final Map<PatternCell, PDFormXObject> patternCells = new HashMap<>();
 
@@ -2504,7 +2505,8 @@ final class SvgDraw {
             float cw = Math.max(pw, 1e-3f);
             float ch = Math.max(ph, 1e-3f);
             PatternCell key = new PatternCell(e, cw, ch, new AffineTransform(content), vbt == null ? vw() : 0,
-                    vbt == null ? vh() : 0, contextFill, contextStroke, groups, Set.copyOf(active));
+                    vbt == null ? vh() : 0, contextFill, contextStroke, groups, Set.copyOf(active), feImages,
+                    Set.copyOf(activeFilters));
             PDFormXObject form = patternCells.get(key);
             if (form == null) {
                 if (++budget.patternCells > MAX_PATTERN_CELLS) {
