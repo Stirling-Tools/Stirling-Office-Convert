@@ -1,11 +1,18 @@
 package stirling.software.officeconvert.csv;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 
 import org.junit.jupiter.api.Test;
 
@@ -93,5 +100,56 @@ class CsvWriterTest {
             w.finish(null, null);
         }
         assertEquals("x,merged,,y\r\n", bytes.toString(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void perTableWritesEachTableToItsOwnZipEntry() throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (CsvWriter w = CsvWriter.perTable(bytes)) {
+            w.startSheet(new WorkbookSink.SheetSetup("T1", false, true, null, null));
+            w.row(new Row(0, Float.NaN, List.of(cell(0, CellValue.text("Region")), cell(1, CellValue.text("a\r\n\r\nb")))));
+            w.row(new Row(1, Float.NaN, List.of(cell(0, CellValue.text("North")), cell(1, CellValue.text("=1+2")))));
+            w.endSheet(new WorkbookSink.SheetEnd(List.of(), 0, List.of()));
+            w.startSheet(new WorkbookSink.SheetSetup("Empty", false, true, null, null));
+            w.endSheet(new WorkbookSink.SheetEnd(List.of(), 0, List.of()));
+            w.startSheet(new WorkbookSink.SheetSetup("T2", false, true, null, null));
+            w.row(new Row(0, Float.NaN, List.of(cell(0, CellValue.text("Title")))));
+            w.row(new Row(1, Float.NaN, List.of(cell(0, CellValue.text("a")), cell(1, CellValue.text("b")))));
+            w.endSheet(new WorkbookSink.SheetEnd(List.of(), 0, List.of(new WorkbookSink.NamedRange("Table1", 0, 0, 1, 1))));
+            w.finish(null, null);
+        }
+        Map<String, String> entries = entries(bytes.toByteArray());
+        assertEquals(List.of("table-1.csv", "table-2.csv"), List.copyOf(entries.keySet()));
+        assertEquals("Region,\"a\r\n\r\nb\"\r\nNorth,'=1+2\r\n", entries.get("table-1.csv"));
+        assertEquals("Title,\r\na,b\r\n", entries.get("table-2.csv"));
+    }
+
+    @Test
+    void perTableWithNoTableIsAnEmptyZipAndLeavesTheStreamOpen() throws IOException {
+        boolean[] closed = {false};
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream() {
+            @Override
+            public void close() {
+                closed[0] = true;
+            }
+        };
+        try (CsvWriter w = CsvWriter.perTable(bytes)) {
+            w.startSheet(new WorkbookSink.SheetSetup("Empty", false, true, null, null));
+            w.endSheet(new WorkbookSink.SheetEnd(List.of(), 0, List.of()));
+            w.finish(null, null);
+        }
+        assertEquals(Map.of(), entries(bytes.toByteArray()));
+        assertFalse(closed[0], "the caller's stream was closed");
+    }
+
+    private static Map<String, String> entries(byte[] zip) throws IOException {
+        Map<String, String> out = new LinkedHashMap<>();
+        try (ZipInputStream z = new ZipInputStream(new ByteArrayInputStream(zip))) {
+            for (ZipEntry e; (e = z.getNextEntry()) != null; ) {
+                assertEquals(LocalDateTime.of(1980, 2, 1, 0, 0), e.getTimeLocal(), e.getName());
+                out.put(e.getName(), new String(z.readAllBytes(), StandardCharsets.UTF_8));
+            }
+        }
+        return out;
     }
 }

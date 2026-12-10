@@ -62,6 +62,14 @@ public final class PdfToXlsx {
         SINGLE
     }
 
+    /** How CSV output holds its tables; XLSX and ODS ignore it. */
+    public enum CsvFiles {
+        /** One CSV, a blank line between tables. */
+        SINGLE,
+        /** A zip holding {@code table-1.csv}, {@code table-2.csv}... in reading order, and no entry when there is no table. */
+        PER_TABLE
+    }
+
     public record Options(
             int firstPage,
             int lastPage,
@@ -71,10 +79,17 @@ public final class PdfToXlsx {
             boolean splitLargeTables,
             boolean typedValues,
             Format format,
-            boolean textFallback) {
+            boolean textFallback,
+            CsvFiles csvFiles) {
 
         public static Options defaults() {
-            return new Options(0, 0, true, null, Sheets.PAGE, true, true, Format.XLSX, false);
+            return new Options(0, 0, true, null, Sheets.PAGE, true, true, Format.XLSX, false, CsvFiles.SINGLE);
+        }
+
+        public Options(int firstPage, int lastPage, boolean tables, String password, Sheets sheets,
+                boolean splitLargeTables, boolean typedValues, Format format, boolean textFallback) {
+            this(firstPage, lastPage, tables, password, sheets, splitLargeTables, typedValues, format, textFallback,
+                    CsvFiles.SINGLE);
         }
 
         public Options {
@@ -86,45 +101,51 @@ public final class PdfToXlsx {
             }
             sheets = sheets == null ? Sheets.PAGE : sheets;
             format = format == null ? Format.XLSX : format;
+            csvFiles = csvFiles == null ? CsvFiles.SINGLE : csvFiles;
         }
 
         public Options withPages(int first, int last) {
-            return new Options(first, last, tables, password, sheets, splitLargeTables, typedValues, format, textFallback);
+            return new Options(first, last, tables, password, sheets, splitLargeTables, typedValues, format, textFallback, csvFiles);
         }
 
         public Options withPassword(String pw) {
-            return new Options(firstPage, lastPage, tables, pw, sheets, splitLargeTables, typedValues, format, textFallback);
+            return new Options(firstPage, lastPage, tables, pw, sheets, splitLargeTables, typedValues, format, textFallback, csvFiles);
         }
 
         public Options withSheets(Sheets s) {
-            return new Options(firstPage, lastPage, tables, password, s, splitLargeTables, typedValues, format, textFallback);
+            return new Options(firstPage, lastPage, tables, password, s, splitLargeTables, typedValues, format, textFallback, csvFiles);
         }
 
         public Options withFormat(Format f) {
-            return new Options(firstPage, lastPage, tables, password, sheets, splitLargeTables, typedValues, f, textFallback);
+            return new Options(firstPage, lastPage, tables, password, sheets, splitLargeTables, typedValues, f, textFallback, csvFiles);
         }
 
         public Options withTextFallback(boolean on) {
-            return new Options(firstPage, lastPage, tables, password, sheets, splitLargeTables, typedValues, format, on);
+            return new Options(firstPage, lastPage, tables, password, sheets, splitLargeTables, typedValues, format, on, csvFiles);
         }
 
         public Options withTables(boolean on) {
-            return new Options(firstPage, lastPage, on, password, sheets, splitLargeTables, typedValues, format, textFallback);
+            return new Options(firstPage, lastPage, on, password, sheets, splitLargeTables, typedValues, format, textFallback, csvFiles);
         }
 
         public Options withTypedValues(boolean on) {
-            return new Options(firstPage, lastPage, tables, password, sheets, splitLargeTables, on, format, textFallback);
+            return new Options(firstPage, lastPage, tables, password, sheets, splitLargeTables, on, format, textFallback, csvFiles);
         }
 
         public Options withSplitLargeTables(boolean on) {
-            return new Options(firstPage, lastPage, tables, password, sheets, on, typedValues, format, textFallback);
+            return new Options(firstPage, lastPage, tables, password, sheets, on, typedValues, format, textFallback, csvFiles);
+        }
+
+        public Options withCsvFiles(CsvFiles how) {
+            return new Options(firstPage, lastPage, tables, password, sheets, splitLargeTables, typedValues, format, textFallback, how);
         }
 
         @Override
         public String toString() {
             return "Options[pages=" + firstPage + "-" + lastPage + ", tables=" + tables + ", password="
                     + (password == null ? "none" : "***") + ", sheets=" + sheets + ", splitLargeTables=" + splitLargeTables
-                    + ", typedValues=" + typedValues + ", format=" + format + ", textFallback=" + textFallback + "]";
+                    + ", typedValues=" + typedValues + ", format=" + format + ", textFallback=" + textFallback
+                    + ", csvFiles=" + csvFiles + "]";
         }
     }
 
@@ -220,7 +241,7 @@ public final class PdfToXlsx {
         boolean tablesOnly = sheets == Sheets.TABLE;
         SheetBuilder.Settings settings = new SheetBuilder.Settings(split(sheets), options.splitLargeTables(),
                 options.typedValues(), PageStream.autoHyphenated(doc) || stats.autoHyphenated());
-        try (WorkbookSink sink = sink(options.format(), out)) {
+        try (WorkbookSink sink = sink(options, out)) {
             SheetBuilder builder = new SheetBuilder(new MirroredSheets(sink, stats.scripts.rightToLeft()), stats, evidence.conventions(), settings, total);
             PageAnalyzer analyzer = new PageAnalyzer(stats, options.tables());
             PageReader.PageConsumer consume = page -> {
@@ -278,10 +299,10 @@ public final class PdfToXlsx {
         builder.plainPage(page, lines);
     }
 
-    private static WorkbookSink sink(Format format, OutputStream out) throws IOException {
-        return switch (format) {
+    private static WorkbookSink sink(Options options, OutputStream out) throws IOException {
+        return switch (options.format()) {
             case ODS -> new OdsWriter(out);
-            case CSV -> new CsvWriter(out);
+            case CSV -> options.csvFiles() == CsvFiles.PER_TABLE ? CsvWriter.perTable(out) : new CsvWriter(out);
             case XLSX -> new XlsxWriter(out);
         };
     }

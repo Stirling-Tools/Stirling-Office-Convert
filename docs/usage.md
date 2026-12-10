@@ -221,6 +221,7 @@ OfficeConvert.convert(Path.of("in.pdf"), Path.of("out.pptx"), Settings.defaults(
         .pictureFallback(true)        // keep a page that cannot be converted as a picture instead of failing
         .figureDpi(200)               // resolution of drawings turned into pictures
         .sheets(PdfToXlsx.Sheets.TABLE)   // spreadsheets: a sheet per table instead of per page
+        .csvFiles(PdfToXlsx.CsvFiles.PER_TABLE)   // CSV: a zip of table-1.csv, table-2.csv... instead of one CSV
         .pictures(Pictures.LOSSLESS)  // no lossy compression of pictures (see Pictures)
         .timeout(Duration.ofMinutes(2)));  // fail with OfficeConvert.TimedOut past this (default 5 minutes, ZERO = none)
 
@@ -836,6 +837,11 @@ PdfToXlsx.convert(pdDocument, outputStream,
 Options: page range, password, table detection on or off, `typedValues` off to keep every cell as text,
 `splitLargeTables`, and `textFallback` to keep an unanalysable page as plain lines instead of failing.
 
+CSV output (`Format.CSV`) holds only the tables, one per table as with `Sheets.TABLE`. By default they share one file
+with a blank line between tables. `withCsvFiles(CsvFiles.PER_TABLE)` (`Settings.csvFiles` on the facade) writes a zip
+instead, holding `table-1.csv`, `table-2.csv` and so on in reading order, each a complete CSV; a PDF with no table gives a
+zip with no entries. A Path target gets the zip whatever its name, so pass `Format.CSV` explicitly with a `.zip` name.
+
 ## PDF to PDF/A
 
 The `pdfa` module (`stirling-office-convert-pdfa`) rewrites a PDF as PDF/A-1a, 1b, 2a, 2b, 2u, 3a, 3b, 3u or 4 in plain Java, without
@@ -1073,6 +1079,10 @@ further; the JDK default is 240 MB.
 
 ### Unreleased
 
+- CSV output can hold each table in its own file: `OfficeConvert.Settings.csvFiles(PdfToXlsx.CsvFiles.PER_TABLE)` or
+  `PdfToXlsx.Options.withCsvFiles` writes a zip of `table-1.csv`, `table-2.csv`... The default, `CsvFiles.SINGLE`, is
+  the one CSV with a blank line between tables. `Settings` and `PdfToXlsx.Options` each gain a `csvFiles` component;
+  their previous canonical constructors stay.
 - `OfficeToPdf.Format` has a new value, `MARKDOWN`, which `Format.of` returns for `.md` and `.markdown`. A caller with
   an exhaustive `switch` over `Format` needs a case for it.
 - PDF to SVG: `PdfToSvg` and the CLI's `.svg` output write each page as SVG vectors and selectable text in the PDF's
