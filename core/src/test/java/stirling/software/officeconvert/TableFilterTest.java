@@ -22,7 +22,7 @@ import org.junit.jupiter.api.Test;
 
 import stirling.software.officeconvert.PdfToXlsx.TableFilter;
 
-/** Each table filter keeps what the one below it keeps, and a little more or less at the edges. */
+/** Each level keeps every grid a stricter level keeps; the levels differ only at the edges. */
 class TableFilterTest {
 
     private static final PDFont FONT = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
@@ -78,6 +78,27 @@ class TableFilterTest {
     }
 
     @Test
+    void proseSplitAtItsGuttersIsLeftOutByStrictAndBalancedButNotLenient() throws IOException {
+        String[][] prose = new String[16][];
+        for (int r = 0; r < prose.length; r++) {
+            prose[r] = new String[] {"The contractor shall provide " + r, "written notice to the officer",
+                    "before any work begins on site"};
+        }
+        Draw page = cs -> grid(cs, 90, new float[] {40, 220, 400, 580}, prose);
+        assertTrue(csv(TableFilter.LENIENT, page).contains("before any work begins on site"), "sixteen rows pass");
+        assertFalse(csv(TableFilter.BALANCED, page).contains("written notice"), "under twenty rows of prose");
+        assertFalse(csv(TableFilter.STRICT, page).contains("written notice"), "strict is never looser");
+    }
+
+    @Test
+    void figuresGroupedWithAnApostropheOrASpaceCountAsNumbers() throws IOException {
+        Draw page = cs -> grid(cs, 90, new String[][] {{"Name", "Region", "Amount"}, {"Alpha", "North", "1'200"},
+                {"Beta", "South", "3 400"}});
+        String balanced = csv(TableFilter.BALANCED, page);
+        assertTrue(balanced.contains("Beta,South"), balanced);
+    }
+
+    @Test
     void theLabelsOfABarChartAreLeftOutButAShadedTableIsKept() throws IOException {
         float[] bars = {40, 95, 120, 70, 110};
         Draw plain = cs -> labelledRows(cs);
@@ -113,6 +134,22 @@ class TableFilterTest {
         String both = csv(TableFilter.BALANCED, cs -> grid(cs, 300, first), tail);
         assertTrue(both.contains("2.19,Item 19,22"), both);
         assertTrue(both.contains("3.2,Loading,9"), "the next page's rows continue the table: " + both);
+    }
+
+    @Test
+    void aTitleBoxLeftOutAboveATablesTailDoesNotCostTheTail() throws IOException {
+        String[][] first = new String[20][];
+        first[0] = TASKS[0];
+        for (int r = 1; r < first.length; r++) {
+            first[r] = new String[] {"2." + r, "Item " + r, String.valueOf(r + 3)};
+        }
+        Draw titled = cs -> {
+            grid(cs, 40, new float[] {60, 200, 360}, new String[][] {{"Annex", "Schedule"}, {"Part", "Two"}});
+            grid(cs, 120, new String[][] {{"3.1", "Crating", "5"}, {"3.2", "Loading", "9"}});
+        };
+        String both = csv(TableFilter.BALANCED, cs -> grid(cs, 300, first), titled);
+        assertFalse(both.contains("Annex"), "the title box is no table: " + both);
+        assertTrue(both.contains("3.2,Loading,9"), "the rows under it continue the table: " + both);
     }
 
     @Test
@@ -192,21 +229,26 @@ class TableFilterTest {
     }
 
     private static void grid(PDPageContentStream cs, float top, String[][] rows) throws IOException {
-        float[] x = {60, 120, 300, 360};
+        grid(cs, top, new float[] {60, 120, 300, 360}, rows);
+    }
+
+    /** A ruled grid whose column edges are {@code x}, one column fewer than edges. */
+    private static void grid(PDPageContentStream cs, float top, float[] x, String[][] rows) throws IOException {
+        int cols = x.length - 1;
         float row = 18;
         cs.setLineWidth(0.75f);
-        cs.addRect(x[0], H - top - rows.length * row, x[3] - x[0], rows.length * row);
+        cs.addRect(x[0], H - top - rows.length * row, x[cols] - x[0], rows.length * row);
         for (int r = 1; r < rows.length; r++) {
             cs.moveTo(x[0], H - top - r * row);
-            cs.lineTo(x[3], H - top - r * row);
+            cs.lineTo(x[cols], H - top - r * row);
         }
-        for (int c = 1; c < 3; c++) {
+        for (int c = 1; c < cols; c++) {
             cs.moveTo(x[c], H - top);
             cs.lineTo(x[c], H - top - rows.length * row);
         }
         cs.stroke();
         for (int r = 0; r < rows.length; r++) {
-            for (int c = 0; c < 3; c++) {
+            for (int c = 0; c < cols; c++) {
                 text(cs, rows[r][c], x[c] + 4, top + r * row + 12);
             }
         }

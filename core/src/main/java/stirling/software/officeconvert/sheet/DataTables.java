@@ -17,7 +17,8 @@ import stirling.software.officeconvert.extract.PageGraphics;
 public final class DataTables {
 
     /**
-     * How sure a grid must look. The thresholds were chosen against a reviewed sample of government
+     * How sure a grid must look. Each level keeps every grid the level above it keeps: no threshold
+     * of a stricter level is looser. The thresholds were chosen against a reviewed sample of government
      * reports, where STRICT kept about 91% of the real tables with 3.5% of its output false, BALANCED
      * 96% with 5%, and LENIENT 98% with 8%.
      *
@@ -40,7 +41,7 @@ public final class DataTables {
      * </ul>
      */
     public enum Filter {
-        STRICT(3, false, 0.55f, 6, 0.4f, Float.MAX_VALUE, 0, 10, 0.5f),
+        STRICT(3, false, 0.55f, 6, 0.4f, 25f, 20, 10, 0.5f),
         BALANCED(3, true, 0.55f, 6, 0.15f, 25f, 20, 10, 0.5f),
         LENIENT(2, true, 0.55f, 6, 0.15f, 25f, 15, 10, 0.5f);
 
@@ -77,8 +78,9 @@ public final class DataTables {
 
     private static final float MIN_BAR_SIDE = 1.5f;
 
-    private static final Pattern NUMBER =
-            Pattern.compile("[\\s$€£¥(+\\-−]*(?=[\\d.,]*\\d)[\\d.,]+%?\\)?[\\s*†‡a-z]{0,2}");
+    /** A figure as a table prints it, in any digit grouping {@link NumberReader} reads. */
+    private static final Pattern NUMBER = Pattern.compile("[\\s$€£¥(+\\-−]*(?:" + NumberReader.SPACE_GROUPED.pattern()
+            + "|" + NumberReader.APOSTROPHE_GROUPED.pattern() + "|(?=[\\d.,]*\\d)[\\d.,]+)%?\\)?[\\s*†‡a-z]{0,2}");
 
     private DataTables() {}
 
@@ -107,8 +109,11 @@ public final class DataTables {
         long rows = filledInRow.values().stream().filter(n -> n >= 2).count();
         float numericShare = numeric / (float) filled;
         float averageChars = chars / (float) filled;
+        if (filter.headingsOverValues && headingsOverValues(filledInRow, numericInRow)) {
+            return true;
+        }
         if (rows < filter.minRows) {
-            return filter.headingsOverValues && headingsOverValues(filledInRow, numericInRow);
+            return false;
         }
         if (!g.ruled && filled < filter.minFill * g.rows * g.cols) {
             return false;
