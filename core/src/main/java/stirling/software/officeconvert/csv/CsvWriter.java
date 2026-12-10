@@ -162,6 +162,8 @@ public final class CsvWriter implements WorkbookSink {
         out.flush();
         if (zip != null) {
             zip.finish();
+            // finish() leaves the end of the archive in the zip's buffer until something flushes it.
+            zip.flush();
         }
     }
 

@@ -2,6 +2,7 @@ package stirling.software.officeconvert.csv;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -140,6 +141,22 @@ class CsvWriterTest {
         }
         assertEquals(Map.of(), entries(bytes.toByteArray()));
         assertFalse(closed[0], "the caller's stream was closed");
+    }
+
+    @Test
+    void perTableArchiveIsCompleteOnceFinishedBeforeClose() throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (CsvWriter w = CsvWriter.perTable(bytes)) {
+            w.startSheet(new WorkbookSink.SheetSetup("T1", false, true, null, null));
+            w.row(new Row(0, Float.NaN, List.of(cell(0, CellValue.text("a")), cell(1, CellValue.text("b")))));
+            w.endSheet(new WorkbookSink.SheetEnd(List.of(), 0, List.of()));
+            w.finish(null, null);
+            byte[] zip = bytes.toByteArray();
+            int end = zip.length - 22; // end of central directory record, no archive comment
+            assertTrue(end >= 0 && zip[end] == 'P' && zip[end + 1] == 'K' && zip[end + 2] == 5 && zip[end + 3] == 6,
+                    "the archive ends with its central directory");
+            assertEquals("a,b\r\n", entries(zip).get("table-1.csv"));
+        }
     }
 
     private static Map<String, String> entries(byte[] zip) throws IOException {
