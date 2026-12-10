@@ -14,13 +14,14 @@ import stirling.software.officeconvert.extract.PageData;
 import stirling.software.officeconvert.extract.Warnings;
 import stirling.software.officeconvert.layout.DocStats;
 import stirling.software.officeconvert.sheet.Conventions;
+import stirling.software.officeconvert.sheet.DataTables;
 import stirling.software.officeconvert.sheet.SheetBuilder;
 
 class XlsxFallbackTextTest {
 
     private static SheetBuilder builder() {
         return new SheetBuilder(new CsvWriter(new ByteArrayOutputStream()), new DocStats(), Conventions.UNKNOWN,
-                new SheetBuilder.Settings(SheetBuilder.Split.TABLE, false, false, false), 1);
+                new SheetBuilder.Settings(SheetBuilder.Split.TABLE, false, false, false, DataTables.Filter.BALANCED), 1);
     }
 
     @Test

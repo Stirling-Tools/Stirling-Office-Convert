@@ -34,6 +34,7 @@ import stirling.software.officeconvert.layout.Word;
 import stirling.software.officeconvert.memory.Admission;
 import stirling.software.officeconvert.ods.OdsWriter;
 import stirling.software.officeconvert.sheet.ConventionEvidence;
+import stirling.software.officeconvert.sheet.DataTables;
 import stirling.software.officeconvert.sheet.MirroredSheets;
 import stirling.software.officeconvert.sheet.SheetBuilder;
 import stirling.software.officeconvert.sheet.WorkbookSink;
@@ -62,6 +63,18 @@ public final class PdfToXlsx {
         SINGLE
     }
 
+    /**
+     * How sure a grid must look before a sheet per table ({@link Sheets#TABLE}, and every CSV) keeps
+     * it. STRICT drops the most page furniture and the odd small table; LENIENT keeps nearly every
+     * table and more furniture. The other layouts write every line of a page whatever is a table, so
+     * this changes nothing there.
+     */
+    public enum TableFilter {
+        STRICT,
+        BALANCED,
+        LENIENT
+    }
+
     public record Options(
             int firstPage,
             int lastPage,
@@ -71,10 +84,17 @@ public final class PdfToXlsx {
             boolean splitLargeTables,
             boolean typedValues,
             Format format,
-            boolean textFallback) {
+            boolean textFallback,
+            TableFilter tableFilter) {
+
+        public Options(int firstPage, int lastPage, boolean tables, String password, Sheets sheets,
+                boolean splitLargeTables, boolean typedValues, Format format, boolean textFallback) {
+            this(firstPage, lastPage, tables, password, sheets, splitLargeTables, typedValues, format, textFallback,
+                    TableFilter.BALANCED);
+        }
 
         public static Options defaults() {
-            return new Options(0, 0, true, null, Sheets.PAGE, true, true, Format.XLSX, false);
+            return new Options(0, 0, true, null, Sheets.PAGE, true, true, Format.XLSX, false, TableFilter.BALANCED);
         }
 
         public Options {
@@ -86,45 +106,52 @@ public final class PdfToXlsx {
             }
             sheets = sheets == null ? Sheets.PAGE : sheets;
             format = format == null ? Format.XLSX : format;
+            tableFilter = tableFilter == null ? TableFilter.BALANCED : tableFilter;
         }
 
         public Options withPages(int first, int last) {
-            return new Options(first, last, tables, password, sheets, splitLargeTables, typedValues, format, textFallback);
+            return new Options(first, last, tables, password, sheets, splitLargeTables, typedValues, format, textFallback, tableFilter);
         }
 
         public Options withPassword(String pw) {
-            return new Options(firstPage, lastPage, tables, pw, sheets, splitLargeTables, typedValues, format, textFallback);
+            return new Options(firstPage, lastPage, tables, pw, sheets, splitLargeTables, typedValues, format, textFallback, tableFilter);
         }
 
         public Options withSheets(Sheets s) {
-            return new Options(firstPage, lastPage, tables, password, s, splitLargeTables, typedValues, format, textFallback);
+            return new Options(firstPage, lastPage, tables, password, s, splitLargeTables, typedValues, format, textFallback, tableFilter);
         }
 
         public Options withFormat(Format f) {
-            return new Options(firstPage, lastPage, tables, password, sheets, splitLargeTables, typedValues, f, textFallback);
+            return new Options(firstPage, lastPage, tables, password, sheets, splitLargeTables, typedValues, f, textFallback, tableFilter);
         }
 
         public Options withTextFallback(boolean on) {
-            return new Options(firstPage, lastPage, tables, password, sheets, splitLargeTables, typedValues, format, on);
+            return new Options(firstPage, lastPage, tables, password, sheets, splitLargeTables, typedValues, format, on, tableFilter);
         }
 
         public Options withTables(boolean on) {
-            return new Options(firstPage, lastPage, on, password, sheets, splitLargeTables, typedValues, format, textFallback);
+            return new Options(firstPage, lastPage, on, password, sheets, splitLargeTables, typedValues, format, textFallback, tableFilter);
         }
 
         public Options withTypedValues(boolean on) {
-            return new Options(firstPage, lastPage, tables, password, sheets, splitLargeTables, on, format, textFallback);
+            return new Options(firstPage, lastPage, tables, password, sheets, splitLargeTables, on, format, textFallback, tableFilter);
         }
 
         public Options withSplitLargeTables(boolean on) {
-            return new Options(firstPage, lastPage, tables, password, sheets, on, typedValues, format, textFallback);
+            return new Options(firstPage, lastPage, tables, password, sheets, on, typedValues, format, textFallback, tableFilter);
+        }
+
+        public Options withTableFilter(TableFilter f) {
+            return new Options(firstPage, lastPage, tables, password, sheets, splitLargeTables, typedValues, format,
+                    textFallback, f);
         }
 
         @Override
         public String toString() {
             return "Options[pages=" + firstPage + "-" + lastPage + ", tables=" + tables + ", password="
                     + (password == null ? "none" : "***") + ", sheets=" + sheets + ", splitLargeTables=" + splitLargeTables
-                    + ", typedValues=" + typedValues + ", format=" + format + ", textFallback=" + textFallback + "]";
+                    + ", typedValues=" + typedValues + ", format=" + format + ", textFallback=" + textFallback
+                    + ", tableFilter=" + tableFilter + "]";
         }
     }
 
@@ -219,7 +246,7 @@ public final class PdfToXlsx {
         Sheets sheets = options.format() == Format.CSV ? Sheets.TABLE : options.sheets();
         boolean tablesOnly = sheets == Sheets.TABLE;
         SheetBuilder.Settings settings = new SheetBuilder.Settings(split(sheets), options.splitLargeTables(),
-                options.typedValues(), PageStream.autoHyphenated(doc) || stats.autoHyphenated());
+                options.typedValues(), PageStream.autoHyphenated(doc) || stats.autoHyphenated(), filter(options.tableFilter()));
         try (WorkbookSink sink = sink(options.format(), out)) {
             SheetBuilder builder = new SheetBuilder(new MirroredSheets(sink, stats.scripts.rightToLeft()), stats, evidence.conventions(), settings, total);
             PageAnalyzer analyzer = new PageAnalyzer(stats, options.tables());
@@ -283,6 +310,14 @@ public final class PdfToXlsx {
             case ODS -> new OdsWriter(out);
             case CSV -> new CsvWriter(out);
             case XLSX -> new XlsxWriter(out);
+        };
+    }
+
+    private static DataTables.Filter filter(TableFilter f) {
+        return switch (f) {
+            case STRICT -> DataTables.Filter.STRICT;
+            case BALANCED -> DataTables.Filter.BALANCED;
+            case LENIENT -> DataTables.Filter.LENIENT;
         };
     }
 

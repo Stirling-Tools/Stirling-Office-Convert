@@ -23,7 +23,8 @@ public final class SheetBuilder {
         SINGLE
     }
 
-    public record Settings(Split split, boolean splitLargeTables, boolean typed, boolean dropHyphens) {}
+    public record Settings(Split split, boolean splitLargeTables, boolean typed, boolean dropHyphens,
+            DataTables.Filter tableFilter) {}
 
     private static final int LARGE_ROWS = 5;
     private static final int LARGE_CELLS = 30;
@@ -195,7 +196,16 @@ public final class SheetBuilder {
     }
 
     private void tableSheets(PageData page, List<Object> items) throws IOException {
-        List<TableGrid> grids = grids(items);
+        List<TableGrid> found = grids(items);
+        List<TableGrid> grids = new ArrayList<>();
+        for (int i = 0; i < found.size(); i++) {
+            TableGrid g = found.get(i);
+            // A table's tail on the next page can be a row or two, and judged alone it would be cut off.
+            boolean continues = i == 0 && open != null && carriesOn(open.last, g, page);
+            if (continues || DataTables.holdsData(g, page.graphics(), settings.tableFilter())) {
+                grids.add(g);
+            }
+        }
         for (int i = 0; i < grids.size(); i++) {
             TableGrid g = grids.get(i);
             if (i == 0 && open != null && carriesOn(open.last, g, page) && open.next + g.rows < MAX_ROWS) {

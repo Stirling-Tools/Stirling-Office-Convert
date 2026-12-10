@@ -100,6 +100,7 @@ final class TableGrid {
     final float bottom;
     final Conventions[] conventions;
     final List<CellText> above;
+    final boolean ruled;
 
     private TableGrid(int rows, int cols, List<Anchor> anchors, float[] widths, float[] heights, int headerRows,
             TableDetection.Found t, Conventions[] conventions, List<CellText> above) {
@@ -115,6 +116,7 @@ final class TableGrid {
         this.right = t.right();
         this.bottom = t.bottom();
         this.conventions = conventions;
+        this.ruled = t.ruled();
     }
 
     static TableGrid of(PageLayout.TableItem item, List<Rule> rules, Conventions document, Conventions[] prior,

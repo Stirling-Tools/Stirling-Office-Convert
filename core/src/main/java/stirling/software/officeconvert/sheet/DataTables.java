@@ -1,0 +1,158 @@
+package stirling.software.officeconvert.sheet;
+
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+import stirling.software.officeconvert.extract.PageGraphics;
+
+/**
+ * Whether a grid holds table data or only text that happens to line up: a running header, a
+ * letterhead or title block, the labels of a chart or map, prose set in columns. Output that keeps
+ * the tables alone asks this, because there a grid of page furniture is the whole result; where the
+ * page's text is written anyway, a grid costs nothing.
+ */
+public final class DataTables {
+
+    /**
+     * How sure a grid must look. The thresholds were chosen against a reviewed sample of government
+     * reports, where STRICT kept about 91% of the real tables with 3.5% of its output false, BALANCED
+     * 96% with 5%, and LENIENT 98% with 8%.
+     *
+     * <ul>
+     *   <li>{@code minRows}: rows with two or more filled cells. A one or two line "table" is a header,
+     *       a footer or a title.
+     *   <li>{@code headingsOverValues}: also keep a shorter grid that is a row of headings over a row
+     *       of three or more numbers, a price line.
+     *   <li>{@code minFill}: filled share of an unruled grid's cells. Labels scattered over a chart or
+     *       map leave most cells empty; a ruled register can be sparse and still be a table.
+     *   <li>{@code shortRows}, {@code shortNumeric}: below that many rows a grid must carry that share
+     *       of numbers. Letterheads and title blocks are short and wordy.
+     *   <li>{@code proseCell}, {@code proseRows}: average characters per cell above which a grid of
+     *       fewer rows and almost no numbers is prose split at its gutters.
+     *   <li>{@code twoColumnWordRows}: below that many rows a two-column grid with almost no numbers
+     *       is an address block or a list of codes.
+     *   <li>{@code barLengthsVary}: share of distinct sizes among the filled shapes under a grid above
+     *       which they are a bar chart's bars. Bars vary in length; the shading behind a table's cells
+     *       repeats a few column widths and row heights (shaded tables measured stay under 0.3).
+     * </ul>
+     */
+    public enum Filter {
+        STRICT(3, false, 0.55f, 6, 0.4f, Float.MAX_VALUE, 0, 10, 0.5f),
+        BALANCED(3, true, 0.55f, 6, 0.15f, 25f, 20, 10, 0.5f),
+        LENIENT(2, true, 0.55f, 6, 0.15f, 25f, 15, 10, 0.5f);
+
+        final int minRows;
+        final boolean headingsOverValues;
+        final float minFill;
+        final int shortRows;
+        final float shortNumeric;
+        final float proseCell;
+        final int proseRows;
+        final int twoColumnWordRows;
+        final float barLengthsVary;
+
+        Filter(int minRows, boolean headingsOverValues, float minFill, int shortRows, float shortNumeric,
+                float proseCell, int proseRows, int twoColumnWordRows, float barLengthsVary) {
+            this.minRows = minRows;
+            this.headingsOverValues = headingsOverValues;
+            this.minFill = minFill;
+            this.shortRows = shortRows;
+            this.shortNumeric = shortNumeric;
+            this.proseCell = proseCell;
+            this.proseRows = proseRows;
+            this.twoColumnWordRows = twoColumnWordRows;
+            this.barLengthsVary = barLengthsVary;
+        }
+    }
+
+    /** Numeric share below which a grid counts as words only. */
+    private static final float WORDS_ONLY = 0.1f;
+
+    private static final int MIN_VALUES_UNDER_HEADINGS = 3;
+
+    private static final int MIN_BARS = 3;
+
+    private static final float MIN_BAR_SIDE = 1.5f;
+
+    private static final Pattern NUMBER =
+            Pattern.compile("[\\s$€£¥(+\\-−]*(?=[\\d.,]*\\d)[\\d.,]+%?\\)?[\\s*†‡a-z]{0,2}");
+
+    private DataTables() {}
+
+    static boolean holdsData(TableGrid g, PageGraphics graphics, Filter filter) {
+        Map<Integer, Integer> filledInRow = new HashMap<>();
+        Map<Integer, Integer> numericInRow = new HashMap<>();
+        int filled = 0;
+        int numeric = 0;
+        long chars = 0;
+        for (TableGrid.Anchor a : g.anchors) {
+            String text = a.text() == null ? "" : a.text().text().strip();
+            if (text.isEmpty()) {
+                continue;
+            }
+            filled++;
+            chars += text.length();
+            if (NUMBER.matcher(text).matches()) {
+                numeric++;
+                numericInRow.merge(a.row(), 1, Integer::sum);
+            }
+            filledInRow.merge(a.row(), 1, Integer::sum);
+        }
+        if (filled == 0) {
+            return false;
+        }
+        long rows = filledInRow.values().stream().filter(n -> n >= 2).count();
+        float numericShare = numeric / (float) filled;
+        float averageChars = chars / (float) filled;
+        if (rows < filter.minRows) {
+            return filter.headingsOverValues && headingsOverValues(filledInRow, numericInRow);
+        }
+        if (!g.ruled && filled < filter.minFill * g.rows * g.cols) {
+            return false;
+        }
+        if (rows < filter.shortRows && numericShare < filter.shortNumeric) {
+            return false;
+        }
+        if (rows < filter.proseRows && averageChars > filter.proseCell && numericShare < WORDS_ONLY) {
+            return false;
+        }
+        if (g.cols <= 2 && rows < filter.twoColumnWordRows && numericShare < WORDS_ONLY) {
+            return false;
+        }
+        return !labelsBars(g, graphics, filter.barLengthsVary);
+    }
+
+    private static boolean headingsOverValues(Map<Integer, Integer> filledInRow, Map<Integer, Integer> numericInRow) {
+        if (filledInRow.size() != 2) {
+            return false;
+        }
+        int headings = filledInRow.keySet().stream().min(Integer::compare).orElseThrow();
+        int values = filledInRow.keySet().stream().max(Integer::compare).orElseThrow();
+        int count = filledInRow.get(values);
+        return count >= MIN_VALUES_UNDER_HEADINGS
+                && numericInRow.getOrDefault(values, 0) == count
+                && numericInRow.getOrDefault(headings, 0) == 0
+                && filledInRow.get(headings) >= count - 1;
+    }
+
+    private static boolean labelsBars(TableGrid g, PageGraphics graphics, float lengthsVary) {
+        float width = g.right - g.left;
+        Set<Integer> widths = new HashSet<>();
+        Set<Integer> heights = new HashSet<>();
+        int n = 0;
+        for (PageGraphics.Fill f : graphics.fills()) {
+            float cx = (f.x() + f.right()) / 2f;
+            float cy = (f.top() + f.bottom()) / 2f;
+            if (cx >= g.left && cx <= g.right && cy >= g.top && cy <= g.bottom && f.width() < width / 2f
+                    && f.width() > MIN_BAR_SIDE && f.height() > MIN_BAR_SIDE) {
+                n++;
+                widths.add(Math.round(f.width()));
+                heights.add(Math.round(f.height()));
+            }
+        }
+        return n >= MIN_BARS && Math.max(widths.size(), heights.size()) >= lengthsVary * n;
+    }
+}

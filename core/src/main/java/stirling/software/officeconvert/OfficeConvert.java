@@ -93,7 +93,8 @@ public final class OfficeConvert {
     }
 
     public record Settings(int firstPage, int lastPage, String password, boolean tables, boolean pictureFallback,
-            float figureDpi, PdfToXlsx.Sheets sheets, Duration timeout, Pictures pictures, EbookOptions ebook) {
+            float figureDpi, PdfToXlsx.Sheets sheets, Duration timeout, Pictures pictures, EbookOptions ebook,
+            PdfToXlsx.TableFilter tableFilter) {
 
         public Settings(int firstPage, int lastPage, String password, boolean tables, boolean pictureFallback,
                 float figureDpi, PdfToXlsx.Sheets sheets, Duration timeout) {
@@ -106,11 +107,18 @@ public final class OfficeConvert {
                     EbookOptions.defaults());
         }
 
+        public Settings(int firstPage, int lastPage, String password, boolean tables, boolean pictureFallback,
+                float figureDpi, PdfToXlsx.Sheets sheets, Duration timeout, Pictures pictures, EbookOptions ebook) {
+            this(firstPage, lastPage, password, tables, pictureFallback, figureDpi, sheets, timeout, pictures, ebook,
+                    PdfToXlsx.TableFilter.BALANCED);
+        }
+
         public Settings {
             Objects.requireNonNull(sheets, "sheets");
             Objects.requireNonNull(timeout, "timeout");
             Objects.requireNonNull(pictures, "pictures");
             Objects.requireNonNull(ebook, "ebook");
+            Objects.requireNonNull(tableFilter, "tableFilter");
             if (firstPage < 0 || lastPage < 0) {
                 throw new IllegalArgumentException("Page numbers are 1-based, or 0 for the first or last page");
             }
@@ -127,51 +135,57 @@ public final class OfficeConvert {
 
         public static Settings defaults() {
             return new Settings(0, 0, null, true, false, 150f, PdfToXlsx.Sheets.PAGE, DEFAULT_TIMEOUT, Pictures.COMPACT,
-                    EbookOptions.defaults());
+                    EbookOptions.defaults(), PdfToXlsx.TableFilter.BALANCED);
         }
 
         public Settings pages(int first, int last) {
             return new Settings(first, last, password, tables, pictureFallback, figureDpi, sheets, timeout, pictures,
-                    ebook);
+                    ebook, tableFilter);
         }
 
         public Settings password(String password) {
             return new Settings(firstPage, lastPage, password, tables, pictureFallback, figureDpi, sheets, timeout,
-                    pictures, ebook);
+                    pictures, ebook, tableFilter);
         }
 
         public Settings tables(boolean detect) {
             return new Settings(firstPage, lastPage, password, detect, pictureFallback, figureDpi, sheets, timeout,
-                    pictures, ebook);
+                    pictures, ebook, tableFilter);
         }
 
         public Settings pictureFallback(boolean on) {
-            return new Settings(firstPage, lastPage, password, tables, on, figureDpi, sheets, timeout, pictures, ebook);
+            return new Settings(firstPage, lastPage, password, tables, on, figureDpi, sheets, timeout, pictures, ebook,
+                    tableFilter);
         }
 
         public Settings figureDpi(float dpi) {
             return new Settings(firstPage, lastPage, password, tables, pictureFallback, dpi, sheets, timeout, pictures,
-                    ebook);
+                    ebook, tableFilter);
         }
 
         public Settings sheets(PdfToXlsx.Sheets how) {
             return new Settings(firstPage, lastPage, password, tables, pictureFallback, figureDpi, how, timeout, pictures,
-                    ebook);
+                    ebook, tableFilter);
         }
 
         public Settings timeout(Duration limit) {
             return new Settings(firstPage, lastPage, password, tables, pictureFallback, figureDpi, sheets, limit, pictures,
-                    ebook);
+                    ebook, tableFilter);
         }
 
         public Settings pictures(Pictures how) {
             return new Settings(firstPage, lastPage, password, tables, pictureFallback, figureDpi, sheets, timeout, how,
-                    ebook);
+                    ebook, tableFilter);
         }
 
         public Settings ebook(EbookOptions how) {
             return new Settings(firstPage, lastPage, password, tables, pictureFallback, figureDpi, sheets, timeout,
-                    pictures, how);
+                    pictures, how, tableFilter);
+        }
+
+        public Settings tableFilter(PdfToXlsx.TableFilter how) {
+            return new Settings(firstPage, lastPage, password, tables, pictureFallback, figureDpi, sheets, timeout,
+                    pictures, ebook, how);
         }
 
         @Override
@@ -179,7 +193,7 @@ public final class OfficeConvert {
             return "Settings[pages=" + firstPage + "-" + lastPage + ", password=" + (password == null ? "none" : "***")
                     + ", tables=" + tables + ", pictureFallback=" + pictureFallback + ", figureDpi=" + figureDpi
                     + ", sheets=" + sheets + ", timeout=" + timeout + ", pictures=" + pictures + ", ebook=" + ebook
-                    + "]";
+                    + ", tableFilter=" + tableFilter + "]";
         }
 
         PdfToDocx.Options document() {
@@ -192,7 +206,7 @@ public final class OfficeConvert {
 
         PdfToXlsx.Options workbook(Format format) {
             return PdfToXlsx.Options.defaults().withPages(firstPage, lastPage).withTables(tables).withPassword(password)
-                    .withSheets(sheets).withTextFallback(pictureFallback)
+                    .withSheets(sheets).withTableFilter(tableFilter).withTextFallback(pictureFallback)
                     .withFormat(format == Format.ODS ? PdfToXlsx.Format.ODS : format == Format.CSV ? PdfToXlsx.Format.CSV
                             : PdfToXlsx.Format.XLSX);
         }
