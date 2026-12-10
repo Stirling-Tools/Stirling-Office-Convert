@@ -11,15 +11,15 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import stirling.software.officeconvert.sheet.CellValue;
 import stirling.software.officeconvert.sheet.Row;
 import stirling.software.officeconvert.sheet.ScriptMarks;
 import stirling.software.officeconvert.sheet.SheetXml;
 import stirling.software.officeconvert.sheet.WorkbookSink;
-import stirling.software.officeconvert.sink.FixedTimeZip;
-import stirling.software.officeconvert.sink.KeepOpen;
 import stirling.software.officeconvert.sink.SpillBuffer;
+import stirling.software.officeconvert.sink.ZipParts;
 
 // The workbook reduced to cell values: RFC 4180 rows, no styles, merges or pictures. Tables go one after another with
 // a blank line between them, or with perTable each into its own zip entry.
@@ -30,7 +30,7 @@ public final class CsvWriter implements WorkbookSink {
     private static final Pattern SIGNED_NUMBER = Pattern.compile("[+-]\\d[\\d,.\\s]*%?");
 
     private final Writer out;
-    private final FixedTimeZip zip;
+    private final ZipOutputStream zip;
     private SpillBuffer sheet;
     private boolean anyRecord;
     private int entries;
@@ -39,14 +39,14 @@ public final class CsvWriter implements WorkbookSink {
         this(stream, null);
     }
 
-    private CsvWriter(OutputStream stream, FixedTimeZip zip) {
+    private CsvWriter(OutputStream stream, ZipOutputStream zip) {
         this.zip = zip;
         this.out = new BufferedWriter(new OutputStreamWriter(zip == null ? stream : zip, StandardCharsets.UTF_8));
     }
 
     /** Writes a zip with one CSV per table, {@code table-1.csv} upward; {@code stream} stays open. */
     public static CsvWriter perTable(OutputStream stream) {
-        return new CsvWriter(stream, new FixedTimeZip(new KeepOpen(stream), StandardCharsets.UTF_8));
+        return new CsvWriter(stream, ZipParts.open(stream));
     }
 
     @Override
@@ -173,9 +173,12 @@ public final class CsvWriter implements WorkbookSink {
                 sheet = null;
             }
         } finally {
-            out.flush();
-            if (zip != null) {
-                zip.close(); // ends the deflater; KeepOpen leaves the caller's stream open
+            try {
+                out.flush();
+            } finally {
+                if (zip != null) {
+                    zip.close(); // ends the deflater; ZipParts leaves the caller's stream open
+                }
             }
         }
     }
