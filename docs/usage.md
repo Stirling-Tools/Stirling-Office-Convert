@@ -1074,6 +1074,13 @@ further; the JDK default is 240 MB.
 
 ### Unreleased
 
+- A sheet per table (`Sheets.TABLE`) and every CSV now leave out grids that read as page furniture: running headers
+  and footers, letterheads and title blocks, chart and map labels, prose set in columns. This is on by default
+  (`PdfToXlsx.TableFilter.BALANCED`), so the same PDF gives fewer tables than before, and the odd small real table is
+  among those dropped. Set it with `PdfToXlsx.Options.withTableFilter`, `OfficeConvert.Settings.tableFilter` or
+  `--table-filter strict|balanced|lenient`; `LENIENT` keeps the most. `PdfToXlsx.Options` and `Settings` each gain a
+  `tableFilter` component; their previous canonical constructors stay. Page-per-sheet and single-sheet output are
+  unchanged.
 - `OfficeToPdf.Format` has a new value, `MARKDOWN`, which `Format.of` returns for `.md` and `.markdown`. A caller with
   an exhaustive `switch` over `Format` needs a case for it.
 - PDF to SVG: `PdfToSvg` and the CLI's `.svg` output write each page as SVG vectors and selectable text in the PDF's

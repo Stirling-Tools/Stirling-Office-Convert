@@ -78,9 +78,13 @@ public final class DataTables {
 
     private static final float MIN_BAR_SIDE = 1.5f;
 
-    /** A figure as a table prints it, in any digit grouping {@link NumberReader} reads. */
+    /**
+     * A figure as a table prints it, in any digit grouping {@link NumberReader} reads, with a footnote
+     * mark or a unit of up to three letters after it ({@code 12 kg}, {@code 40 mph}).
+     */
     private static final Pattern NUMBER = Pattern.compile("[\\s$€£¥(+\\-−]*(?:" + NumberReader.SPACE_GROUPED.pattern()
-            + "|" + NumberReader.APOSTROPHE_GROUPED.pattern() + "|(?=[\\d.,]*\\d)[\\d.,]+)%?\\)?[\\s*†‡a-z]{0,2}");
+            + "|" + NumberReader.APOSTROPHE_GROUPED.pattern() + "|(?=[\\d.,]*\\d)[\\d.,]+)%?\\)?"
+            + "(?:\\s?[a-z]{1,3}|[\\s*†‡a-z]{0,2})");
 
     private DataTables() {}
 

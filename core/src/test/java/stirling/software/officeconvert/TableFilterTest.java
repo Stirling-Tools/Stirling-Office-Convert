@@ -99,6 +99,14 @@ class TableFilterTest {
     }
 
     @Test
+    void figuresWithAUnitCountAsNumbers() throws IOException {
+        Draw page = cs -> grid(cs, 90, new String[][] {{"Item", "Grade", "Weight"}, {"Crate", "Pine", "12 kg"},
+                {"Pallet", "Oak", "30 kg"}});
+        String balanced = csv(TableFilter.BALANCED, page);
+        assertTrue(balanced.contains("Pallet,Oak"), balanced);
+    }
+
+    @Test
     void theLabelsOfABarChartAreLeftOutButAShadedTableIsKept() throws IOException {
         float[] bars = {40, 95, 120, 70, 110};
         Draw plain = cs -> labelledRows(cs);
