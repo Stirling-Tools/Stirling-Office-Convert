@@ -648,7 +648,7 @@ It depends on the core module, `org.apache.pdfbox:pdfbox:3.0.8`, `org.apache.poi
 5.5.1 (with `poi`, `poi-ooxml-lite`, `xmlbeans`, `commons-io`, `commons-codec`, `commons-compress`, `commons-lang3`,
 `commons-collections4`, `commons-math3`, `SparseBitSet`, `curvesapi` and `log4j-api`) and
 `de.rototor.pdfbox:graphics2d:3.0.5`, all Apache-2.0 apart from
-`curvesapi` (BSD-3-Clause), `org.jsoup:jsoup:1.23.2` (MIT) for HTML, and `org.commonmark:commonmark:0.30.0` with its
+`curvesapi` (BSD-3-Clause), `org.jsoup:jsoup:1.23.2` (MIT) for HTML, and `org.commonmark:commonmark:0.33.0` with its
 `gfm-tables`, `gfm-strikethrough`, `task-list-items` and `footnotes` extensions (BSD-2-Clause) for Markdown. Automatic hyphenation uses the English Hyphen patterns bundled under
 `stirling/software/officeconvert/topdf/docx/hyph/` (BSD-style licence beside them).
 

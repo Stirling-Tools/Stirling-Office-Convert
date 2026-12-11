@@ -49,9 +49,6 @@ jlink --add-modules java.desktop,java.xml,java.management,jdk.charsets,jdk.local
 throws `IllegalStateException` naming it; a missing `jdk.charsets` or `jdk.localedata` is logged once and added to
 every Office-to-PDF result's warnings.
 
-The 0.2.0 changes are unreleased; the checkout's default version remains `0.1.0-SNAPSHOT`. Build from source to use
-the new modules.
-
 ## Build
 
 ```bash
