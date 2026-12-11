@@ -1,7 +1,9 @@
 package stirling.software.officeconvert.topdf.xlsx;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
 import java.util.List;
@@ -33,6 +35,30 @@ class CfFormulaTest {
 
     private static Boolean eval(String formula) {
         return eval(formula, 0, 0, 0, 0);
+    }
+
+    @Test
+    void textPastExcelsLongestValueIsAnError() {
+        assertEquals(true, eval("LEN(C1&\"" + "y".repeat(100) + "\")=101"));
+        StringBuilder f = new StringBuilder("LEN(E1");
+        while (f.length() < 4_000) {
+            f.append("&E1");
+        }
+        String formula = f.append(")>0").toString();
+        assertTimeoutPreemptively(Duration.ofSeconds(2), () -> assertNull(eval(formula)));
+    }
+
+    @Test
+    void sharedWorkRunsOutAndStaysSpent() {
+        CfFormula.Node node = CfFormula.parse("LEN(E1)>0");
+        CfFormula.Work work = new CfFormula.Work(100_000);
+        int evaluated = 0;
+        while (Boolean.TRUE.equals(CfFormula.test(node, 0, 0, 0, 0, (r, c) -> CELLS.get(r + ":" + c), work))) {
+            evaluated++;
+        }
+        assertTrue(evaluated > 0 && evaluated < 4, String.valueOf(evaluated));
+        assertTrue(work.spent());
+        assertNull(CfFormula.test(CfFormula.parse("A1=1"), 0, 0, 0, 0, (r, c) -> CELLS.get(r + ":" + c), work));
     }
 
     @Test

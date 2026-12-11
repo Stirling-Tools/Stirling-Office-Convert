@@ -10,6 +10,7 @@ import java.util.function.Function;
 import stirling.software.officeconvert.layout.Line;
 import stirling.software.officeconvert.layout.PageLayout;
 import stirling.software.officeconvert.layout.ParaDraft;
+import stirling.software.officeconvert.layout.Polls;
 import stirling.software.officeconvert.layout.Word;
 import stirling.software.officeconvert.table.TableDetection;
 
@@ -22,7 +23,17 @@ import stirling.software.officeconvert.table.TableDetection;
  */
 final class ValueLines {
 
+    /** Most cells in one grid made here: a run that needs more is split into consecutive tables. */
+    static final int MAX_CELLS = 200_000;
+
     private record Segment(List<Word> words, float x, float right) {}
+
+    private record Columns(List<List<Segment>> rows, int[][] columnOf, float[] edges) {
+
+        int count() {
+            return edges.length - 1;
+        }
+    }
 
     private ValueLines() {}
 
@@ -55,9 +66,11 @@ final class ValueLines {
         if (run.isEmpty()) {
             return;
         }
-        TableGrid grid = toGrid.apply(table(run));
-        if (grid != null) {
-            out.add(grid);
+        for (PageLayout.TableItem table : tables(run)) {
+            TableGrid grid = toGrid.apply(table);
+            if (grid != null) {
+                out.add(grid);
+            }
         }
         run.clear();
     }
@@ -89,11 +102,30 @@ final class ValueLines {
         return out;
     }
 
+    /** The run as one table, or as consecutive tables of at most {@link #MAX_CELLS} cells each. */
+    static List<PageLayout.TableItem> tables(List<Line> lines) {
+        List<PageLayout.TableItem> out = new ArrayList<>();
+        split(lines, out);
+        return out;
+    }
+
+    private static void split(List<Line> lines, List<PageLayout.TableItem> out) {
+        Polls.check();
+        Columns columns = columns(lines);
+        if (lines.size() > 1 && (long) lines.size() * columns.count() > MAX_CELLS) {
+            int mid = lines.size() / 2;
+            split(lines.subList(0, mid), out);
+            split(lines.subList(mid, lines.size()), out);
+        } else {
+            out.add(table(lines, columns));
+        }
+    }
+
     /**
      * One row per line; segments that overlap horizontally across the run share a column, except
      * that two segments of one line never do.
      */
-    private static PageLayout.TableItem table(List<Line> lines) {
+    private static Columns columns(List<Line> lines) {
         List<List<Segment>> rows = new ArrayList<>();
         List<int[]> order = new ArrayList<>();
         for (Line l : lines) {
@@ -134,7 +166,13 @@ final class ValueLines {
             right = Math.max(right, col[1]);
         }
         edges[columns.size()] = Math.max(edges[columns.size() - 1] + 0.1f, right);
+        return new Columns(rows, columnOf, edges);
+    }
 
+    private static PageLayout.TableItem table(List<Line> lines, Columns columns) {
+        List<List<Segment>> rows = columns.rows();
+        float[] edges = columns.edges();
+        int width = columns.count();
         float[] rowEdges = new float[lines.size() + 1];
         rowEdges[0] = lines.getFirst().top;
         for (int r = 1; r < lines.size(); r++) {
@@ -145,24 +183,27 @@ final class ValueLines {
         List<TableDetection.FoundCell> cells = new ArrayList<>();
         List<List<ParaDraft>> paras = new ArrayList<>();
         for (int r = 0; r < rows.size(); r++) {
-            for (int c = 0; c < columns.size(); c++) {
-                List<ParaDraft> cell = new ArrayList<>();
-                for (int i = 0; i < rows.get(r).size(); i++) {
-                    if (columnOf[r][i] == c) {
-                        Segment s = rows.get(r).get(i);
-                        ParaDraft p = new ParaDraft(edges[c], edges[c + 1]);
-                        p.lines.add(new Line(s.words(), new byte[s.words().size()]));
-                        cell.add(p);
-                    }
-                }
+            Polls.check(r);
+            List<List<ParaDraft>> rowCells = new ArrayList<>(width);
+            for (int c = 0; c < width; c++) {
+                rowCells.add(new ArrayList<>());
+            }
+            for (int i = 0; i < rows.get(r).size(); i++) {
+                int c = columns.columnOf()[r][i];
+                Segment s = rows.get(r).get(i);
+                ParaDraft p = new ParaDraft(edges[c], edges[c + 1]);
+                p.lines.add(new Line(s.words(), new byte[s.words().size()]));
+                rowCells.get(c).add(p);
+            }
+            for (int c = 0; c < width; c++) {
                 cells.add(new TableDetection.FoundCell(r, c, 1, 1, edges[c], rowEdges[r], edges[c + 1],
                         rowEdges[r + 1], false, false, false, false, null, TableDetection.HAlign.GENERAL,
                         TableDetection.VAlign.TOP, ""));
-                paras.add(cell);
+                paras.add(rowCells.get(c));
             }
         }
-        TableDetection.Found found = new TableDetection.Found(rows.size(), columns.size(), edges, false, 0, 0f, cells,
-                edges[0], rowEdges[0], edges[columns.size()], rowEdges[rows.size()]);
+        TableDetection.Found found = new TableDetection.Found(rows.size(), width, edges, false, 0, 0f, cells,
+                edges[0], rowEdges[0], edges[width], rowEdges[rows.size()]);
         return new PageLayout.TableItem(found, paras, rowEdges, 0f);
     }
 }

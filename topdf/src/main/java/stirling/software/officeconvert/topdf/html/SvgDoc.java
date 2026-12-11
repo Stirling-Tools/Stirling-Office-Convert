@@ -48,7 +48,11 @@ final class SvgDoc {
     }
 
     static SvgDoc parse(byte[] data) throws IOException {
-        byte[] bytes = gunzip(data);
+        return parseUnpacked(gunzip(data, MAX_BYTES));
+    }
+
+    /** Parses {@code bytes} as SVG text: gzip data here is not unpacked and fails as not being an SVG drawing. */
+    static SvgDoc parseUnpacked(byte[] bytes) throws IOException {
         Document doc;
         try (InputStream in = new ByteArrayInputStream(bytes)) {
             doc = Jsoup.parse(in, null, "",
@@ -157,7 +161,8 @@ final class SvgDoc {
         return new SvgDoc(root);
     }
 
-    static byte[] gunzip(byte[] data) throws IOException {
+    /** {@code data} unpacked if it is gzip, otherwise {@code data} itself; throws once it unpacks past {@code limit}. */
+    static byte[] gunzip(byte[] data, long limit) throws IOException {
         if (data.length < 2 || (data[0] & 0xFF) != 0x1F || (data[1] & 0xFF) != 0x8B) {
             return data;
         }
@@ -168,8 +173,8 @@ final class SvgDoc {
             int n;
             while ((n = in.read(buf)) > 0) {
                 total += n;
-                if (total > MAX_BYTES) {
-                    throw new IOException("The SVGZ file unpacks to more than " + (MAX_BYTES >> 20) + " MB");
+                if (total > limit) {
+                    throw new IOException("The SVGZ file unpacks to more than " + (limit >> 20) + " MB");
                 }
                 out.write(buf, 0, n);
             }

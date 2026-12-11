@@ -12,6 +12,7 @@ import java.awt.geom.PathIterator;
 import java.awt.geom.Point2D;
 import java.awt.geom.Rectangle2D;
 import java.awt.geom.RoundRectangle2D;
+import java.io.EOFException;
 import java.io.IOException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -24,6 +25,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.zip.ZipException;
 
 import org.apache.pdfbox.cos.COSArray;
 import org.apache.pdfbox.cos.COSBoolean;
@@ -67,6 +69,8 @@ final class SvgDraw {
     static final long MAX_WORK = 400_000_000L;
     static final int MAX_PATH_CHARS = 8_000_000;
     static final float MAX_PAGE_PT = 14_400f;
+    /** Most bytes that gzip SVG pictures inside one drawing may add by unpacking, all of them together. */
+    static final long MAX_NESTED_UNPACKED = 1L << 20;
 
     final SvgDoc doc;
     final PdfOutput output;
@@ -80,6 +84,8 @@ final class SvgDraw {
         long elements;
         long work;
         int patternCells;
+        long unpacked;
+        boolean picturesLeftOut;
     }
 
     private record PatternCell(Element pattern, float width, float height, AffineTransform content, float viewWidth,
@@ -149,7 +155,11 @@ final class SvgDraw {
         return new float[] {w, h};
     }
 
-    static void render(SvgDoc doc, PdfOutput output, FontLibrary fonts, List<String> warnings) throws IOException {
+    /**
+     * Draws {@code doc} on one new page; true if part of the drawing itself was left out by a limit. Linked files
+     * that are not read only add a warning: a drawing that links outside itself is still converted whole.
+     */
+    static boolean render(SvgDoc doc, PdfOutput output, FontLibrary fonts, List<String> warnings) throws IOException {
         float[] px = pageSize(doc.root);
         float scale = 0.75f;
         float w = px[0] * scale;
@@ -172,6 +182,15 @@ final class SvgDraw {
             warnings.add("Pictures and other files the SVG drawing links to were left out: only data: URIs and the"
                     + " drawing itself are read");
         }
+        if (d.budget.picturesLeftOut) {
+            warnings.add("Compressed SVG pictures inside the drawing could not be converted: together they unpack to"
+                    + " more than " + (MAX_NESTED_UNPACKED >> 20) + " MB");
+        }
+        if (d.spent()) {
+            warnings.add("Only part of the SVG drawing could be converted: it has more than " + MAX_ELEMENTS
+                    + " elements or more detail than can be drawn");
+        }
+        return d.budget.picturesLeftOut || d.spent();
     }
 
     private static FontLibrary withWebFonts(FontLibrary fonts, SvgDoc doc, List<String> warnings) {
@@ -2829,9 +2848,20 @@ final class SvgDraw {
         if (groups > 4 || spent()) {
             return;
         }
+        byte[] plain;
+        try {
+            plain = SvgDoc.gunzip(data, data.length + Math.max(0, MAX_NESTED_UNPACKED - budget.unpacked));
+        } catch (ZipException | EOFException ex) {
+            return;
+        } catch (IOException ex) {
+            budget.picturesLeftOut = true;
+            return;
+        }
+        budget.unpacked += Math.max(0, plain.length - data.length);
+        charge(plain.length - data.length);
         SvgDoc inner;
         try {
-            inner = SvgDoc.parse(data);
+            inner = SvgDoc.parseUnpacked(plain);
         } catch (IOException | RuntimeException ex) {
             return;
         }

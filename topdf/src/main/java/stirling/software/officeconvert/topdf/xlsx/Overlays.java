@@ -90,6 +90,8 @@ final class Overlays {
 
     private long budget = 5_000_000;
 
+    private final CfFormula.Work formulaWork = new CfFormula.Work(50_000_000);
+
     private Overlays(Book book) {
         this.book = book;
     }
@@ -515,15 +517,16 @@ final class Overlays {
         }
         CellRangeAddress first = ranges.get(0);
         CfFormula.Cells cells = grid::storedValue;
-        int count = 0;
         for (Value v : values) {
-            if ((++count & 255) == 0) {
-                job.checkpoint();
-            }
-            Boolean hit = CfFormula.test(node, first.getFirstRow(), first.getFirstColumn(), v.row, v.col, cells);
+            job.checkpoint();
+            Boolean hit = CfFormula.test(node, first.getFirstRow(), first.getFirstColumn(), v.row, v.col, cells,
+                    formulaWork);
             if (Boolean.TRUE.equals(hit)) {
                 out.add(v);
             }
+        }
+        if (formulaWork.spent()) {
+            job.warn("Some conditional formats were not applied: their formulas are too large to evaluate");
         }
         return out;
     }
