@@ -1,7 +1,7 @@
 package stirling.software.officeconvert.sheet;
 
 import java.util.ArrayList;
-import java.util.BitSet;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
@@ -23,8 +23,15 @@ import stirling.software.officeconvert.table.TableDetection;
  */
 final class ValueLines {
 
-    /** Most cells in one grid made here: a run that needs more is split into consecutive tables. */
+    /**
+     * Most cells in all the grids made here for one page. A run that needs more than is left is
+     * split into consecutive tables while they fit, and the lines after the last one are not kept.
+     */
     static final int MAX_CELLS = 200_000;
+
+    private static final class Allowance {
+        long cells = MAX_CELLS;
+    }
 
     private record Segment(List<Word> words, float x, float right) {}
 
@@ -46,9 +53,10 @@ final class ValueLines {
             Function<PageLayout.TableItem, TableGrid> toGrid) {
         List<Object> out = new ArrayList<>(items.size());
         List<Line> run = new ArrayList<>();
+        Allowance allowance = new Allowance();
         for (Object item : items) {
             if (item instanceof TableGrid) {
-                flush(run, out, toGrid);
+                flush(run, out, toGrid, allowance);
             } else if (item instanceof PageItems.Para p) {
                 for (Line l : p.block().para().lines) {
                     if (!taken.contains(l) && valueLine(l)) {
@@ -58,15 +66,16 @@ final class ValueLines {
             }
             out.add(item);
         }
-        flush(run, out, toGrid);
+        flush(run, out, toGrid, allowance);
         return out;
     }
 
-    private static void flush(List<Line> run, List<Object> out, Function<PageLayout.TableItem, TableGrid> toGrid) {
+    private static void flush(List<Line> run, List<Object> out, Function<PageLayout.TableItem, TableGrid> toGrid,
+            Allowance allowance) {
         if (run.isEmpty()) {
             return;
         }
-        for (PageLayout.TableItem table : tables(run)) {
+        for (PageLayout.TableItem table : tables(run, allowance)) {
             TableGrid grid = toGrid.apply(table);
             if (grid != null) {
                 out.add(grid);
@@ -102,22 +111,33 @@ final class ValueLines {
         return out;
     }
 
-    /** The run as one table, or as consecutive tables of at most {@link #MAX_CELLS} cells each. */
+    /** The run as one page would keep it, with all of {@link #MAX_CELLS} to spend. */
     static List<PageLayout.TableItem> tables(List<Line> lines) {
+        return tables(lines, new Allowance());
+    }
+
+    private static List<PageLayout.TableItem> tables(List<Line> lines, Allowance allowance) {
         List<PageLayout.TableItem> out = new ArrayList<>();
-        split(lines, out);
+        split(lines, out, allowance);
         return out;
     }
 
-    private static void split(List<Line> lines, List<PageLayout.TableItem> out) {
+    private static void split(List<Line> lines, List<PageLayout.TableItem> out, Allowance allowance) {
+        if (allowance.cells <= 0) {
+            return;
+        }
         Polls.check();
         Columns columns = columns(lines);
-        if (lines.size() > 1 && (long) lines.size() * columns.count() > MAX_CELLS) {
-            int mid = lines.size() / 2;
-            split(lines.subList(0, mid), out);
-            split(lines.subList(mid, lines.size()), out);
-        } else {
+        long cells = (long) lines.size() * columns.count();
+        if (cells <= allowance.cells) {
+            allowance.cells -= cells;
             out.add(table(lines, columns));
+        } else if (lines.size() > 1) {
+            int mid = lines.size() / 2;
+            split(lines.subList(0, mid), out, allowance);
+            split(lines.subList(mid, lines.size()), out, allowance);
+        } else {
+            allowance.cells = 0;
         }
     }
 
@@ -141,18 +161,18 @@ final class ValueLines {
             columnOf[r] = new int[rows.get(r).size()];
         }
         List<float[]> columns = new ArrayList<>();
-        List<BitSet> members = new ArrayList<>();
+        int[] lastColumn = new int[rows.size()];
+        Arrays.fill(lastColumn, -1);
         for (int[] o : order) {
             Segment s = rows.get(o[0]).get(o[1]);
             int c = columns.size() - 1;
-            if (c >= 0 && s.x() <= columns.get(c)[1] && !members.get(c).get(o[0])) {
+            if (c >= 0 && s.x() <= columns.get(c)[1] && lastColumn[o[0]] != c) {
                 columns.get(c)[1] = Math.max(columns.get(c)[1], s.right());
             } else {
                 columns.add(new float[] {s.x(), s.right()});
-                members.add(new BitSet());
                 c++;
             }
-            members.get(c).set(o[0]);
+            lastColumn[o[0]] = c;
             columnOf[o[0]][o[1]] = c;
         }
         float[] edges = new float[columns.size() + 1];

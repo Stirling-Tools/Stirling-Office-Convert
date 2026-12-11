@@ -34,27 +34,47 @@ class ValueLinesGridTest {
     }
 
     @Test
-    void valuesThatNeverLineUpAreSplitIntoBoundedTables() {
-        int rows = 1_000;
-        List<Line> lines = new ArrayList<>();
-        for (int r = 0; r < rows; r++) {
-            lines.add(line(r * 12f, r * 3f, 4_000f + r * 3f));
-        }
+    void valuesThatNeverLineUpAreSplitAndCappedForThePage() {
+        List<Line> lines = staircase(1_000);
         List<PageLayout.TableItem> tables =
                 assertTimeoutPreemptively(Duration.ofSeconds(20), () -> ValueLines.tables(lines));
+        assertTrue(tables.size() > 1);
+        assertTrue(cells(tables) <= ValueLines.MAX_CELLS, String.valueOf(cells(tables)));
         int keptRows = 0;
         int values = 0;
         for (PageLayout.TableItem t : tables) {
-            assertTrue((long) t.table().rows() * t.table().cols() <= ValueLines.MAX_CELLS,
-                    t.table().rows() + " × " + t.table().cols());
             keptRows += t.table().rows();
             for (List<ParaDraft> cell : t.cellParas()) {
                 values += cell.size();
             }
         }
-        assertTrue(tables.size() > 1);
-        assertEquals(rows, keptRows);
-        assertEquals(2 * rows, values);
+        assertTrue(keptRows > 0 && keptRows < 1_000, String.valueOf(keptRows));
+        assertEquals(2 * keptRows, values, "every kept line keeps both its values");
+        assertEquals(lines.getFirst().top, tables.getFirst().rowEdges()[0], "the run is kept from its first line");
+    }
+
+    @Test
+    void aLongRunStaysWithinThePageAllowance() {
+        List<Line> lines = staircase(20_000);
+        List<PageLayout.TableItem> tables =
+                assertTimeoutPreemptively(Duration.ofSeconds(20), () -> ValueLines.tables(lines));
+        assertTrue(cells(tables) <= ValueLines.MAX_CELLS, String.valueOf(cells(tables)));
+    }
+
+    private static List<Line> staircase(int rows) {
+        List<Line> lines = new ArrayList<>();
+        for (int r = 0; r < rows; r++) {
+            lines.add(line(r * 12f, r * 3f, 100_000f + r * 3f));
+        }
+        return lines;
+    }
+
+    private static long cells(List<PageLayout.TableItem> tables) {
+        long n = 0;
+        for (PageLayout.TableItem t : tables) {
+            n += (long) t.table().rows() * t.table().cols();
+        }
+        return n;
     }
 
     private static Line line(float top, float... xs) {

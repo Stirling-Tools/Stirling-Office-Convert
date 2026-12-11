@@ -47,11 +47,13 @@ class SvgInputTest {
     }
 
     @Test
-    void damagedSvgzIsReservedForItsFileSize() throws IOException {
-        byte[] gz = gzip(elements(1 << 20));
+    void damagedSvgzIsReservedForWhatUnpacksBeforeTheDamage() throws IOException {
+        byte[] plain = elements(8 << 20);
+        byte[] gz = gzip(plain);
         Path svgz = dir.resolve("damaged.svgz");
         Files.write(svgz, Arrays.copyOf(gz, gz.length / 2));
-        assertEquals(SvgInput.estimate(Files.size(svgz)), SvgInput.estimate(svgz));
+        assertTrue(SvgInput.estimate(svgz) > SvgInput.estimate(plain.length / 4), "counts the unpacked part");
+        assertTrue(SvgInput.estimate(svgz) <= SvgInput.estimate(plain.length));
     }
 
     private static byte[] elements(int bytes) {

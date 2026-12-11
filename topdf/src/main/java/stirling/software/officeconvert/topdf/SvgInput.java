@@ -46,7 +46,7 @@ final class SvgInput {
 
     /**
      * The size of the SVG text: the file's size, or for gzip what it unpacks to, counted up to one byte past
-     * {@link #MAX_BYTES}. A damaged gzip stream counts as its file size: the drawing is refused before it is parsed.
+     * {@link #MAX_BYTES}. A damaged gzip stream counts what unpacks before the damage.
      */
     private static long unpacked(Path source) throws IOException {
         long size = Files.size(source);
@@ -65,7 +65,7 @@ final class SvgInput {
                     total += n;
                 }
             } catch (ZipException | EOFException damaged) {
-                return size;
+                // the drawing is refused only after unpacking up to the damage
             }
             return Math.max(size, Math.min(total, MAX_BYTES + 1));
         }
