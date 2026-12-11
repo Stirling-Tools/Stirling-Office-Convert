@@ -9,6 +9,7 @@ import stirling.software.officeconvert.layout.DocStats;
 import stirling.software.officeconvert.layout.Line;
 import stirling.software.officeconvert.layout.PageFrame;
 import stirling.software.officeconvert.layout.PageLayout;
+import stirling.software.officeconvert.layout.Polls;
 import stirling.software.officeconvert.layout.RunningLine;
 import stirling.software.officeconvert.sheet.PageItems.Para;
 import stirling.software.officeconvert.sheet.WorkbookSink.NamedRange;
@@ -93,9 +94,13 @@ public final class SheetBuilder {
         PageData page = layout.page();
         Conventions[] prior = settings.split() != Split.PAGE && open != null && open.last != null
                 ? open.last.grid().conventions : null;
-        PageItems.Prepared prepared =
-                PageItems.of(layout, stats, document, prior, settings.typed(), settings.dropHyphens(),
-                        settings.split() == Split.TABLE);
+        PageItems.Prepared prepared;
+        try {
+            prepared = PageItems.of(layout, stats, document, prior, settings.typed(), settings.dropHyphens(),
+                    settings.split() == Split.TABLE);
+        } catch (Polls.Stopped s) {
+            throw s.stop();
+        }
         omitted = prepared.taken();
         pageTables = 0;
         List<Object> items = prepared.items();

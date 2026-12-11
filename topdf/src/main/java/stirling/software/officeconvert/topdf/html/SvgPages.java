@@ -10,9 +10,11 @@ public final class SvgPages {
 
     private SvgPages() {}
 
-    public static void draw(byte[] svg, PdfOutput output, FontLibrary fonts, List<String> warnings) throws IOException {
+    /** Draws {@code svg}, plain or gzip, on one new page; true if part of the drawing was left out by a limit. */
+    public static boolean draw(byte[] svg, PdfOutput output, FontLibrary fonts, List<String> warnings)
+            throws IOException {
         try {
-            SvgDraw.render(SvgDoc.parse(svg), output, fonts, warnings);
+            return SvgDraw.render(SvgDoc.parse(svg), output, fonts, warnings);
         } catch (StackOverflowError e) {
             throw new IOException("The SVG drawing is nested too deeply to convert", e);
         }

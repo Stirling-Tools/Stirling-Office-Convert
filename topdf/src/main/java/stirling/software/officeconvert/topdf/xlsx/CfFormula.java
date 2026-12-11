@@ -18,7 +18,32 @@ final class CfFormula {
         Object eval(Context c);
     }
 
-    record Context(int dRow, int dCol, int row, int col, Cells cells) {}
+    record Context(int dRow, int dCol, int row, int col, Cells cells, Work work) {}
+
+    /**
+     * Work one caller lets formulas spend, shared by every {@link #test} given it: one unit per cell read and per
+     * character of text read or built. A test that would overspend returns null, like any other formula that cannot
+     * be evaluated, and every test after it does too.
+     */
+    static final class Work {
+
+        private long left;
+
+        Work(long units) {
+            left = units;
+        }
+
+        boolean spent() {
+            return left <= 0;
+        }
+
+        void charge(long units) {
+            left -= units;
+            if (left < 0) {
+                throw new Unsupported();
+            }
+        }
+    }
 
     private record Ref(int row, int col, boolean absRow, boolean absCol) {
 
@@ -36,6 +61,11 @@ final class CfFormula {
     private static final Object BLANK = new Object();
 
     private static final int MAX_CELLS = 2_000;
+
+    /** Excel's longest text value: a formula whose text would grow past it is a #VALUE! error there too. */
+    static final int MAX_TEXT = 32_767;
+
+    private static final long ONE_TEST_WORK = 10_000_000;
 
     private static final int MAX_DEPTH = 64;
 
@@ -76,8 +106,15 @@ final class CfFormula {
     }
 
     static Boolean test(Node node, int anchorRow, int anchorCol, int row, int col, Cells cells) {
+        return test(node, anchorRow, anchorCol, row, col, cells, new Work(ONE_TEST_WORK));
+    }
+
+    static Boolean test(Node node, int anchorRow, int anchorCol, int row, int col, Cells cells, Work work) {
+        if (work.spent()) {
+            return null;
+        }
         try {
-            Context ctx = new Context(row - anchorRow, col - anchorCol, row, col, cells);
+            Context ctx = new Context(row - anchorRow, col - anchorCol, row, col, cells, work);
             Object v = value(node.eval(ctx), ctx);
             if (v instanceof Boolean b) {
                 return b;
@@ -111,7 +148,15 @@ final class CfFormula {
             at++;
             Node l = left;
             Node r = additive();
-            left = c -> text(value(l.eval(c), c)) + text(value(r.eval(c), c));
+            left = c -> {
+                String a = text(l, c);
+                String b = text(r, c);
+                if (a.length() + b.length() > MAX_TEXT) {
+                    throw new Unsupported();
+                }
+                c.work().charge(a.length() + b.length());
+                return a + b;
+            };
             space();
         }
         return left;
@@ -355,9 +400,9 @@ final class CfFormula {
                 }
                 return (double) ((row ? r.r(c) : r.c(c)) + 1);
             };
-            case "LEN" -> c -> (double) text(value(arg(args, 0).eval(c), c)).length();
+            case "LEN" -> c -> (double) text(arg(args, 0), c).length();
             case "LEFT", "RIGHT" -> c -> {
-                String s = text(value(arg(args, 0).eval(c), c));
+                String s = text(arg(args, 0), c);
                 int n = args.size() > 1 ? (int) number(value(args.get(1).eval(c), c)) : 1;
                 if (n < 0) {
                     throw new Unsupported();
@@ -366,7 +411,7 @@ final class CfFormula {
                 return name.equals("LEFT") ? s.substring(0, n) : s.substring(s.length() - n);
             };
             case "MID" -> c -> {
-                String s = text(value(arg(args, 0).eval(c), c));
+                String s = text(arg(args, 0), c);
                 int from = (int) number(value(arg(args, 1).eval(c), c)) - 1;
                 int n = (int) number(value(arg(args, 2).eval(c), c));
                 if (from < 0 || n < 0) {
@@ -374,9 +419,9 @@ final class CfFormula {
                 }
                 return from >= s.length() ? "" : s.substring(from, from + Math.min(n, s.length() - from));
             };
-            case "UPPER" -> c -> text(value(arg(args, 0).eval(c), c)).toUpperCase(Locale.ROOT);
-            case "LOWER" -> c -> text(value(arg(args, 0).eval(c), c)).toLowerCase(Locale.ROOT);
-            case "TRIM" -> c -> text(value(arg(args, 0).eval(c), c)).strip().replaceAll(" +", " ");
+            case "UPPER" -> c -> text(arg(args, 0), c).toUpperCase(Locale.ROOT);
+            case "LOWER" -> c -> text(arg(args, 0), c).toLowerCase(Locale.ROOT);
+            case "TRIM" -> c -> text(arg(args, 0), c).strip().replaceAll(" +", " ");
             case "ABS" -> c -> Math.abs(number(value(arg(args, 0).eval(c), c)));
             case "INT" -> c -> Math.floor(number(value(arg(args, 0).eval(c), c)));
             case "SUM" -> c -> {
@@ -415,9 +460,11 @@ final class CfFormula {
         int r2 = Math.max(r.from().r(c), r.to().r(c));
         int c1 = Math.min(r.from().c(c), r.to().c(c));
         int c2 = Math.max(r.from().c(c), r.to().c(c));
-        if ((long) (r2 - r1 + 1) * (c2 - c1 + 1) > MAX_CELLS) {
+        long size = (long) (r2 - r1 + 1) * (c2 - c1 + 1);
+        if (size > MAX_CELLS) {
             throw new Unsupported();
         }
+        c.work().charge(size);
         List<Object> out = new ArrayList<>();
         for (int row = r1; row <= r2; row++) {
             for (int col = c1; col <= c2; col++) {
@@ -437,6 +484,9 @@ final class CfFormula {
         if (v instanceof Double d && !Double.isFinite(d)) {
             throw new ArithmeticException();
         }
+        if (v instanceof String s) {
+            c.work().charge(s.length());
+        }
         return v;
     }
 
@@ -453,13 +503,19 @@ final class CfFormula {
         }
         CellText t = c.cells().at(row, col);
         if (t == null) {
+            c.work().charge(1);
             return BLANK;
         }
+        if (t.kind() == CellText.Kind.NUMBER) {
+            c.work().charge(1);
+            return t.number();
+        }
+        String plain = t.plain();
+        c.work().charge(1 + plain.length());
         return switch (t.kind()) {
-            case NUMBER -> t.number();
-            case BOOLEAN -> "TRUE".equalsIgnoreCase(t.plain().strip());
+            case BOOLEAN -> "TRUE".equalsIgnoreCase(plain.strip());
             case ERROR -> throw new Unsupported();
-            default -> t.plain();
+            default -> plain;
         };
     }
 
@@ -491,6 +547,13 @@ final class CfFormula {
             throw new Unsupported();
         }
         return Double.parseDouble(s);
+    }
+
+    /** {@code n}'s value as text, charged for its length: every text function reads its argument whole. */
+    private static String text(Node n, Context c) {
+        String s = text(value(n.eval(c), c));
+        c.work().charge(s.length());
+        return s;
     }
 
     private static String text(Object v) {
