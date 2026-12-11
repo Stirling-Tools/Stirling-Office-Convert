@@ -847,6 +847,23 @@ class HtmlLayoutTest {
     }
 
     @Test
+    void aGridKeepsItsDeclaredColumnsWhenNarrowCellsHoldLongerText() throws IOException {
+        // six narrow tracks, one cell with more than 30 characters of short words: the text wraps in its column
+        Laid l = lay("""
+                <!doctype html><html><head><style>@page{size:Letter;margin:1in}body{font:11px Arial}
+                .g{display:grid;grid-template-columns:repeat(6,1fr)}</style></head><body><div class="g">
+                <div>Employee<br>Reardon, Sierra N.</div><div>Number<br>none</div>
+                <div>Position<br>Shift Leader and Full-Time Staff</div><div>Manager<br>Reyes, Jesus</div>
+                <div>Start<br>05/23/2025</div><div>Status<br>Active</div></div></body></html>""");
+        float top = l.word("Employee").top();
+        for (String w : new String[] {"Number", "Position", "Manager", "Start", "Status"}) {
+            assertEquals(top, l.word(w).top(), 2f, l.words().toString());
+        }
+        assertTrue(l.word("Position").left() > l.word("Number").left() + 20, l.words().toString());
+        assertTrue(l.word("Status").left() > l.word("Start").left() + 20, l.words().toString());
+    }
+
+    @Test
     void anEmptySpacerKeepsItsHeightInAndOutOfTableCells() throws IOException {
         Laid l = lay("""
                 <!doctype html><html><body style="margin:0"><table><tr><td>
