@@ -107,6 +107,18 @@ class TableFilterTest {
     }
 
     @Test
+    void figuresWithACurrencyCodeASpacedPercentOrAnUppercaseUnitCountAsNumbers() throws IOException {
+        String[][][] tables = {
+                {{"Name", "Region", "Amount"}, {"Alpha", "North", "CHF 1,200"}, {"Beta", "South", "CHF 3,400"}},
+                {{"Name", "Region", "Rate"}, {"Alpha", "North", "12 %"}, {"Beta", "South", "30 %"}},
+                {{"Item", "Grade", "Power"}, {"Motor", "Small", "12 MW"}, {"Pump", "Large", "30 MW"}}};
+        for (String[][] rows : tables) {
+            String balanced = csv(TableFilter.BALANCED, cs -> grid(cs, 90, rows));
+            assertTrue(balanced.contains(rows[2][0] + "," + rows[2][1]), balanced);
+        }
+    }
+
+    @Test
     void theLabelsOfABarChartAreLeftOutButAShadedTableIsKept() throws IOException {
         float[] bars = {40, 95, 120, 70, 110};
         Draw plain = cs -> labelledRows(cs);

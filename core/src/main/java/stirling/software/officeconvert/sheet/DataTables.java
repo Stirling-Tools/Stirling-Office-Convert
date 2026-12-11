@@ -7,6 +7,7 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 import stirling.software.officeconvert.extract.PageGraphics;
+import stirling.software.officeconvert.sheet.Conventions.DecimalMark;
 
 /**
  * Whether a grid holds table data or only text that happens to line up: a running header, a
@@ -80,13 +81,18 @@ public final class DataTables {
 
     /**
      * A figure as a table prints it, in any digit grouping {@link NumberReader} reads, with a footnote
-     * mark or a unit of up to three letters after it ({@code 12 kg}, {@code 40 mph}).
+     * mark or a unit of up to three letters after it ({@code 12 kg}, {@code 30 MW}). Currency codes and
+     * {@code 12 %} are left to {@link NumberReader}, which {@link #isNumber} asks when this misses.
      */
     private static final Pattern NUMBER = Pattern.compile("[\\s$€£¥(+\\-−]*(?:" + NumberReader.SPACE_GROUPED.pattern()
             + "|" + NumberReader.APOSTROPHE_GROUPED.pattern() + "|(?=[\\d.,]*\\d)[\\d.,]+)%?\\)?"
-            + "(?:\\s?[a-z]{1,3}|[\\s*†‡a-z]{0,2})");
+            + "(?:\\s?[A-Za-z]{1,3}|[\\s*†‡a-z]{0,2})");
 
     private DataTables() {}
+
+    private static boolean isNumber(String text) {
+        return NUMBER.matcher(text).matches() || NumberReader.read(text, DecimalMark.UNKNOWN) != null;
+    }
 
     static boolean holdsData(TableGrid g, PageGraphics graphics, Filter filter) {
         Map<Integer, Integer> filledInRow = new HashMap<>();
@@ -101,7 +107,7 @@ public final class DataTables {
             }
             filled++;
             chars += text.length();
-            if (NUMBER.matcher(text).matches()) {
+            if (isNumber(text)) {
                 numeric++;
                 numericInRow.merge(a.row(), 1, Integer::sum);
             }
