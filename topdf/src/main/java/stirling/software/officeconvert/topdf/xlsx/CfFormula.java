@@ -484,6 +484,9 @@ final class CfFormula {
         if (v instanceof Double d && !Double.isFinite(d)) {
             throw new ArithmeticException();
         }
+        if (v instanceof String s) {
+            c.work().charge(s.length());
+        }
         return v;
     }
 

@@ -56,6 +56,22 @@ class SvgInputTest {
         assertTrue(SvgInput.estimate(svgz) <= SvgInput.estimate(plain.length));
     }
 
+    @Test
+    void svgzWithManyEmptyMembersIsAnIoError() throws IOException {
+        byte[] empty = gzip(new byte[0]);
+        ByteArrayOutputStream members = new ByteArrayOutputStream();
+        for (int i = 0; i < 500_000; i++) {
+            members.write(empty);
+        }
+        members.write(gzip(elements(1 << 10)));
+        Path svgz = dir.resolve("members.svgz");
+        Files.write(svgz, members.toByteArray());
+        IOException e = assertThrows(IOException.class, () -> SvgInput.estimate(svgz));
+        assertTrue(e.getMessage().contains("could not be unpacked"), e.getMessage());
+        assertThrows(IOException.class,
+                () -> OfficeToPdf.convert(svgz, dir.resolve("out.pdf"), OfficeToPdf.Options.defaults()));
+    }
+
     private static byte[] elements(int bytes) {
         String open = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\">";
         String close = "</svg>";

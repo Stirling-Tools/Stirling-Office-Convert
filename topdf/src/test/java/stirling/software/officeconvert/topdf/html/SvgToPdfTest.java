@@ -305,6 +305,16 @@ class SvgToPdfTest {
     }
 
     @Test
+    void shapesNestedPastTheDepthLimitAreReported() throws IOException {
+        int depth = SvgDraw.MAX_DEPTH + 1;
+        Drawn d = draw("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\">" + "<g>".repeat(depth)
+                + "<rect width=\"10\" height=\"10\"/>" + "</g>".repeat(depth) + "</svg>");
+        assertTrue(d.result().truncated());
+        assertTrue(d.result().warnings().stream().anyMatch(w -> w.contains("Only part of the SVG drawing")),
+                d.result().warnings().toString());
+    }
+
+    @Test
     void aDrawingThatLinksOutsideItselfIsStillWhole() throws IOException {
         Drawn d = draw("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\">"
                 + "<image href=\"http://127.0.0.1:9/x.png\" width=\"10\" height=\"10\"/></svg>");

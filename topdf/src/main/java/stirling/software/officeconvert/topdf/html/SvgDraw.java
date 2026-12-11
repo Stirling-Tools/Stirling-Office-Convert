@@ -86,6 +86,7 @@ final class SvgDraw {
         int patternCells;
         long unpacked;
         boolean picturesLeftOut;
+        boolean cutShort;
     }
 
     private record PatternCell(Element pattern, float width, float height, AffineTransform content, float viewWidth,
@@ -186,11 +187,12 @@ final class SvgDraw {
             warnings.add("Compressed SVG pictures inside the drawing could not be converted: together they unpack to"
                     + " more than " + (MAX_NESTED_UNPACKED >> 20) + " MB");
         }
-        if (d.spent()) {
-            warnings.add("Only part of the SVG drawing could be converted: it has more than " + MAX_ELEMENTS
-                    + " elements or more detail than can be drawn");
+        boolean cutShort = d.spent() || d.budget.cutShort;
+        if (cutShort) {
+            warnings.add("Only part of the SVG drawing could be converted: it is larger, more detailed or more deeply"
+                    + " nested than can be drawn");
         }
-        return d.budget.picturesLeftOut || d.spent();
+        return d.budget.picturesLeftOut || cutShort;
     }
 
     private static FontLibrary withWebFonts(FontLibrary fonts, SvgDoc doc, List<String> warnings) {
@@ -548,7 +550,7 @@ final class SvgDraw {
     }
 
     void element(Element e, SvgStyle parent, int depth, int useDepth) throws IOException {
-        if (++budget.elements > MAX_ELEMENTS || depth > MAX_DEPTH || spent()) {
+        if (++budget.elements > MAX_ELEMENTS || spent()) {
             return;
         }
         if ((budget.elements & 255) == 0) {
@@ -561,6 +563,10 @@ final class SvgDraw {
             default -> {
                 return;
             }
+        }
+        if (depth > MAX_DEPTH) {
+            budget.cutShort = true;
+            return;
         }
         if (!conditionsPass(e)) {
             return;
@@ -1284,6 +1290,7 @@ final class SvgDraw {
             case "path": {
                 String d = SvgDoc.attr(e, "d");
                 if (d.length() > MAX_PATH_CHARS) {
+                    budget.cutShort = true;
                     return null;
                 }
                 charge(d.length());

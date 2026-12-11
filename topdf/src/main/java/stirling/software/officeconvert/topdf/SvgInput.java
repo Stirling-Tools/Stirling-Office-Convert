@@ -66,6 +66,9 @@ final class SvgInput {
                 }
             } catch (ZipException | EOFException damaged) {
                 // the drawing is refused only after unpacking up to the damage
+            } catch (StackOverflowError deep) {
+                // GZIPInputStream.read recurses once per gzip member that unpacks to nothing
+                throw new IOException("The SVGZ file could not be unpacked: it has too many gzip members", deep);
             }
             return Math.max(size, Math.min(total, MAX_BYTES + 1));
         }

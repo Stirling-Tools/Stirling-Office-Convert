@@ -62,6 +62,17 @@ class CfFormulaTest {
     }
 
     @Test
+    void comparingTextLiteralsIsCharged() {
+        String text = "\"" + "a".repeat(2_000) + "\"";
+        CfFormula.Node node = CfFormula.parse(text + "=" + text);
+        CfFormula.Work work = new CfFormula.Work(10_000);
+        assertEquals(true, CfFormula.test(node, 0, 0, 0, 0, (r, c) -> null, work));
+        assertEquals(true, CfFormula.test(node, 0, 0, 0, 0, (r, c) -> null, work));
+        assertNull(CfFormula.test(node, 0, 0, 0, 0, (r, c) -> null, work));
+        assertTrue(work.spent());
+    }
+
+    @Test
     void bareReferencesResolveAgainstTheTestedCell() {
         assertEquals(true, eval("A1", 0, 0, 0, 0));
         assertEquals(false, eval("A1", 0, 0, 1, 0));
