@@ -173,6 +173,23 @@ class TableFilterTest {
     }
 
     @Test
+    void aTableKeptAboveATablesTailDoesNotCostTheTail() throws IOException {
+        String[][] first = new String[20][];
+        first[0] = TASKS[0];
+        for (int r = 1; r < first.length; r++) {
+            first[r] = new String[] {"2." + r, "Item " + r, String.valueOf(r + 3)};
+        }
+        Draw priced = cs -> {
+            grid(cs, 40, new float[] {60, 180, 300, 420},
+                    new String[][] {{"Basic", "Standard", "Premium"}, {"4,800", "6,200", "7,900"}});
+            grid(cs, 120, new String[][] {{"3.1", "Crating", "5"}, {"3.2", "Loading", "9"}});
+        };
+        String both = csv(TableFilter.BALANCED, cs -> grid(cs, 300, first), priced);
+        assertTrue(both.contains("4,800"), "the price line is kept: " + both);
+        assertTrue(both.contains("3.2,Loading,9"), "the rows under it continue the table: " + both);
+    }
+
+    @Test
     void settingsCarryTheFilterToTheOutput() throws IOException {
         byte[] pdf = pdf(PRICE_LINE);
         String balanced = officeConvertCsv(pdf, OfficeConvert.Settings.defaults());

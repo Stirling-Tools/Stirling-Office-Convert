@@ -201,8 +201,8 @@ public final class SheetBuilder {
         for (int i = 0; i < found.size(); i++) {
             TableGrid g = found.get(i);
             // A table's tail on the next page can be a row or two, and judged alone it would be cut off.
-            // Checked until a grid is kept, so a title box dropped above the tail does not cost it.
-            boolean continues = grids.isEmpty() && open != null && carriesOn(open.last, g, page);
+            // Checked for every grid, so a title box or another table above the tail does not cost it.
+            boolean continues = open != null && carriesOn(open.last, g, page);
             if (continues || DataTables.holdsData(g, page.graphics(), settings.tableFilter())) {
                 grids.add(g);
             }
