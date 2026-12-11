@@ -215,6 +215,23 @@ class HtmlLayoutTest {
         assertEquals(0.75f, left(thin, "email") - left(plain, "email"), 0.6f, thin.words().toString());
     }
 
+    @Test
+    void raisedTextWithItsOwnSizeALengthOrARelativeTopSitsAboveTheLine() throws IOException {
+        // A browser raises each mark by about a third of the 36pt text (12pt) and keeps the size it was given.
+        Laid l = lay("""
+                <html><body style="font-size:48px">
+                <p>Alpha <span style="vertical-align:super;font-size:0.583em">Mone</span></p>
+                <p>Bravo <span style="vertical-align:0.6em;font-size:0.583em">Mtwo</span></p>
+                <p>Carol <span style="position:relative;top:-0.6em;font-size:0.583em">Mthree</span></p>
+                <p>Delta <sup>Mfour</sup></p>
+                </body></html>""");
+        for (String[] pair : new String[][] {{"Alpha", "Mone"}, {"Bravo", "Mtwo"}, {"Carol", "Mthree"}, {"Delta", "Mfour"}}) {
+            float word = l.word(pair[0]).top();
+            float mark = l.word(pair[1]).top();
+            assertTrue(word - mark > 8, pair[1] + " is not raised: " + l.words());
+        }
+    }
+
     private static float left(Laid l, String text) {
         return l.words().stream().filter(w -> w.text().replace("\u00a0", "").strip().equals(text)).findFirst()
                 .orElseThrow(() -> new AssertionError(text + " not found in " + l.words())).left();
