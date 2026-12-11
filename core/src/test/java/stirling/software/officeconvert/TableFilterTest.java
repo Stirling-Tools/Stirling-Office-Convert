@@ -1,0 +1,310 @@
+package stirling.software.officeconvert;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.PDPageContentStream;
+import org.apache.pdfbox.pdmodel.common.PDRectangle;
+import org.apache.pdfbox.pdmodel.font.PDFont;
+import org.apache.pdfbox.pdmodel.font.PDType1Font;
+import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
+import org.junit.jupiter.api.Test;
+
+import stirling.software.officeconvert.PdfToXlsx.TableFilter;
+
+/** Each level keeps every grid a stricter level keeps; the levels differ only at the edges. */
+class TableFilterTest {
+
+    private static final PDFont FONT = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
+    private static final float H = 842;
+
+    private static final String[][] TASKS = {{"Ref", "Task", "Hours"}, {"1.1", "Survey", "8"}, {"1.2", "Packing", "12"}};
+
+    private static final String[] LABELS = {"Alpha", "Beta", "Gamma", "Delta", "Epsilon"};
+    private static final String[] VALUES = {"12", "27", "43", "20", "35"};
+
+    private static final Draw PRICE_LINE = cs -> {
+        grid(cs, 90, TASKS);
+        text(cs, "Basic", 380, 100);
+        text(cs, "Standard", 440, 100);
+        text(cs, "Premium", 510, 100);
+        text(cs, "4,800.00", 380, 130);
+        text(cs, "6,200.00", 440, 130);
+        text(cs, "7,900.00", 510, 130);
+    };
+
+    @Test
+    void balancedIsTheDefault() {
+        assertEquals(TableFilter.BALANCED, PdfToXlsx.Options.defaults().tableFilter());
+        assertEquals(TableFilter.BALANCED, OfficeConvert.Settings.defaults().tableFilter());
+        assertEquals(TableFilter.BALANCED, PdfToXlsx.Options.defaults().withTableFilter(null).tableFilter());
+    }
+
+    @Test
+    void strictLeavesOutAPriceLineThatBalancedKeeps() throws IOException {
+        String balanced = csv(TableFilter.BALANCED, PRICE_LINE);
+        assertTrue(balanced.contains("Basic,Standard,Premium"), balanced);
+        String strict = csv(TableFilter.STRICT, PRICE_LINE);
+        assertFalse(strict.contains("Basic"), strict);
+        assertTrue(strict.contains("1.2,Packing,12"), "the ruled table stays: " + strict);
+    }
+
+    @Test
+    void lenientKeepsATwoLineBlockOfFiguresThatBalancedLeavesOut() throws IOException {
+        Draw page = cs -> {
+            grid(cs, 90, TASKS);
+            text(cs, "North", 60, 220);
+            text(cs, "1,200", 200, 220);
+            text(cs, "3,400", 300, 220);
+            text(cs, "South", 60, 235);
+            text(cs, "5,600", 200, 235);
+            text(cs, "7,800", 300, 235);
+        };
+        String lenient = csv(TableFilter.LENIENT, page);
+        assertTrue(lenient.contains("South,\"5,600\",\"7,800\""), lenient);
+        String balanced = csv(TableFilter.BALANCED, page);
+        assertFalse(balanced.contains("South"), balanced);
+        assertTrue(balanced.contains("1.2,Packing,12"), "the ruled table stays: " + balanced);
+    }
+
+    @Test
+    void proseSplitAtItsGuttersIsLeftOutByStrictAndBalancedButNotLenient() throws IOException {
+        String[][] prose = new String[16][];
+        for (int r = 0; r < prose.length; r++) {
+            prose[r] = new String[] {"The contractor shall provide " + r, "written notice to the officer",
+                    "before any work begins on site"};
+        }
+        Draw page = cs -> grid(cs, 90, new float[] {40, 220, 400, 580}, prose);
+        assertTrue(csv(TableFilter.LENIENT, page).contains("before any work begins on site"), "sixteen rows pass");
+        assertFalse(csv(TableFilter.BALANCED, page).contains("written notice"), "under twenty rows of prose");
+        assertFalse(csv(TableFilter.STRICT, page).contains("written notice"), "strict is never looser");
+    }
+
+    @Test
+    void figuresGroupedWithAnApostropheOrASpaceCountAsNumbers() throws IOException {
+        Draw page = cs -> grid(cs, 90, new String[][] {{"Name", "Region", "Amount"}, {"Alpha", "North", "1'200"},
+                {"Beta", "South", "3 400"}});
+        String balanced = csv(TableFilter.BALANCED, page);
+        assertTrue(balanced.contains("Beta,South"), balanced);
+    }
+
+    @Test
+    void figuresWithAUnitCountAsNumbers() throws IOException {
+        Draw page = cs -> grid(cs, 90, new String[][] {{"Item", "Grade", "Weight"}, {"Crate", "Pine", "12 kg"},
+                {"Pallet", "Oak", "30 kg"}});
+        String balanced = csv(TableFilter.BALANCED, page);
+        assertTrue(balanced.contains("Pallet,Oak"), balanced);
+    }
+
+    @Test
+    void figuresWithACurrencyCodeASpacedPercentOrAnUppercaseUnitCountAsNumbers() throws IOException {
+        String[][][] tables = {
+                {{"Name", "Region", "Amount"}, {"Alpha", "North", "CHF 1,200"}, {"Beta", "South", "CHF 3,400"}},
+                {{"Name", "Region", "Rate"}, {"Alpha", "North", "12 %"}, {"Beta", "South", "30 %"}},
+                {{"Item", "Grade", "Power"}, {"Motor", "Small", "12 MW"}, {"Pump", "Large", "30 MW"}}};
+        for (String[][] rows : tables) {
+            String balanced = csv(TableFilter.BALANCED, cs -> grid(cs, 90, rows));
+            assertTrue(balanced.contains(rows[2][0] + "," + rows[2][1]), balanced);
+        }
+    }
+
+    @Test
+    void theLabelsOfABarChartAreLeftOutButAShadedTableIsKept() throws IOException {
+        float[] bars = {40, 95, 120, 70, 110};
+        Draw plain = cs -> labelledRows(cs);
+        Draw chart = cs -> {
+            for (int i = 0; i < bars.length; i++) {
+                fill(cs, 130, 291 + i * 20, bars[i], 10);
+            }
+            labelledRows(cs);
+        };
+        Draw shaded = cs -> {
+            for (int i = 0; i < LABELS.length; i++) {
+                fill(cs, 56, 288 + i * 20, 60, 14);
+                fill(cs, 326, 288 + i * 20, 30, 14);
+            }
+            labelledRows(cs);
+        };
+        assertTrue(csv(TableFilter.BALANCED, plain).contains("Epsilon,35"), "the rows alone read as a table");
+        String labels = csv(TableFilter.BALANCED, chart);
+        assertFalse(labels.contains("Epsilon"), "bars of different lengths under the labels: " + labels);
+        String cells = csv(TableFilter.BALANCED, shaded);
+        assertTrue(cells.contains("Epsilon,35"), "cell shading repeats one size per column: " + cells);
+    }
+
+    @Test
+    void aTableEndingWithTwoRowsOnTheNextPageKeepsThem() throws IOException {
+        String[][] first = new String[20][];
+        first[0] = TASKS[0];
+        for (int r = 1; r < first.length; r++) {
+            first[r] = new String[] {"2." + r, "Item " + r, String.valueOf(r + 3)};
+        }
+        Draw tail = cs -> grid(cs, 60, new String[][] {{"3.1", "Crating", "5"}, {"3.2", "Loading", "9"}});
+        assertFalse(csv(TableFilter.BALANCED, tail).contains("Loading"), "two rows alone are not a table");
+        String both = csv(TableFilter.BALANCED, cs -> grid(cs, 300, first), tail);
+        assertTrue(both.contains("2.19,Item 19,22"), both);
+        assertTrue(both.contains("3.2,Loading,9"), "the next page's rows continue the table: " + both);
+    }
+
+    @Test
+    void aTitleBoxLeftOutAboveATablesTailDoesNotCostTheTail() throws IOException {
+        String[][] first = new String[20][];
+        first[0] = TASKS[0];
+        for (int r = 1; r < first.length; r++) {
+            first[r] = new String[] {"2." + r, "Item " + r, String.valueOf(r + 3)};
+        }
+        Draw titled = cs -> {
+            grid(cs, 40, new float[] {60, 200, 360}, new String[][] {{"Annex", "Schedule"}, {"Part", "Two"}});
+            grid(cs, 120, new String[][] {{"3.1", "Crating", "5"}, {"3.2", "Loading", "9"}});
+        };
+        String both = csv(TableFilter.BALANCED, cs -> grid(cs, 300, first), titled);
+        assertFalse(both.contains("Annex"), "the title box is no table: " + both);
+        assertTrue(both.contains("3.2,Loading,9"), "the rows under it continue the table: " + both);
+    }
+
+    @Test
+    void aTableKeptAboveATablesTailDoesNotCostTheTail() throws IOException {
+        String[][] first = new String[20][];
+        first[0] = TASKS[0];
+        for (int r = 1; r < first.length; r++) {
+            first[r] = new String[] {"2." + r, "Item " + r, String.valueOf(r + 3)};
+        }
+        Draw priced = cs -> {
+            grid(cs, 40, new float[] {60, 180, 300, 420},
+                    new String[][] {{"Basic", "Standard", "Premium"}, {"4,800", "6,200", "7,900"}});
+            grid(cs, 120, new String[][] {{"3.1", "Crating", "5"}, {"3.2", "Loading", "9"}});
+        };
+        String both = csv(TableFilter.BALANCED, cs -> grid(cs, 300, first), priced);
+        assertTrue(both.contains("4,800"), "the price line is kept: " + both);
+        assertTrue(both.contains("3.2,Loading,9"), "the rows under it continue the table: " + both);
+    }
+
+    @Test
+    void settingsCarryTheFilterToTheOutput() throws IOException {
+        byte[] pdf = pdf(PRICE_LINE);
+        String balanced = officeConvertCsv(pdf, OfficeConvert.Settings.defaults());
+        assertTrue(balanced.contains("Basic,Standard,Premium"), balanced);
+        String strict = officeConvertCsv(pdf, OfficeConvert.Settings.defaults().tableFilter(TableFilter.STRICT));
+        assertFalse(strict.contains("Basic"), strict);
+    }
+
+    @Test
+    void aSheetPerPageKeepsEveryLineWhateverTheFilter() throws IOException {
+        Draw page = cs -> grid(cs, 90, new String[][] {{"Office", "City", "State"}, {"Field", "Denver", "CO"}});
+        assertFalse(csv(TableFilter.STRICT, page).contains("Denver"), "a two-row grid of words is no table");
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (PDDocument doc = Loader.loadPDF(pdf(page))) {
+            PdfToXlsx.convert(doc, out, PdfToXlsx.Options.defaults().withSheets(PdfToXlsx.Sheets.PAGE)
+                    .withTableFilter(TableFilter.STRICT));
+        }
+        String strings = zipEntry(out.toByteArray(), "xl/sharedStrings.xml");
+        assertTrue(strings.contains("Denver"), strings);
+    }
+
+    private interface Draw {
+        void on(PDPageContentStream cs) throws IOException;
+    }
+
+    private static void labelledRows(PDPageContentStream cs) throws IOException {
+        for (int i = 0; i < LABELS.length; i++) {
+            text(cs, LABELS[i], 60, 300 + i * 20);
+            text(cs, VALUES[i], 330, 300 + i * 20);
+        }
+    }
+
+    private static byte[] pdf(Draw... pages) throws IOException {
+        ByteArrayOutputStream pdf = new ByteArrayOutputStream();
+        try (PDDocument doc = new PDDocument()) {
+            for (Draw draw : pages) {
+                PDPage page = new PDPage(PDRectangle.A4);
+                doc.addPage(page);
+                try (PDPageContentStream cs = new PDPageContentStream(doc, page)) {
+                    draw.on(cs);
+                }
+            }
+            doc.save(pdf);
+        }
+        return pdf.toByteArray();
+    }
+
+    private static String csv(TableFilter filter, Draw... pages) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (PDDocument doc = Loader.loadPDF(pdf(pages))) {
+            PdfToXlsx.convert(doc, out,
+                    PdfToXlsx.Options.defaults().withFormat(PdfToXlsx.Format.CSV).withTableFilter(filter));
+        }
+        return out.toString(StandardCharsets.UTF_8);
+    }
+
+    private static String officeConvertCsv(byte[] pdf, OfficeConvert.Settings settings) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (PDDocument doc = Loader.loadPDF(pdf)) {
+            OfficeConvert.convert(doc, out, OfficeConvert.Format.CSV, settings);
+        }
+        return out.toString(StandardCharsets.UTF_8);
+    }
+
+    private static String zipEntry(byte[] zip, String name) throws IOException {
+        try (ZipInputStream in = new ZipInputStream(new ByteArrayInputStream(zip))) {
+            for (ZipEntry e; (e = in.getNextEntry()) != null; ) {
+                if (e.getName().equals(name)) {
+                    return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+                }
+            }
+        }
+        return "";
+    }
+
+    private static void grid(PDPageContentStream cs, float top, String[][] rows) throws IOException {
+        grid(cs, top, new float[] {60, 120, 300, 360}, rows);
+    }
+
+    /** A ruled grid whose column edges are {@code x}, one column fewer than edges. */
+    private static void grid(PDPageContentStream cs, float top, float[] x, String[][] rows) throws IOException {
+        int cols = x.length - 1;
+        float row = 18;
+        cs.setLineWidth(0.75f);
+        cs.addRect(x[0], H - top - rows.length * row, x[cols] - x[0], rows.length * row);
+        for (int r = 1; r < rows.length; r++) {
+            cs.moveTo(x[0], H - top - r * row);
+            cs.lineTo(x[cols], H - top - r * row);
+        }
+        for (int c = 1; c < cols; c++) {
+            cs.moveTo(x[c], H - top);
+            cs.lineTo(x[c], H - top - rows.length * row);
+        }
+        cs.stroke();
+        for (int r = 0; r < rows.length; r++) {
+            for (int c = 0; c < cols; c++) {
+                text(cs, rows[r][c], x[c] + 4, top + r * row + 12);
+            }
+        }
+    }
+
+    /** A light grey rectangle whose top edge is {@code top} points from the top of the page. */
+    private static void fill(PDPageContentStream cs, float x, float top, float w, float h) throws IOException {
+        cs.setNonStrokingColor(0.85f);
+        cs.addRect(x, H - top - h, w, h);
+        cs.fill();
+        cs.setNonStrokingColor(0f);
+    }
+
+    /** Text whose baseline is {@code y} points from the top of the page. */
+    private static void text(PDPageContentStream cs, String s, float x, float y) throws IOException {
+        cs.beginText();
+        cs.setFont(FONT, 10);
+        cs.newLineAtOffset(x, H - y);
+        cs.showText(s);
+        cs.endText();
+    }
+}

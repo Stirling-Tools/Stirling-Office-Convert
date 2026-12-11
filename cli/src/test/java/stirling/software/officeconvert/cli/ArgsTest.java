@@ -13,6 +13,7 @@ import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
+import stirling.software.officeconvert.PdfToXlsx;
 import stirling.software.officeconvert.lineart.LineArt;
 
 class ArgsTest {
@@ -71,6 +72,15 @@ class ArgsTest {
                 .getMessage());
         assertEquals("no PDF or Office document given",
                 assertThrows(Usage.class, () -> Args.parse(new String[] {"-q"})).getMessage());
+    }
+
+    @Test
+    void tableFilterDefaultsToBalanced() throws Usage {
+        assertEquals(PdfToXlsx.TableFilter.BALANCED, Args.parse(new String[] {"in.pdf"}).tableFilter());
+        assertEquals(PdfToXlsx.TableFilter.STRICT,
+                Args.parse(new String[] {"in.pdf", "--table-filter", "Strict"}).tableFilter());
+        assertEquals("--table-filter is strict, balanced or lenient, not 'loose'", assertThrows(Usage.class,
+                () -> Args.parse(new String[] {"in.pdf", "--table-filter", "loose"})).getMessage());
     }
 
     @Test

@@ -82,6 +82,8 @@ class ValueLinesTest {
             text(cs, "Beta", 200, 200);
             text(cs, "Removal of all office furniture and crates", 60, 215);
             text(cs, "Gamma", 360, 215);
+            text(cs, "12", 60, 230);
+            text(cs, "30", 360, 230);
         });
         assertTrue(csv.contains("Alpha,Beta"), csv);
         assertTrue(csv.contains("Gamma"), csv);

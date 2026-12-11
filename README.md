@@ -85,6 +85,7 @@ input names retain their extensions in the output name. A failure, skipped input
 | `--fonts dir` | Add a font directory for Office-to-PDF or PDF/A |
 | `--pictures compact\|lossless` | PDF-to-Office picture storage |
 | `--sheets page\|table\|single` | PDF-to-spreadsheet layout |
+| `--table-filter strict\|balanced\|lenient` | How sure a grid must look to get its own sheet or CSV; default balanced |
 | `--overwrite` | Replace existing output files |
 | `-q` | Quiet |
 

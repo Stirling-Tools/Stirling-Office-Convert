@@ -45,7 +45,7 @@ mistake in the arguments. Warnings (substituted fonts, skipped active content, p
 drawn) print to stderr as `warning: <file>: <message>` unless `-q`.
 The output file's extension picks the format: `.docx`, `.odt`, `.fodt`, `.xml` (flat ODT), `.rtf`, `.txt`,
 `.html`, `.json`, `.md`, `.epub`, `.azw3`, `.pptx`, `.odp`, `.ppt`, `.xlsx`, `.ods` or `.svg` (see Other formats). For a folder of PDFs, `--format ext` names it; `--sheets
-page|table|single` sets a spreadsheet's layout. Each file prints its time and the heap in use when it finished.
+page|table|single` sets a spreadsheet's layout, and `--table-filter strict|balanced|lenient` how sure a grid must look before a sheet per table or a CSV keeps it (default balanced: strict leaves out more headers, letterheads and chart labels and the odd small table, lenient keeps nearly every table and more of those). Each file prints its time and the heap in use when it finished.
 `--pdfa 1a|1b|2a|2b|2u|3a|3b|3u|4` makes an archival PDF/A copy of each PDF instead (see PDF to PDF/A): `in.pdfa.pdf` beside the
 input, or the `-o` file or folder; it takes `--password`, `--timeout`, `--fonts`, `--font-map` and
 `--no-system-fonts`, and prints what it changed as
@@ -221,6 +221,7 @@ OfficeConvert.convert(Path.of("in.pdf"), Path.of("out.pptx"), Settings.defaults(
         .pictureFallback(true)        // keep a page that cannot be converted as a picture instead of failing
         .figureDpi(200)               // resolution of drawings turned into pictures
         .sheets(PdfToXlsx.Sheets.TABLE)   // spreadsheets: a sheet per table instead of per page
+        .tableFilter(PdfToXlsx.TableFilter.STRICT)  // a sheet per table or CSV: fewer false tables (default BALANCED)
         .csvFiles(PdfToXlsx.CsvFiles.PER_TABLE)   // CSV: a zip of table-1.csv, table-2.csv... instead of one CSV
         .pictures(Pictures.LOSSLESS)  // no lossy compression of pictures (see Pictures)
         .timeout(Duration.ofMinutes(2)));  // fail with OfficeConvert.TimedOut past this (default 5 minutes, ZERO = none)
@@ -1079,6 +1080,13 @@ further; the JDK default is 240 MB.
 
 ### Unreleased
 
+- A sheet per table (`Sheets.TABLE`) and every CSV now leave out grids that read as page furniture: running headers
+  and footers, letterheads and title blocks, chart and map labels, prose set in columns. This is on by default
+  (`PdfToXlsx.TableFilter.BALANCED`), so the same PDF gives fewer tables than before, and the odd small real table is
+  among those dropped. Set it with `PdfToXlsx.Options.withTableFilter`, `OfficeConvert.Settings.tableFilter` or
+  `--table-filter strict|balanced|lenient`; `LENIENT` keeps the most. `PdfToXlsx.Options` and `Settings` each gain a
+  `tableFilter` component; their previous canonical constructors stay. Page-per-sheet and single-sheet output are
+  unchanged.
 - CSV output can hold each table in its own file: `OfficeConvert.Settings.csvFiles(PdfToXlsx.CsvFiles.PER_TABLE)` or
   `PdfToXlsx.Options.withCsvFiles` writes a zip of `table-1.csv`, `table-2.csv`... The default, `CsvFiles.SINGLE`, is
   the one CSV with a blank line between tables. `Settings` and `PdfToXlsx.Options` each gain a `csvFiles` component;
