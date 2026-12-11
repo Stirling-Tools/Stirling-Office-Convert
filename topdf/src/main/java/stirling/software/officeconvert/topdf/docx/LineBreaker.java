@@ -49,6 +49,8 @@ final class LineBreaker {
 
     private boolean hangs = true;
 
+    private boolean hangStop = true;
+
     private Settings hyphenation;
 
     private int hyphenRun;
@@ -78,6 +80,10 @@ final class LineBreaker {
 
     void shrink(float factor) {
         shrink = factor;
+    }
+
+    void hangingIndentStop(boolean on) {
+        hangStop = on;
     }
 
     void hangPunctuation(boolean on) {
@@ -816,7 +822,8 @@ final class LineBreaker {
             }
         }
         float hang = pp.left();
-        if (firstLine && pp.first() < 0 && hang > x + EPS && (best == null || hang < best.pos())) {
+        if (firstLine && (hangStop || tabItem.label) && pp.first() < 0 && hang > x + EPS
+                && (best == null || hang < best.pos())) {
             return new TabStop(hang, TabStop.Kind.LEFT, (char) 0);
         }
         if (firstLine && tabItem.label && pp.first() >= 0 && Math.abs(hang - x) <= LABEL_SNAP) {

@@ -121,6 +121,18 @@ class DocxLayoutTest {
     }
 
     @Test
+    void withoutTheHangingIndentTabStopATabGoesToTheNextDefaultStop() throws IOException {
+        String settings = "<w:settings " + DocxDoc.NS + "><w:defaultTabStop w:val=\"720\"/><w:compat><w:noTabHangInd/>"
+                + "</w:compat></w:settings>";
+        String body = "<w:p><w:pPr><w:ind w:left=\"7200\" w:hanging=\"7200\"/></w:pPr><w:r><w:t>I.</w:t></w:r><w:r><w:tab/>"
+                + "</w:r><w:r><w:t>About</w:t></w:r></w:p>";
+        byte[] docx = new DocxDoc().styles(STYLES).part("settings.xml", "settings",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml", settings).body(body).bytes();
+        List<Word> w = words(DocxDoc.render(dir, "notabhang", docx));
+        assertEquals(find(w, "I.").x() + 36, find(w, "About").x(), 1, w.toString());
+    }
+
+    @Test
     void aLineOfOnlyRaisedTextIsAsTallAsALineOfPlainText() throws IOException {
         String sup = "<w:r><w:rPr><w:vertAlign w:val=\"superscript\"/></w:rPr><w:t>12</w:t></w:r>";
         List<Word> raised = words(render("raised", DocxDoc.p("Alpha") + para("", sup) + DocxDoc.p("Omega")));

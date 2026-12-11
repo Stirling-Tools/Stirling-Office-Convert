@@ -405,7 +405,8 @@ final class DrawingReader {
             fh = Ooxml.flag(xfrm.attr("flipH"), false);
             fv = Ooxml.flag(xfrm.attr("flipV"), false);
         }
-        return new Drawing.WordArt(flat, f.family(rp, Fonts.Slot.ASCII), rp.isBold(), rp.isItalic(), c, rot, fh, fv);
+        return new Drawing.WordArt(flat, f.family(rp, Fonts.Slot.ASCII), rp.isBold(), rp.isItalic(), c, rot, fh, fv,
+                null);
     }
 
     private static XEl first(List<XEl> list) {
@@ -447,6 +448,42 @@ final class DrawingReader {
         return new Drawing.Shape(geometry, geom, fill, stroke, rot, fh, fv, text, ends, shade);
     }
 
+    private Color patternBlend(XEl patt) {
+        Color fg = Colors.drawing(patt.child("a:fgClr"), pkg.theme, null);
+        Color bg = Colors.drawing(patt.child("a:bgClr"), pkg.theme, null);
+        fg = fg == null ? Color.BLACK : fg;
+        bg = bg == null ? Color.WHITE : bg;
+        double t = patternCoverage(patt.attr("prst"));
+        double wf = t * fg.getAlpha();
+        double wb = (1 - t) * bg.getAlpha();
+        double a = wf + wb;
+        if (a <= 0) {
+            return new Color(0, 0, 0, 0);
+        }
+        return new Color(mix(fg.getRed(), bg.getRed(), wf, wb), mix(fg.getGreen(), bg.getGreen(), wf, wb),
+                mix(fg.getBlue(), bg.getBlue(), wf, wb), (int) Math.round(Math.min(255, a)));
+    }
+
+    private static int mix(int a, int b, double wa, double wb) {
+        return (int) Math.max(0, Math.min(255, Math.round((a * wa + b * wb) / (wa + wb))));
+    }
+
+    private static double patternCoverage(String prst) {
+        if (prst == null) {
+            return 0.25;
+        }
+        if (prst.matches("pct(5|10|20|25|30|40|50|60|70|75|80|90)")) {
+            return Integer.parseInt(prst.substring(3)) / 100.0;
+        }
+        return switch (prst) {
+            case "dkHorz", "dkVert", "dkDnDiag", "dkUpDiag", "smCheck", "lgCheck", "trellis", "solidDmnd" -> 0.5;
+            case "wdDnDiag", "wdUpDiag", "sphere", "weave", "plaid" -> 0.375;
+            case "horz", "vert", "dashHorz", "dashVert", "lgGrid", "dotGrid", "dashDnDiag", "dashUpDiag", "dotDmnd",
+                    "openDmnd", "zigZag", "wave" -> 0.125;
+            default -> 0.25;
+        };
+    }
+
     private Color fill(XEl spPr, XEl style) {
         if (spPr != null) {
             for (XEl k : spPr.kids) {
@@ -461,8 +498,7 @@ final class DrawingReader {
                         return gradientAverage(k, style);
                     }
                     case "a:pattFill" -> {
-                        XEl bg = k.child("a:bgClr");
-                        return Colors.drawing(bg, pkg.theme, null);
+                        return patternBlend(k);
                     }
                     case "a:grpFill" -> {
                         return null;

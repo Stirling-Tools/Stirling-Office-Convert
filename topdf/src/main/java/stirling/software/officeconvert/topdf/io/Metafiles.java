@@ -80,6 +80,10 @@ final class Metafiles {
 
     private static final int DUAL_MODE = 1;
 
+    private static final java.util.Set<Integer> UNDRAWN_PLUS = java.util.Set.of(0x400C, 0x400D, 0x400E, 0x400F, 0x4010,
+            0x4011, 0x4012, 0x4016, 0x4017, 0x4018, 0x4019, 0x401C, 0x4027, 0x4028, 0x4029, 0x402D, 0x402E, 0x402F,
+            0x4035, 0x4037);
+
     private static final long RASTER_PIXELS = 8_000_000;
 
     private static final long PAINT_PIXELS = 250_000;
@@ -115,10 +119,18 @@ final class Metafiles {
                 bounds = pict.bounds();
                 painter = pict::draw;
             } else if (kind == PictureDecoder.Kind.EMF) {
-                return emf(doc, new HemfPicture(new ByteArrayInputStream(data)));
+                HemfPicture emf = new HemfPicture(new ByteArrayInputStream(data));
+                return emf(doc, emf, movedTextWindow(emf) ? null : EmfFrames.of(emf.getHeader()),
+                        dualMode(data) && undrawnPlus(data));
             } else {
                 HwmfPicture wmf = new HwmfPicture(new ByteArrayInputStream(data));
                 bounds = wmf.getBoundsInPoints();
+                if (!(bounds.getWidth() > 0 && bounds.getHeight() > 0)) {
+                    Rectangle2D raw = wmf.getBounds();
+                    double k = 72.0 / (wmf.getPlaceableHeader() == null ? 1440
+                            : wmf.getPlaceableHeader().getUnitsPerInch());
+                    bounds = new Rectangle2D.Double(0, 0, Math.abs(raw.getWidth()) * k, Math.abs(raw.getHeight()) * k);
+                }
                 painter = (g, r) -> drawWmf(wmf, g, r);
             }
         } catch (RuntimeException e) {
@@ -141,7 +153,55 @@ final class Metafiles {
     }
 
     static DecodedPicture emf(PDDocument doc, HemfPicture emf) throws IOException {
-        return emf(doc, emf, EmfFrames.of(emf.getHeader()), false);
+        return emf(doc, emf, movedTextWindow(emf) ? null : EmfFrames.of(emf.getHeader()), false);
+    }
+
+    private static boolean movedTextWindow(HemfPicture emf) {
+        boolean moved = false;
+        int n = 0;
+        for (org.apache.poi.hemf.record.emf.HemfRecord r : emf) {
+            if (++n > 100_000) {
+                return false;
+            }
+            if (r instanceof org.apache.poi.hemf.record.emf.HemfMisc.EmfSetMapMode m
+                    && m.getMapMode() != org.apache.poi.hwmf.record.HwmfMapMode.MM_TEXT) {
+                return false;
+            }
+            if (r instanceof org.apache.poi.hemf.record.emf.HemfWindowing.EmfSetWindowOrgEx o
+                    && (o.getOrigin().getX() != 0 || o.getOrigin().getY() != 0)) {
+                moved = true;
+            }
+        }
+        return moved;
+    }
+
+    static boolean undrawnPlus(byte[] emf) {
+        ByteBuffer b = ByteBuffer.wrap(emf).order(ByteOrder.LITTLE_ENDIAN);
+        int at = 0;
+        while (at >= 0 && at <= emf.length - 8) {
+            int type = b.getInt(at);
+            int size = b.getInt(at + 4);
+            if (size < 8 || size > emf.length - at) {
+                return false;
+            }
+            if (type == EMR_COMMENT && size >= 16 && b.getInt(at + 12) == EMF_PLUS) {
+                int end = at + size;
+                int p = at + 16;
+                while (p <= end - 12) {
+                    int record = b.getShort(p) & 0xFFFF;
+                    int length = b.getInt(p + 4);
+                    if (UNDRAWN_PLUS.contains(record)) {
+                        return true;
+                    }
+                    if (length < 12) {
+                        break;
+                    }
+                    p += length;
+                }
+            }
+            at += size;
+        }
+        return false;
     }
 
     static boolean dualMode(byte[] emf) {
