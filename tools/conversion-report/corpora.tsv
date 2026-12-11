@@ -1,0 +1,47 @@
+id	path	extensions	conversions	visibility	source	tuning
+pdfjs	pdf/pdfjs	pdf	docx,pptx,html,md,txt,epub,pdfa-2b,svg	public	Mozilla pdf.js test suite (github.com/mozilla/pdf.js test/pdfs)	held-out
+olmocr	pdf/olmocr	pdf	docx,pptx,html,md,txt,epub,pdfa-2b,svg,xlsx,csv	public	olmOCR-Bench sample PDFs (allenai)	held-out
+own-pdf	pdf/bench-own	pdf	docx,pptx,html,md,txt,epub,pdfa-2b,svg	public	Office Convert's own generated bench PDFs (Word, LibreOffice, LaTeX, Chrome)	held-out
+i18n	pdf/i18n	pdf	docx,pptx,html,md,txt,epub,pdfa-2b,svg	public	Generated multilingual documents	held-out
+decks	pdf/presentation-decks	pdf	docx,pptx,html,md,txt,epub,pdfa-2b,svg	public	Generated presentation decks	held-out
+tables	pdf/xlsx-rendered	pdf	docx,pptx,html,md,txt,epub,pdfa-2b,svg,xlsx,csv	public	Generated spreadsheets rendered to PDF	held-out
+unembedded	pdf/unembedded-font-samples	pdf	docx,pptx,html,md,txt,epub,pdfa-2b,svg	public	Generated PDFs with unembedded fonts	held-out
+tex	text/tex-samples	pdf	docx,pptx,html,md,txt,epub,pdfa-2b,svg	internal	TeX-compiled samples	held-out
+pdfa-mix	pdf/pdfa-bench	pdf	pdfa-1b,pdfa-2b,pdfa-2u,pdfa-3b,pdfa-4	internal	Mixed sample from the above plus downloaded real-world PDFs	held-out
+office	office/topdf	docx,xlsx,pptx,xls,odt	pdf	internal	Mixed Office documents	held-out
+office-lo	office/derive	odt,doc,rtf,odp,ods	pdf	internal	Derived by LibreOffice from the Office set	held-out
+xps-wds	xps/wds	xps,oxps	pdf	public	Microsoft Windows-driver-samples print XPS (MS-PL)	held-out
+xps-tika	xps/tika	xps	pdf	public	Apache Tika test XPS (Apache-2.0)	held-out
+xps-gs	xps/gs-xpswrite	xps	pdf	internal	Ghostscript xpswrite output of corpus PDFs	held-out
+psd-tools	psd/psd-tools	psd,psb	pdf	public	psd-tools test files (MIT)	held-out
+psd-12m	psd/twelvemonkeys	psd,psb	pdf	public	TwelveMonkeys imageio-psd test files (BSD-3-Clause)	held-out
+svg-resvg	svg/resvg-tests	svg	pdf	public	resvg test suite (MIT/Apache-2.0)	held-out
+svg-w3c	svg/w3c-svg11	svg	pdf	public	W3C SVG 1.1 test suite	held-out
+ofd	ofd/ofdrw	ofd	pdf	public	ofdrw test documents (MIT)	held-out
+uof-real	chinese/uof-real	uot,uos,uop	pdf	public	Public UOF samples (MIT/CC0)	held-out
+wps	chinese/wps	wps,et,dps	pdf	internal	WPS Office files derived from the Office set	held-out
+eml	email/eml	eml	pdf	public	SpamAssassin, Enron and mime4j e-mail	held-out
+msg	email/msg-poi	msg	pdf	public	Apache POI Outlook test messages (Apache-2.0)	held-out
+msg-omp	email/msg-omp	msg	pdf	public	outlook-message-parser test messages (Apache-2.0)	held-out
+mhtml	email/mhtml	mhtml	pdf	public	Wikipedia pages saved as MHTML (CC BY-SA)	held-out
+markdown	markdown/real	md	pdf	public	Public project READMEs and docs (MIT/Apache/CC)	held-out
+epub	epub/epubsuite	epub	pdf	internal	EPUB test suite	held-out
+text	text/handoff-text	txt,csv,tsv,text,log,tab	pdf	internal	Text and table files	held-out
+olmocr-bench	benchmarks/olmocr-bench/bench_data/pdfs	pdf	md,docx,html,txt	public	olmOCR-Bench (allenai, ODC-BY-1.0): 1,403 single pages with 7,000 pass/fail tests	held-out
+icdar2013	benchmarks/icdar2013/ICDAR-2013-Table-Competition-Corrected	pdf	xlsx,csv,docx,md,html	public	ICDAR 2013 Table Competition, corrected 2023 (CDLA-Permissive-2.0), cell-level ground truth	held-out
+govdocs1-pdf	benchmarks/govdocs1/files	pdf	docx,pptx,html,md,txt,epub,pdfa-2b,svg	public	GovDocs1 (Digital Corpora), threads 000-002: real US government files found on the web	held-out
+govdocs1	benchmarks/govdocs1/files	doc,xls,ppt,html,txt,ps	pdf	public	GovDocs1 (Digital Corpora), threads 000-002: real US government files found on the web	in-sample
+poi-office	office/poi	docx,docm,dotx,doc,dot,rtf,odt,xlsx,xlsm,xlsb,xls,ods,pptx,pptm,ppsx,ppt,pps,odp	pdf	public	Apache POI test-data spreadsheet, document and slideshow files, real and malformed (Apache-2.0)	in-sample
+lo-qa	office/libreoffice-qa	docx,docm,dotx,doc,dot,rtf,odt,xlsx,xlsm,xlsb,xls,ods,pptx,pptm,ppsx,ppt,pps,odp	pdf	public	LibreOffice core sw, sc and sd qa regression documents (MPL-2.0)	in-sample
+govdocs1-003-pdf	benchmarks/govdocs1-more/files/003	pdf	docx,pptx,html,md,txt,epub,pdfa-2b,svg	public	GovDocs1 (Digital Corpora), thread 003	held-out
+govdocs1-003	benchmarks/govdocs1-more/files/003	doc,xls,ppt,html,txt,ps	pdf	public	GovDocs1 (Digital Corpora), thread 003	in-sample
+safedocs-0000	benchmarks/safedocs-cc/files/0000	pdf	docx,html,md,txt,pdfa-2b,xlsx	public	SafeDocs CC-MAIN-2021-31 untruncated web PDFs (Digital Corpora), zip 0000	held-out
+govdocs1-004-pdf	benchmarks/govdocs1-more/files/004	pdf	docx,pptx,html,md,txt,epub,pdfa-2b,svg	public	GovDocs1 (Digital Corpora), thread 004	held-out
+govdocs1-004	benchmarks/govdocs1-more/files/004	doc,xls,ppt,html,txt,ps	pdf	public	GovDocs1 (Digital Corpora), thread 004	in-sample
+safedocs-0001	benchmarks/safedocs-cc/files/0001	pdf	docx,html,md,txt,pdfa-2b,xlsx	public	SafeDocs CC-MAIN-2021-31 untruncated web PDFs (Digital Corpora), zip 0001	held-out
+verapdf-corpus	pdfa/verapdf-corpus	pdf	pdfa-1b,pdfa-2b,pdfa-2u,pdfa-3b,pdfa-4	public	veraPDF corpus with the Isartor test suite (CC BY 4.0)	held-out
+opf-office	office/opf-format-corpus	docx,docm,dotx,doc,dot,rtf,odt,xlsx,xlsm,xlsb,xls,ods,pptx,pptm,ppsx,ppt,pps,odp	pdf	public	OPF format corpus office files (github.com/openpreserve/format-corpus, CC0 unless stated)	held-out
+opf-pdf	pdf/opf-format-corpus	pdf	docx,html,md,txt,pdfa-2b,svg	public	OPF format corpus PDFs (github.com/openpreserve/format-corpus, CC0 unless stated)	held-out
+pdf-differences	pdf/pdf-differences	pdf	docx,html,md,txt,pdfa-2b,svg	public	PDF Association pdf-differences test files (Apache-2.0)	held-out
+arlington	pdf/arlington	pdf	docx,html,md,txt,pdfa-2b,svg	public	PDF Association Arlington model sample PDFs (Apache-2.0)	held-out
+doclaynet	benchmarks/doclaynet/files	pdf	docx,html,md,txt,pdfa-2b,xlsx	public	DocLayNet extra single-page PDFs, every 40th by name (IBM, CDLA-Permissive-1.0)	held-out
