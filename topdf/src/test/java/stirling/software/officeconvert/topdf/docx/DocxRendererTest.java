@@ -36,6 +36,99 @@ class DocxRendererTest {
     }
 
     @Test
+    void contentControlsBoundToDocumentPropertiesShowTheProperty() throws IOException {
+        String core = "w:prefixMappings=\"xmlns:ns0='http://schemas.openxmlformats.org/package/2006/metadata/core-properties'"
+                + " xmlns:ns1='http://purl.org/dc/elements/1.1/'\" w:xpath=\"/ns0:coreProperties[1]/ns1:subject[1]\""
+                + " w:storeItemID=\"{6C3C8BC8-F283-45AE-878A-BAB7291924A1}\"";
+        String app = "w:prefixMappings=\"xmlns:ns0='http://schemas.openxmlformats.org/officeDocument/2006/"
+                + "extended-properties'\" w:xpath=\"/ns0:Properties[1]/ns0:Company[1]\""
+                + " w:storeItemID=\"{6668398D-A668-4E3E-A5EB-62B293D839F1}\"";
+        String body = "<w:p><w:r><w:t xml:space=\"preserve\">Subject: </w:t></w:r><w:sdt><w:sdtPr><w:dataBinding " + core
+                + "/><w:text/></w:sdtPr><w:sdtContent><w:r><w:t>Stale words</w:t></w:r></w:sdtContent></w:sdt></w:p>"
+                + "<w:sdt><w:sdtPr><w:dataBinding " + app + "/><w:text/></w:sdtPr><w:sdtContent><w:p><w:r><w:t>Old"
+                + " company</w:t></w:r></w:p></w:sdtContent></w:sdt><w:p><w:r><w:t>End</w:t></w:r></w:p>";
+        DocxDoc doc = new DocxDoc().body(body);
+        doc.zip().put("docProps/core.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+                + "<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\""
+                + " xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:subject>Fresh subject</dc:subject>"
+                + "</cp:coreProperties>");
+        doc.zip().put("docProps/app.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+                + "<Properties xmlns=\"http://schemas.openxmlformats.org/officeDocument/2006/extended-properties\">"
+                + "<Company></Company></Properties>");
+        String text = DocxDoc.render(dir, "bound", doc.bytes()).text().replaceAll("\s+", " ");
+        assertTrue(text.contains("Subject: Fresh subject") && text.contains("End"), text);
+        assertFalse(text.contains("Stale") || text.contains("Old company"), text);
+    }
+
+    @Test
+    void multiLineValuesBreakAtCarriageReturnsAndPlaceholdersSkipTabStops() throws IOException {
+        String ns = "w:prefixMappings=\"xmlns:ns0='http://schemas.openxmlformats.org/officeDocument/2006/"
+                + "extended-properties'\" w:storeItemID=\"{6668398D-A668-4E3E-A5EB-62B293D839F1}\"";
+        String body = "<w:p><w:sdt><w:sdtPr><w:dataBinding " + ns + " w:xpath=\"/ns0:Properties[1]/ns0:Company[1]\"/>"
+                + "<w:text w:multiLine=\"1\"/></w:sdtPr><w:sdtContent><w:r><w:t>Old</w:t></w:r></w:sdtContent></w:sdt></w:p>"
+                + "<w:p><w:r><w:t xml:space=\"preserve\">Hint:</w:t></w:r><w:sdt><w:sdtPr><w:dataBinding " + ns
+                + " w:xpath=\"/ns0:Properties[1]/ns0:Manager[1]\"/><w:placeholder><w:docPart w:val=\"Tip\"/>"
+                + "</w:placeholder><w:text/></w:sdtPr><w:sdtContent><w:r><w:t>Stale</w:t></w:r></w:sdtContent></w:sdt></w:p>";
+        DocxDoc doc = new DocxDoc().body(body);
+        doc.zip().put("docProps/app.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+                + "<Properties xmlns=\"http://schemas.openxmlformats.org/officeDocument/2006/extended-properties\">"
+                + "<Company>First&#13;Last</Company><Manager></Manager></Properties>");
+        doc.zip().put("word/glossary/document.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+                + "<w:glossaryDocument xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">"
+                + "<w:docParts><w:docPart><w:docPartPr><w:name w:val=\"Tip\"/></w:docPartPr><w:docPartBody><w:p><w:pPr>"
+                + "<w:tabs><w:tab w:val=\"left\" w:pos=\"4000\"/></w:tabs></w:pPr><w:r><w:t>Name</w:t></w:r></w:p>"
+                + "</w:docPartBody></w:docPart></w:docParts></w:glossaryDocument>");
+        doc.zip().relationship("/word/document.xml", "rIdGloss", stirling.software.officeconvert.topdf.testing.Fixtures.REL
+                + "glossaryDocument", "glossary/document.xml", false);
+        DocxDoc.Rendered r = DocxDoc.render(dir, "multiline", doc.bytes());
+        assertTrue(r.word("Last").y() > r.word("First").y() + 5, r.text());
+        assertTrue(r.text().contains("Hint:Name") && !r.text().contains("Stale"), r.text());
+    }
+
+    @Test
+    void aBrokenStoreDoesNotStopOtherBindings() throws IOException {
+        String app = "w:prefixMappings=\"xmlns:ns0='http://schemas.openxmlformats.org/officeDocument/2006/"
+                + "extended-properties'\" w:xpath=\"/ns0:Properties[0000000001]/ns0:Company[1]\""
+                + " w:storeItemID=\"{6668398D-A668-4E3E-A5EB-62B293D839F1}\"";
+        String body = "<w:p><w:sdt><w:sdtPr><w:dataBinding " + app + "/><w:text/></w:sdtPr><w:sdtContent><w:r><w:t>"
+                + "Old company</w:t></w:r></w:sdtContent></w:sdt></w:p>";
+        DocxDoc doc = new DocxDoc().body(body);
+        doc.zip().put("docProps/core.xml", "<cp:coreProperties broken");
+        doc.zip().put("docProps/app.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+                + "<Properties xmlns=\"http://schemas.openxmlformats.org/officeDocument/2006/extended-properties\">"
+                + "<Company>Acme&#10;Corp</Company></Properties>");
+        String text = DocxDoc.render(dir, "brokenstore", doc.bytes()).text();
+        assertTrue(text.contains("Acme Corp") && !text.contains("Old"), text);
+    }
+
+    @Test
+    void unsupportedBindingsKeepTheSavedContent() throws IOException {
+        String ns = "w:prefixMappings=\"xmlns:ns0='http://schemas.openxmlformats.org/package/2006/metadata/core-properties'"
+                + " xmlns:ns1='http://purl.org/dc/elements/1.1/'\" w:storeItemID=\"{6C3C8BC8-F283-45AE-878A-BAB7291924A1}\"";
+        String[][] controls = {
+            {"/ns0:coreProperties[1]/ns1:subject[1]", "", "Untyped kept</w:t></w:r><w:r><w:pict/></w:r><w:r><w:t>"},
+            {"/ns0:coreProperties[1]/ns1:subject[1]", "", "Untyped text"},
+            {"/ns0:coreProperties[1]//ns1:subject[1]", "<w:text/>", "Descendant kept"},
+            {"/ns0:coreProperties[1]/ns1:subject[2147483648]", "<w:text/>", "Huge index kept"},
+            {"/ns0:coreProperties[1]/ns1:subject[1]", "<w:text/>", "Stale words"}};
+        StringBuilder body = new StringBuilder();
+        for (String[] c : controls) {
+            body.append("<w:p><w:sdt><w:sdtPr><w:dataBinding ").append(ns).append(" w:xpath=\"").append(c[0])
+                    .append("\"/>").append(c[1]).append("</w:sdtPr><w:sdtContent><w:r><w:t>").append(c[2])
+                    .append("</w:t></w:r></w:sdtContent></w:sdt></w:p>");
+        }
+        DocxDoc doc = new DocxDoc().body(body.toString());
+        doc.zip().put("docProps/core.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+                + "<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\""
+                + " xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:subject>Fresh subject</dc:subject>"
+                + "</cp:coreProperties>");
+        String text = DocxDoc.render(dir, "unbound", doc.bytes()).text().replaceAll("\s+", " ");
+        assertTrue(text.contains("Untyped kept") && text.contains("Descendant kept") && text.contains("Huge index kept"),
+                text);
+        assertTrue(text.contains("Fresh subject") && !text.contains("Stale") && !text.contains("Untyped text"), text);
+    }
+
+    @Test
     void rendersParagraphTextAsExtractableText() throws IOException {
         byte[] docx = new DocxDoc().body(DocxDoc.p("Hello Word renderer") + DocxDoc.p("Second paragraph")).bytes();
         DocxDoc.Rendered r = DocxDoc.render(dir, "plain", docx);
