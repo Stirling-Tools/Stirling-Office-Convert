@@ -6,6 +6,9 @@ import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
 
+import org.apache.poi.hwpf.model.FFData;
+import org.apache.poi.util.LittleEndian;
+
 import stirling.software.officeconvert.topdf.field.StoredFields;
 
 final class Fields {
@@ -27,18 +30,25 @@ final class Fields {
         String complex;
 
         boolean open;
+
+        String name;
+        int formData = -1;
+
+        boolean shown;
     }
 
     private final Deque<Frame> stack = new ArrayDeque<>();
 
     private int overflow;
 
-    void begin() {
+    void begin(int formData) {
         if (stack.size() >= MAX_DEPTH) {
             overflow++;
             return;
         }
-        stack.push(new Frame());
+        Frame f = new Frame();
+        f.formData = formData;
+        stack.push(f);
     }
 
     Frame separate() {
@@ -85,6 +95,30 @@ final class Fields {
         }
     }
 
+    void picture(int fc) {
+        for (Frame f : stack) {
+            if (!f.separated) {
+                f.formData = fc;
+                return;
+            }
+        }
+    }
+
+    void shown() {
+        for (Frame f : stack) {
+            f.shown = true;
+        }
+    }
+
+    boolean inTocResult() {
+        for (Frame f : stack) {
+            if (f.separated && "TOC".equals(f.name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     Frame link() {
         for (Frame f : stack) {
             if (f.url != null || f.anchor != null) {
@@ -104,6 +138,69 @@ final class Fields {
         return out;
     }
 
+    static String checkBox(Frame f, byte[] data) {
+        int at = formData(f, data, "FORMCHECKBOX");
+        if (at < 0) {
+            return null;
+        }
+        int bits = LittleEndian.getUShort(data, at + 4);
+        if ((bits & 3) != 1) {
+            return null;
+        }
+        // MS-DOC FFData: iRes 25 is an undefined state, shown unchecked whatever wDef says.
+        return ((bits >> 2) & 0x1F) == 1 ? "\u2612" : "\u2610";
+    }
+
+    static int checkBoxSize(Frame f, byte[] data) {
+        int at = formData(f, data, "FORMCHECKBOX");
+        if (at < 0 || (LittleEndian.getUShort(data, at + 4) & 0x400) == 0) {
+            return 0;
+        }
+        int hps = LittleEndian.getUShort(data, at + 8);
+        return hps >= 2 && hps <= 3276 ? hps : 0;
+    }
+
+    static String dropDownChoice(Frame f, byte[] data) {
+        int at = formData(f, data, "FORMDROPDOWN");
+        if (at < 0) {
+            return null;
+        }
+        int bits = LittleEndian.getUShort(data, at + 4);
+        if ((bits & 3) != 2) {
+            return null;
+        }
+        try {
+            FFData ff = new FFData(data, at);
+            String[] list = ff.getDropList();
+            int i = (bits >> 2) & 0x1F;
+            if (list == null) {
+                return null;
+            }
+            if (i >= list.length) {
+                i = ff.getDefaultDropDownItemIndex();
+            }
+            return i >= 0 && i < list.length ? list[i] : null;
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    private static int formData(Frame f, byte[] data, String type) {
+        List<String> t = tokens(f.code.toString());
+        int at = f.formData;
+        if (t.isEmpty() || !t.get(0).equalsIgnoreCase(type) || data == null || at < 0
+                || at > data.length - 14) {
+            return -1;
+        }
+        if (LittleEndian.getInt(data, at) != -1) {
+            at += LittleEndian.getUShort(data, at + 4);
+        }
+        if (at > data.length - 10 || LittleEndian.getInt(data, at) != -1) {
+            return -1;
+        }
+        return at;
+    }
+
     static boolean drawnWithoutResult(Frame f) {
         List<String> t = tokens(f.code.toString());
         if (t.isEmpty()) {
@@ -119,6 +216,7 @@ final class Fields {
             return;
         }
         String name = t.get(0).toUpperCase(Locale.ROOT);
+        f.name = name;
         switch (name) {
             case "PAGE", "NUMPAGES", "SECTIONPAGES" -> f.complex = String.join(" ", t);
             case "EQ" -> f.complex = f.code.toString().strip();
