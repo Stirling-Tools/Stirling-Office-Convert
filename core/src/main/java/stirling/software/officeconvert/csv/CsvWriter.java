@@ -10,6 +10,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import stirling.software.officeconvert.sheet.CellValue;
 import stirling.software.officeconvert.sheet.Row;
@@ -17,8 +19,10 @@ import stirling.software.officeconvert.sheet.ScriptMarks;
 import stirling.software.officeconvert.sheet.SheetXml;
 import stirling.software.officeconvert.sheet.WorkbookSink;
 import stirling.software.officeconvert.sink.SpillBuffer;
+import stirling.software.officeconvert.sink.ZipParts;
 
-// The workbook reduced to cell values: RFC 4180 rows, a blank line between tables, no styles, merges or pictures.
+// The workbook reduced to cell values: RFC 4180 rows, no styles, merges or pictures. Tables go one after another with
+// a blank line between them, or with perTable each into its own zip entry.
 public final class CsvWriter implements WorkbookSink {
 
     private static final String EOL = "\r\n";
@@ -26,11 +30,23 @@ public final class CsvWriter implements WorkbookSink {
     private static final Pattern SIGNED_NUMBER = Pattern.compile("[+-]\\d[\\d,.\\s]*%?");
 
     private final Writer out;
+    private final ZipOutputStream zip;
     private SpillBuffer sheet;
     private boolean anyRecord;
+    private int entries;
 
     public CsvWriter(OutputStream stream) {
-        this.out = new BufferedWriter(new OutputStreamWriter(stream, StandardCharsets.UTF_8));
+        this(stream, null);
+    }
+
+    private CsvWriter(OutputStream stream, ZipOutputStream zip) {
+        this.zip = zip;
+        this.out = new BufferedWriter(new OutputStreamWriter(zip == null ? stream : zip, StandardCharsets.UTF_8));
+    }
+
+    /** Writes a zip with one CSV per table, {@code table-1.csv} upward; {@code stream} stays open. */
+    public static CsvWriter perTable(OutputStream stream) {
+        return new CsvWriter(stream, ZipParts.open(stream));
     }
 
     @Override
@@ -113,11 +129,18 @@ public final class CsvWriter implements WorkbookSink {
             if (records.isEmpty()) {
                 return;
             }
-            if (anyRecord) {
+            if (zip != null) {
+                // the table count is unknown until the last table, so entry names are not zero-padded
+                zip.putNextEntry(new ZipEntry("table-" + ++entries + ".csv"));
+            } else if (anyRecord) {
                 out.write(EOL);
             }
             anyRecord = true;
             records.copyTo(out, key -> padding(key, tables));
+            if (zip != null) {
+                out.flush();
+                zip.closeEntry();
+            }
         }
     }
 
@@ -137,6 +160,11 @@ public final class CsvWriter implements WorkbookSink {
     public void finish(String title, String author) throws IOException {
         closeSheet(List.of());
         out.flush();
+        if (zip != null) {
+            zip.finish();
+            // finish() leaves the end of the archive in the zip's buffer until something flushes it.
+            zip.flush();
+        }
     }
 
     @Override
@@ -147,7 +175,13 @@ public final class CsvWriter implements WorkbookSink {
                 sheet = null;
             }
         } finally {
-            out.flush();
+            try {
+                out.flush();
+            } finally {
+                if (zip != null) {
+                    zip.close(); // ends the deflater; ZipParts leaves the caller's stream open
+                }
+            }
         }
     }
 }
