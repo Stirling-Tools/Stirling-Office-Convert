@@ -946,7 +946,7 @@ final class Flow {
             plan = null;
         }
         boolean tall = !absolutes.isEmpty() && BoxCss.height(d, look) > 0 && e.selectFirst("table") == null;
-        if (plan == null && (tall || boxed(e, tag, d, fill, paddedCell)) && !ctx.holdsRow(e, look, inner.width())) {
+        if (plan == null && (tall || boxed(e, tag, d, look, fill, paddedCell)) && !ctx.holdsRow(e, look, inner.width())) {
             box(e, d, look, frame, depth, fill, top, bottom, absolutes);
             return;
         }
@@ -1301,8 +1301,11 @@ final class Flow {
     }
 
     // A container drawn as a box (a coloured panel, a bordered card) keeps its background and edges in one piece
-    private boolean boxed(Element e, String tag, Map<String, String> d, int fill, boolean paddedCell) {
-        if (inCell || forceInline > 0 || NOT_BOXES.contains(tag) && !paddedCell) {
+    private boolean boxed(Element e, String tag, Map<String, String> d, Look look, int fill, boolean paddedCell) {
+        if (forceInline > 0 || NOT_BOXES.contains(tag) && !paddedCell) {
+            return false;
+        }
+        if (inCell && !emptyBoxInCell(e, d, look)) {
             return false;
         }
         int edges = 0;
@@ -1315,6 +1318,13 @@ final class Flow {
         boolean bar = BoxCss.border(d, "left") > 0 || BoxCss.border(d, "right") > 0;
         boolean shadow = !BoxPaint.shadows(d.get("box-shadow"), Look.ROOT_SIZE, 0).isEmpty();
         return (painted || edges >= 3 || bar || shadow) && Layout.text(e, BOX_TEXT).length() < BOX_TEXT;
+    }
+
+    // An empty box of a fixed size inside a cell, like a check box, is drawn as a box of its own, as browsers do;
+    // taken for a spacer it would leave its cell, and so its grid column, empty
+    private boolean emptyBoxInCell(Element e, Map<String, String> d, Look look) {
+        return !paragraphsOnly && ctx.cells() < Table.MAX_NESTING && BoxCss.height(d, look) > 0
+                && BoxCss.boxLength(d.get("width"), look, 0) != null && blankSpacer(e);
     }
 
     private float[] narrowed(Element e, Map<String, String> d, Look look, float room) {
@@ -1378,7 +1388,8 @@ final class Flow {
         float[] narrow = narrowed(e, d, look, frame.width());
         marginLeft += narrow[0];
         marginRight += narrow[1];
-        float width = Math.max(36, frame.width() - marginLeft - marginRight);
+        // an empty box in a cell holds no text, so it keeps its own width however narrow
+        float width = Math.max(inCell ? 1 : 36, frame.width() - marginLeft - marginRight);
         Table.Cell cell = new Table.Cell();
         cell.shading = fill >= 0 && (fill != 0xFFFFFF || ctx.canvas() >= 0) ? fill : -1;
         cell.top = HtmlTables.border(d, "top", 0);
