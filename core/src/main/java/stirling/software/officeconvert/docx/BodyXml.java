@@ -73,11 +73,19 @@ final class BodyXml {
             sb.append("<w:numPr><w:ilvl w:val=\"").append(p.list.level())
                     .append("\"/><w:numId w:val=\"").append(p.list.numId()).append("\"/></w:numPr>");
         }
-        if (p.borderBottom > 0) {
-            sb.append("<w:pBdr><w:bottom w:val=\"").append(p.borderBottomDouble ? "double" : "single")
-                    .append("\" w:sz=\"").append(Xml.eighths(p.borderBottomDouble ? p.borderBottom / 3 : p.borderBottom))
-                    .append("\" w:space=\"").append(Math.round(Math.max(0, Math.min(31, p.borderBottomSpace))))
-                    .append("\" w:color=\"").append(Xml.hex(p.borderBottomRgb)).append("\"/></w:pBdr>");
+        if (p.borderTop > 0 || p.borderBottom > 0) {
+            sb.append("<w:pBdr>");
+            if (p.borderTop > 0) {
+                // Between repeats the top rule, so a run of paragraphs that each have one keeps every line
+                border(sb, "top", p.borderTop, p.borderTopRgb, p.borderTopSpace, p.borderTopDouble);
+            }
+            if (p.borderBottom > 0) {
+                border(sb, "bottom", p.borderBottom, p.borderBottomRgb, p.borderBottomSpace, p.borderBottomDouble);
+            }
+            if (p.borderTop > 0) {
+                border(sb, "between", p.borderTop, p.borderTopRgb, p.borderTopSpace, p.borderTopDouble);
+            }
+            sb.append("</w:pBdr>");
         }
         if (p.shading >= 0) {
             sb.append("<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"").append(Xml.hex(p.shading)).append("\"/>");
@@ -448,6 +456,13 @@ final class BodyXml {
         if (blocks.getLast() instanceof Table) {
             sb.append(EMPTY_CELL_PARAGRAPH);
         }
+    }
+
+    private static void border(StringBuilder sb, String side, float width, int rgb, float space, boolean doubled) {
+        sb.append("<w:").append(side).append(" w:val=\"").append(doubled ? "double" : "single")
+                .append("\" w:sz=\"").append(Xml.eighths(doubled ? width / 3 : width))
+                .append("\" w:space=\"").append(Math.round(Math.max(0, Math.min(31, space))))
+                .append("\" w:color=\"").append(Xml.hex(rgb)).append("\"/>");
     }
 
     private static void border(StringBuilder sb, String side, Table.Border b) {
