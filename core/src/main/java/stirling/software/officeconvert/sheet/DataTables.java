@@ -38,7 +38,8 @@ public final class DataTables {
      *       is an address block or a list of codes.
      *   <li>{@code barLengthsVary}: share of distinct sizes among the filled shapes under a grid above
      *       which they are a bar chart's bars. Bars vary in length; the shading behind a table's cells
-     *       repeats a few column widths and row heights (shaded tables measured stay under 0.3).
+     *       repeats a few column widths and row heights (shaded tables measured stay under 0.3). Shading
+     *       that fills a ruled cell, or one row of equal-height fills, is never counted as bars.
      * </ul>
      */
     public enum Filter {
@@ -78,6 +79,9 @@ public final class DataTables {
     private static final int MIN_BARS = 3;
 
     private static final float MIN_BAR_SIDE = 1.5f;
+
+    /** How far shading may sit inside a ruling (half a line width plus a gap) and still fill the cell. */
+    private static final float CELL_EDGE = 2f;
 
     /**
      * A figure as a table prints it, in any digit grouping {@link NumberReader} reads, with a footnote
@@ -163,7 +167,7 @@ public final class DataTables {
             float cx = (f.x() + f.right()) / 2f;
             float cy = (f.top() + f.bottom()) / 2f;
             if (cx >= g.left && cx <= g.right && cy >= g.top && cy <= g.bottom && f.width() < width / 2f
-                    && f.width() > MIN_BAR_SIDE && f.height() > MIN_BAR_SIDE) {
+                    && f.width() > MIN_BAR_SIDE && f.height() > MIN_BAR_SIDE && !fillsRuledCells(g, f)) {
                 n++;
                 widths.add(Math.round(f.width()));
                 heights.add(Math.round(f.height()));
@@ -175,5 +179,20 @@ public final class DataTables {
             return false;
         }
         return n >= MIN_BARS && Math.max(widths.size(), heights.size()) >= lengthsVary * n;
+    }
+
+    // Cell shading meets the rulings on all four sides; a bar's free end and thickness don't.
+    private static boolean fillsRuledCells(TableGrid g, PageGraphics.Fill f) {
+        return onEdge(f.x(), g.cellXs) && onEdge(f.right(), g.cellXs) && onEdge(f.top(), g.cellYs)
+                && onEdge(f.bottom(), g.cellYs);
+    }
+
+    private static boolean onEdge(float v, float[] edges) {
+        for (float e : edges) {
+            if (Math.abs(v - e) <= CELL_EDGE) {
+                return true;
+            }
+        }
+        return false;
     }
 }

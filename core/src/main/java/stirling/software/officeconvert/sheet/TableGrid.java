@@ -101,6 +101,9 @@ final class TableGrid {
     final Conventions[] conventions;
     final List<CellText> above;
     final boolean ruled;
+    /** Cell edges as the PDF draws them, so shading can be matched to cells; empty when unruled. */
+    final float[] cellXs;
+    final float[] cellYs;
 
     private TableGrid(int rows, int cols, List<Anchor> anchors, float[] widths, float[] heights, int headerRows,
             TableDetection.Found t, Conventions[] conventions, List<CellText> above) {
@@ -117,6 +120,16 @@ final class TableGrid {
         this.bottom = t.bottom();
         this.conventions = conventions;
         this.ruled = t.ruled();
+        int n = t.ruled() ? t.cells().size() * 2 : 0;
+        this.cellXs = new float[n];
+        this.cellYs = new float[n];
+        for (int i = 0; i < n; i += 2) {
+            TableDetection.FoundCell c = t.cells().get(i / 2);
+            cellXs[i] = c.left();
+            cellXs[i + 1] = c.right();
+            cellYs[i] = c.top();
+            cellYs[i + 1] = c.bottom();
+        }
     }
 
     static TableGrid of(PageLayout.TableItem item, List<Rule> rules, Conventions document, Conventions[] prior,

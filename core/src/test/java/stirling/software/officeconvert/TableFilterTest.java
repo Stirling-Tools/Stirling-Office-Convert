@@ -144,17 +144,64 @@ class TableFilterTest {
 
     @Test
     void aHeaderRowShadedCellByCellIsNotABarChart() throws IOException {
-        float[] x = {40, 170, 260, 370, 410, 480, 560};
-        String[][] rows = {{"Type", "Brand", "Model", "Qty", "Unit", "Total"},
-                {"LAPTOP", "DELL", "PRO 16", "5", "920.00", "4600.00"},
-                {"BAG", "SWISS PEAK", "BAG BPM", "7", "36.00", "252.00"},
-                {"PHONE", "SAMSUNG", "A36 5G", "11", "220.00", "2420.00"},
-                {"SCREEN", "DELL", "P2425H", "3", "140.00", "420.00"}};
-        Draw page = cs -> {
-            for (int c = 0; c + 1 < x.length; c++) {
-                fill(cs, x[c], 90, x[c + 1] - x[c], 18);
+        assertKeptEverywhere(cs -> shadeRow(cs, 0));
+    }
+
+    @Test
+    void aShadedHeaderAndTotalsRowAreNotABarChart() throws IOException {
+        assertKeptEverywhere(cs -> {
+            shadeRow(cs, 0);
+            shadeRow(cs, INVOICE.length - 1);
+        });
+    }
+
+    @Test
+    void aFewHighlightedCellsAreNotABarChart() throws IOException {
+        assertKeptEverywhere(cs -> {
+            fill(cs, INVOICE_X[0], 90 + 18, INVOICE_X[1] - INVOICE_X[0], 18);
+            fill(cs, INVOICE_X[2], 90 + 2 * 18, INVOICE_X[3] - INVOICE_X[2], 18);
+            fill(cs, INVOICE_X[4], 90 + 3 * 18, INVOICE_X[5] - INVOICE_X[4], 18);
+        });
+    }
+
+    @Test
+    void barsDrawnInsideARuledGridAreStillABarChart() throws IOException {
+        float[] x = {60, 140, 400};
+        String[][] rows = new String[LABELS.length][];
+        for (int i = 0; i < rows.length; i++) {
+            rows[i] = new String[] {LABELS[i], ""};
+        }
+        float[] bars = {40, 95, 120, 70, 110};
+        Draw chart = cs -> {
+            for (int i = 0; i < bars.length; i++) {
+                fill(cs, x[1] + 4, 90 + i * 18 + 4, bars[i] * 2, 10);
             }
             grid(cs, 90, x, rows);
+        };
+        String out = csv(TableFilter.LENIENT, chart);
+        assertFalse(out.contains("Epsilon"), "bars stop short of the cell edges: " + out);
+    }
+
+    private static final float[] INVOICE_X = {40, 170, 260, 370, 410, 480, 560};
+
+    private static final String[][] INVOICE = {{"Type", "Brand", "Model", "Qty", "Unit", "Total"},
+            {"LAPTOP", "DELL", "PRO 16", "5", "920.00", "4600.00"},
+            {"BAG", "SWISS PEAK", "BAG BPM", "7", "36.00", "252.00"},
+            {"PHONE", "SAMSUNG", "A36 5G", "11", "220.00", "2420.00"},
+            {"SCREEN", "DELL", "P2425H", "3", "140.00", "420.00"},
+            {"TOTAL", "", "", "26", "", "7692.00"}};
+
+    /** One fill per cell of an invoice row, each as wide as its column. */
+    private static void shadeRow(PDPageContentStream cs, int row) throws IOException {
+        for (int c = 0; c + 1 < INVOICE_X.length; c++) {
+            fill(cs, INVOICE_X[c], 90 + row * 18, INVOICE_X[c + 1] - INVOICE_X[c], 18);
+        }
+    }
+
+    private static void assertKeptEverywhere(Draw shading) throws IOException {
+        Draw page = cs -> {
+            shading.on(cs);
+            grid(cs, 90, INVOICE_X, INVOICE);
         };
         for (TableFilter filter : TableFilter.values()) {
             String out = csv(filter, page);
