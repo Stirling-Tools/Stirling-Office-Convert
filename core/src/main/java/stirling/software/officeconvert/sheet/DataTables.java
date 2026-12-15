@@ -1,6 +1,7 @@
 package stirling.software.officeconvert.sheet;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -185,8 +186,9 @@ public final class DataTables {
     }
 
     /**
-     * The fills shading the grid's first row cell by cell: two or more crossing its top edge, sharing
-     * one top and one height within {@link #BAND_SLACK}. Empty when they don't form such a band.
+     * The fills shading the grid's first row cell by cell: crossing its top edge, sharing one top and
+     * one height within {@link #BAND_SLACK}, and one per column, left to right, each centred in its own
+     * column. Empty when they don't form such a band.
      */
     private static List<PageGraphics.Fill> headerBand(TableGrid g, List<PageGraphics.Fill> shapes) {
         List<PageGraphics.Fill> band = new ArrayList<>();
@@ -195,12 +197,17 @@ public final class DataTables {
                 band.add(f);
             }
         }
-        if (band.size() < 2) {
+        int columns = g.colEdges.length - 1;
+        if (band.size() < 2 || band.size() != columns) {
             return List.of();
         }
+        band.sort(Comparator.comparingDouble(PageGraphics.Fill::x));
         PageGraphics.Fill first = band.getFirst();
-        for (PageGraphics.Fill f : band) {
-            if (Math.abs(f.top() - first.top()) > BAND_SLACK || Math.abs(f.height() - first.height()) > BAND_SLACK) {
+        for (int c = 0; c < columns; c++) {
+            PageGraphics.Fill f = band.get(c);
+            float cx = (f.x() + f.right()) / 2f;
+            if (Math.abs(f.top() - first.top()) > BAND_SLACK || Math.abs(f.height() - first.height()) > BAND_SLACK
+                    || cx < g.colEdges[c] || cx > g.colEdges[c + 1]) {
                 return List.of();
             }
         }

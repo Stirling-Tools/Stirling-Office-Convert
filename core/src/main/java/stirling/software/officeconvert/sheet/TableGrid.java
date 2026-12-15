@@ -104,6 +104,8 @@ final class TableGrid {
     /** Cell edges as the PDF draws them, so shading can be matched to cells; empty when unruled. */
     final float[] cellXs;
     final float[] cellYs;
+    /** Column edges as detected on the page, left to right. */
+    final float[] colEdges;
 
     private TableGrid(int rows, int cols, List<Anchor> anchors, float[] widths, float[] heights, int headerRows,
             TableDetection.Found t, Conventions[] conventions, List<CellText> above) {
@@ -120,6 +122,7 @@ final class TableGrid {
         this.bottom = t.bottom();
         this.conventions = conventions;
         this.ruled = t.ruled();
+        this.colEdges = t.colEdges().clone();
         int n = t.ruled() ? t.cells().size() * 2 : 0;
         this.cellXs = new float[n];
         this.cellYs = new float[n];

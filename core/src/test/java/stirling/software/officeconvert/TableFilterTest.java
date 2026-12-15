@@ -221,6 +221,18 @@ class TableFilterTest {
         assertFalse(out.contains("West"), "bars of different lengths in a body row: " + out);
     }
 
+    @Test
+    void barsAlongTheTopThatDoNotMatchTheColumnsAreNotAHeaderBand() throws IOException {
+        Draw page = cs -> {
+            fill(cs, 62, 90.5f, 30, 16);
+            fill(cs, 100, 90.5f, 40, 16);
+            fill(cs, 210, 90.5f, 60, 16);
+            regionRows(cs);
+        };
+        String out = csv(TableFilter.LENIENT, page);
+        assertFalse(out.contains("West"), "two bars sit in the first column: " + out);
+    }
+
     private static final String[][] REGIONS = {{"Region", "Units", "Revenue"}, {"North", "1,200", "4,800.00"},
             {"South", "3,400", "13,600.00"}, {"East", "2,900", "11,600.00"}, {"West", "4,100", "16,400.00"},
             {"Central", "1,700", "6,800.00"}};
