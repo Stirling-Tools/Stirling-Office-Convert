@@ -236,6 +236,22 @@ class TableFilterTest {
     }
 
     @Test
+    void aBackgroundBehindTheTableDoesNotBreakTheHeaderBand() throws IOException {
+        Draw page = cs -> {
+            cs.setNonStrokingColor(0.96f);
+            cs.addRect(50, H - 85 - 130, 360, 130);
+            cs.fill();
+            cs.setNonStrokingColor(0f);
+            shadeUnruledHeader(cs, new float[] {89.5f, 89.5f, 89.5f});
+            regionRows(cs);
+        };
+        for (TableFilter filter : TableFilter.values()) {
+            String out = csv(filter, page);
+            assertTrue(out.contains("West,\"4,100\",\"16,400.00\""), filter + ": " + out);
+        }
+    }
+
+    @Test
     void barsSharingOneTopInABodyRowAreNotAHeaderBand() throws IOException {
         Draw page = cs -> {
             float top = 89.5f + 2 * 20;

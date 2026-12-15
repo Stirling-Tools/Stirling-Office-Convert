@@ -190,12 +190,13 @@ public final class DataTables {
     /**
      * The fills shading the grid's first row cell by cell: crossing its top edge, sharing one top and
      * one height within {@link #BAND_SLACK}, and one per column, left to right, each centred in its own
-     * column. Empty when they don't form such a band.
+     * column. A fill over more than one column's centre, such as a background behind the whole table,
+     * takes no part. Empty when they don't form such a band.
      */
     private static List<PageGraphics.Fill> headerBand(TableGrid g, List<PageGraphics.Fill> shapes) {
         List<PageGraphics.Fill> band = new ArrayList<>();
         for (PageGraphics.Fill f : shapes) {
-            if (f.top() <= g.top + BAND_SLACK && f.bottom() >= g.top) {
+            if (f.top() <= g.top + BAND_SLACK && f.bottom() >= g.top && columnCentres(g, f) <= 1) {
                 band.add(f);
             }
         }
@@ -214,6 +215,15 @@ public final class DataTables {
             }
         }
         return band;
+    }
+
+    private static int columnCentres(TableGrid g, PageGraphics.Fill f) {
+        int n = 0;
+        for (int c = 0; c + 1 < g.colEdges.length; c++) {
+            float centre = (g.colEdges[c] + g.colEdges[c + 1]) / 2f;
+            n += centre >= f.x() && centre <= f.right() ? 1 : 0;
+        }
+        return n;
     }
 
     // Cell shading meets the rulings on all four sides; a bar's free end and thickness don't.
