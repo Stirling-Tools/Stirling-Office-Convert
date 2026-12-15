@@ -165,6 +165,46 @@ class TableFilterTest {
     }
 
     @Test
+    void shadingBehindTheTextInsideShadedCellsIsNotABarChart() throws IOException {
+        assertKeptEverywhere(cs -> {
+            for (int r = 0; r < INVOICE.length; r++) {
+                shadeRow(cs, r);
+            }
+            for (int c = 0; c + 1 < INVOICE_X.length; c++) {
+                fill(cs, INVOICE_X[c], 90 + 4, INVOICE_X[c + 1] - INVOICE_X[c], 10);
+            }
+        });
+    }
+
+    @Test
+    void anUnruledTableWithAShadedHeaderAndStripesIsNotABarChart() throws IOException {
+        Draw page = cs -> {
+            for (int row : new int[] {0, 2, 4}) {
+                float top = 89.5f + row * 20;
+                shadeUnruledHeader(cs, new float[] {top, top, top});
+            }
+            regionRows(cs);
+        };
+        for (TableFilter filter : TableFilter.values()) {
+            String out = csv(filter, page);
+            assertTrue(out.contains("West,\"4,100\",\"16,400.00\""), filter + ": " + out);
+        }
+    }
+
+    @Test
+    void statusChipsInAStripedRuledTableAreNotABarChart() throws IOException {
+        float[] chips = {30, 42, 55};
+        assertKeptEverywhere(cs -> {
+            for (int r = 0; r < INVOICE.length; r += 2) {
+                shadeRow(cs, r);
+            }
+            for (int i = 0; i < chips.length; i++) {
+                fill(cs, INVOICE_X[1] + 4, 90 + (i + 1) * 18 + 4, chips[i], 10);
+            }
+        });
+    }
+
+    @Test
     void barsDrawnInsideARuledGridAreStillABarChart() throws IOException {
         float[] x = {60, 140, 400};
         String[][] rows = new String[LABELS.length][];

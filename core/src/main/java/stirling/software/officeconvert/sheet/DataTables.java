@@ -170,20 +170,32 @@ public final class DataTables {
             float cx = (f.x() + f.right()) / 2f;
             float cy = (f.top() + f.bottom()) / 2f;
             if (cx >= g.left && cx <= g.right && cy >= g.top && cy <= g.bottom && f.width() > MIN_BAR_SIDE
-                    && f.height() > MIN_BAR_SIDE && !fillsRuledCells(g, f)) {
+                    && f.height() > MIN_BAR_SIDE) {
                 shapes.add(f);
             }
         }
-        // Find the band before dropping wide fills, so a wide header column doesn't break it up.
+        // Both must vary: repeated cell shading is itself evidence of a table, and without it a few
+        // leftover fills, such as shading behind the text inside cells, can pass for bars.
+        if (!sizesVary(shapes, width / 2f, lengthsVary)) {
+            return false;
+        }
+        shapes.removeIf(f -> fillsRuledCells(g, f));
         shapes.removeAll(headerBand(g, shapes));
-        shapes.removeIf(f -> f.width() >= width / 2f);
+        return sizesVary(shapes, width / 2f, lengthsVary);
+    }
+
+    /** Whether the fills narrower than {@code widest} differ in size as much as a chart's bars do. */
+    private static boolean sizesVary(List<PageGraphics.Fill> shapes, float widest, float lengthsVary) {
         Set<Integer> widths = new HashSet<>();
         Set<Integer> heights = new HashSet<>();
+        int n = 0;
         for (PageGraphics.Fill f : shapes) {
-            widths.add(Math.round(f.width()));
-            heights.add(Math.round(f.height()));
+            if (f.width() < widest) {
+                n++;
+                widths.add(Math.round(f.width()));
+                heights.add(Math.round(f.height()));
+            }
         }
-        int n = shapes.size();
         return n >= MIN_BARS && Math.max(widths.size(), heights.size()) >= lengthsVary * n;
     }
 
