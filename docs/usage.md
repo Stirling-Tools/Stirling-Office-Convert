@@ -1084,9 +1084,9 @@ further; the JDK default is 240 MB.
   and footers, letterheads and title blocks, chart and map labels, prose set in columns. This is on by default
   (`PdfToXlsx.TableFilter.BALANCED`), so the same PDF gives fewer tables than before, and the odd small real table is
   among those dropped. Set it with `PdfToXlsx.Options.withTableFilter`, `OfficeConvert.Settings.tableFilter` or
-  `--table-filter strict|balanced|lenient`; `LENIENT` keeps the most. `PdfToXlsx.Options` and `Settings` each gain a
-  `tableFilter` component; their previous canonical constructors stay. Page-per-sheet and single-sheet output are
-  unchanged.
+  `--table-filter strict|balanced|lenient`; `LENIENT` keeps the most, bar chart labels included.
+  `PdfToXlsx.Options` and `Settings` each gain a `tableFilter` component; their previous canonical constructors stay.
+  Page-per-sheet and single-sheet output are unchanged.
 - CSV output can hold each table in its own file: `OfficeConvert.Settings.csvFiles(PdfToXlsx.CsvFiles.PER_TABLE)` or
   `PdfToXlsx.Options.withCsvFiles` writes a zip of `table-1.csv`, `table-2.csv`... The default, `CsvFiles.SINGLE`, is
   the one CSV with a blank line between tables. `Settings` and `PdfToXlsx.Options` each gain a `csvFiles` component;

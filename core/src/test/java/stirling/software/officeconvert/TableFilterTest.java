@@ -138,6 +138,8 @@ class TableFilterTest {
         assertTrue(csv(TableFilter.BALANCED, plain).contains("Epsilon,35"), "the rows alone read as a table");
         String labels = csv(TableFilter.BALANCED, chart);
         assertFalse(labels.contains("Epsilon"), "bars of different lengths under the labels: " + labels);
+        assertFalse(csv(TableFilter.STRICT, chart).contains("Epsilon"), "strict is never looser");
+        assertTrue(csv(TableFilter.LENIENT, chart).contains("Epsilon,35"), "lenient keeps a chart's labels");
         String cells = csv(TableFilter.BALANCED, shaded);
         assertTrue(cells.contains("Epsilon,35"), "cell shading repeats one size per column: " + cells);
     }
@@ -218,9 +220,9 @@ class TableFilterTest {
             }
             grid(cs, 90, x, rows);
         };
-        assertTrue(csv(TableFilter.LENIENT, cs -> grid(cs, 90, x, rows)).contains("Epsilon,35"),
+        assertTrue(csv(TableFilter.BALANCED, cs -> grid(cs, 90, x, rows)).contains("Epsilon,35"),
                 "the grid alone is a table");
-        String out = csv(TableFilter.LENIENT, chart);
+        String out = csv(TableFilter.BALANCED, chart);
         assertFalse(out.contains("Epsilon"), "bars stop short of the cell edges: " + out);
     }
 
@@ -301,7 +303,7 @@ class TableFilterTest {
             fill(cs, 195, top, 70, 16);
             regionRows(cs);
         };
-        String out = csv(TableFilter.LENIENT, page);
+        String out = csv(TableFilter.BALANCED, page);
         assertFalse(out.contains("West"), "bars of different lengths in a body row: " + out);
     }
 
@@ -313,7 +315,7 @@ class TableFilterTest {
             fill(cs, 210, 90.5f, 60, 16);
             regionRows(cs);
         };
-        String out = csv(TableFilter.LENIENT, page);
+        String out = csv(TableFilter.BALANCED, page);
         assertFalse(out.contains("West"), "two bars sit in the first column: " + out);
     }
 

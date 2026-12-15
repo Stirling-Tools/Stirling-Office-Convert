@@ -24,7 +24,8 @@ public final class DataTables {
      * How sure a grid must look. Each level keeps every grid the level above it keeps: no threshold
      * of a stricter level is looser. The thresholds were chosen against a reviewed sample of government
      * reports, where STRICT kept about 91% of the real tables with 3.5% of its output false, BALANCED
-     * 96% with 5%, and LENIENT 98% with 8%.
+     * 96% with 5%, and LENIENT 98% with 8%. LENIENT's figures leave bar charts out; it keeps them, which
+     * raises both.
      *
      * <ul>
      *   <li>{@code minRows}: rows with two or more filled cells. A one or two line "table" is a header,
@@ -43,12 +44,14 @@ public final class DataTables {
      *       which they are a bar chart's bars. Bars vary in length; the shading behind a table's cells
      *       repeats a few column widths and row heights (shaded tables measured stay under 0.3). Shading
      *       that fills a ruled cell, or shades the header row cell by cell, is never counted as bars.
+     *       LENIENT skips this test: a shaded table without rulings can look like bars, and it keeps a
+     *       chart's labels rather than lose one.
      * </ul>
      */
     public enum Filter {
         STRICT(3, false, 0.55f, 6, 0.4f, 25f, 20, 10, 0.5f),
         BALANCED(3, true, 0.55f, 6, 0.15f, 25f, 20, 10, 0.5f),
-        LENIENT(2, true, 0.55f, 6, 0.15f, 25f, 15, 10, 0.5f);
+        LENIENT(2, true, 0.55f, 6, 0.15f, 25f, 15, 10, Float.POSITIVE_INFINITY);
 
         final int minRows;
         final boolean headingsOverValues;

@@ -66,8 +66,8 @@ public final class PdfToXlsx {
     /**
      * How sure a grid must look before a sheet per table ({@link Sheets#TABLE}, and every CSV) keeps
      * it. STRICT drops the most page furniture and the odd small table; LENIENT keeps nearly every
-     * table and more furniture. The other layouts write every line of a page whatever is a table, so
-     * this changes nothing there.
+     * table, more furniture and the labels of bar charts. The other layouts write every line of a page
+     * whatever is a table, so this changes nothing there.
      */
     public enum TableFilter {
         STRICT,
