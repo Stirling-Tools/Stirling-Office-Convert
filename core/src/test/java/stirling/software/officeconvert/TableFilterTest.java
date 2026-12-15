@@ -169,17 +169,45 @@ class TableFilterTest {
         float[] x = {60, 140, 400};
         String[][] rows = new String[LABELS.length][];
         for (int i = 0; i < rows.length; i++) {
-            rows[i] = new String[] {LABELS[i], ""};
+            rows[i] = new String[] {LABELS[i], VALUES[i]};
         }
         float[] bars = {40, 95, 120, 70, 110};
         Draw chart = cs -> {
             for (int i = 0; i < bars.length; i++) {
-                fill(cs, x[1] + 4, 90 + i * 18 + 4, bars[i] * 2, 10);
+                fill(cs, x[1] + 20, 90 + i * 18 + 4, bars[i], 10);
             }
             grid(cs, 90, x, rows);
         };
+        assertTrue(csv(TableFilter.LENIENT, cs -> grid(cs, 90, x, rows)).contains("Epsilon,35"),
+                "the grid alone is a table");
         String out = csv(TableFilter.LENIENT, chart);
         assertFalse(out.contains("Epsilon"), "bars stop short of the cell edges: " + out);
+    }
+
+    @Test
+    void anUnruledHeaderBandWithOneWideColumnIsStillOneBand() throws IOException {
+        String[][] rows = {{"Description", "Qty", "Unit", "Total"},
+                {"Managed network switch, 48 ports, rack kit", "2", "410.00", "820.00"},
+                {"Wireless access point, ceiling mount, PoE", "6", "180.00", "1080.00"},
+                {"Uninterruptible power supply, 1500 VA unit", "1", "520.00", "520.00"},
+                {"Patch cables, category 6, two metre lengths", "40", "3.50", "140.00"},
+                {"Rack shelf, cantilever, two unit, steel black", "3", "45.00", "135.00"}};
+        float[] x = {60, 300, 380, 450};
+        float[][] header = {{56, 230}, {290, 66}, {370, 64}, {440, 60}};
+        Draw page = cs -> {
+            for (float[] h : header) {
+                fill(cs, h[0], 89.5f, h[1], 16);
+            }
+            for (int r = 0; r < rows.length; r++) {
+                for (int c = 0; c < x.length; c++) {
+                    text(cs, rows[r][c], x[c], 100 + r * 20);
+                }
+            }
+        };
+        for (TableFilter filter : TableFilter.values()) {
+            String out = csv(filter, page);
+            assertTrue(out.contains("Patch cables"), filter + ": " + out);
+        }
     }
 
     @Test

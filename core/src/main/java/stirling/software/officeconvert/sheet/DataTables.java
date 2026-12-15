@@ -169,12 +169,14 @@ public final class DataTables {
         for (PageGraphics.Fill f : graphics.fills()) {
             float cx = (f.x() + f.right()) / 2f;
             float cy = (f.top() + f.bottom()) / 2f;
-            if (cx >= g.left && cx <= g.right && cy >= g.top && cy <= g.bottom && f.width() < width / 2f
-                    && f.width() > MIN_BAR_SIDE && f.height() > MIN_BAR_SIDE && !fillsRuledCells(g, f)) {
+            if (cx >= g.left && cx <= g.right && cy >= g.top && cy <= g.bottom && f.width() > MIN_BAR_SIDE
+                    && f.height() > MIN_BAR_SIDE && !fillsRuledCells(g, f)) {
                 shapes.add(f);
             }
         }
+        // Find the band before dropping wide fills, so a wide header column doesn't break it up.
         shapes.removeAll(headerBand(g, shapes));
+        shapes.removeIf(f -> f.width() >= width / 2f);
         Set<Integer> widths = new HashSet<>();
         Set<Integer> heights = new HashSet<>();
         for (PageGraphics.Fill f : shapes) {
