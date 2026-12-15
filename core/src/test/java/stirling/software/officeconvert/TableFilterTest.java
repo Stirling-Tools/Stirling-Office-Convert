@@ -143,6 +143,26 @@ class TableFilterTest {
     }
 
     @Test
+    void aHeaderRowShadedCellByCellIsNotABarChart() throws IOException {
+        float[] x = {40, 170, 260, 370, 410, 480, 560};
+        String[][] rows = {{"Type", "Brand", "Model", "Qty", "Unit", "Total"},
+                {"LAPTOP", "DELL", "PRO 16", "5", "920.00", "4600.00"},
+                {"BAG", "SWISS PEAK", "BAG BPM", "7", "36.00", "252.00"},
+                {"PHONE", "SAMSUNG", "A36 5G", "11", "220.00", "2420.00"},
+                {"SCREEN", "DELL", "P2425H", "3", "140.00", "420.00"}};
+        Draw page = cs -> {
+            for (int c = 0; c + 1 < x.length; c++) {
+                fill(cs, x[c], 90, x[c + 1] - x[c], 18);
+            }
+            grid(cs, 90, x, rows);
+        };
+        for (TableFilter filter : TableFilter.values()) {
+            String out = csv(filter, page);
+            assertTrue(out.contains("SCREEN,DELL,P2425H,3,140.00,420.00"), filter + ": " + out);
+        }
+    }
+
+    @Test
     void aTableEndingWithTwoRowsOnTheNextPageKeepsThem() throws IOException {
         String[][] first = new String[20][];
         first[0] = TASKS[0];

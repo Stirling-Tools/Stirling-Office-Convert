@@ -157,6 +157,7 @@ public final class DataTables {
         float width = g.right - g.left;
         Set<Integer> widths = new HashSet<>();
         Set<Integer> heights = new HashSet<>();
+        Set<Integer> tops = new HashSet<>();
         int n = 0;
         for (PageGraphics.Fill f : graphics.fills()) {
             float cx = (f.x() + f.right()) / 2f;
@@ -166,7 +167,12 @@ public final class DataTables {
                 n++;
                 widths.add(Math.round(f.width()));
                 heights.add(Math.round(f.height()));
+                tops.add(Math.round(f.top()));
             }
+        }
+        // One row of equal-height fills is a shaded header band (one fill per column), not bars.
+        if (tops.size() == 1 && heights.size() == 1) {
+            return false;
         }
         return n >= MIN_BARS && Math.max(widths.size(), heights.size()) >= lengthsVary * n;
     }
