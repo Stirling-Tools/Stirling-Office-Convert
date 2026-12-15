@@ -1,7 +1,9 @@
 package stirling.software.officeconvert.sheet;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -39,7 +41,7 @@ public final class DataTables {
      *   <li>{@code barLengthsVary}: share of distinct sizes among the filled shapes under a grid above
      *       which they are a bar chart's bars. Bars vary in length; the shading behind a table's cells
      *       repeats a few column widths and row heights (shaded tables measured stay under 0.3). Shading
-     *       that fills a ruled cell, or one row of equal-height fills, is never counted as bars.
+     *       that fills a ruled cell, or shades the header row cell by cell, is never counted as bars.
      * </ul>
      */
     public enum Filter {
@@ -82,6 +84,9 @@ public final class DataTables {
 
     /** How far shading may sit inside a ruling (half a line width plus a gap) and still fill the cell. */
     private static final float CELL_EDGE = 2f;
+
+    /** How far apart the fills of one shaded header row may sit and still be one band. */
+    private static final float BAND_SLACK = 1f;
 
     /**
      * A figure as a table prints it, in any digit grouping {@link NumberReader} reads, with a footnote
@@ -159,26 +164,47 @@ public final class DataTables {
 
     private static boolean labelsBars(TableGrid g, PageGraphics graphics, float lengthsVary) {
         float width = g.right - g.left;
-        Set<Integer> widths = new HashSet<>();
-        Set<Integer> heights = new HashSet<>();
-        Set<Integer> tops = new HashSet<>();
-        int n = 0;
+        List<PageGraphics.Fill> shapes = new ArrayList<>();
         for (PageGraphics.Fill f : graphics.fills()) {
             float cx = (f.x() + f.right()) / 2f;
             float cy = (f.top() + f.bottom()) / 2f;
             if (cx >= g.left && cx <= g.right && cy >= g.top && cy <= g.bottom && f.width() < width / 2f
                     && f.width() > MIN_BAR_SIDE && f.height() > MIN_BAR_SIDE && !fillsRuledCells(g, f)) {
-                n++;
-                widths.add(Math.round(f.width()));
-                heights.add(Math.round(f.height()));
-                tops.add(Math.round(f.top()));
+                shapes.add(f);
             }
         }
-        // One row of equal-height fills is a shaded header band (one fill per column), not bars.
-        if (tops.size() == 1 && heights.size() == 1) {
-            return false;
+        shapes.removeAll(headerBand(g, shapes));
+        Set<Integer> widths = new HashSet<>();
+        Set<Integer> heights = new HashSet<>();
+        for (PageGraphics.Fill f : shapes) {
+            widths.add(Math.round(f.width()));
+            heights.add(Math.round(f.height()));
         }
+        int n = shapes.size();
         return n >= MIN_BARS && Math.max(widths.size(), heights.size()) >= lengthsVary * n;
+    }
+
+    /**
+     * The fills shading the grid's first row cell by cell: two or more crossing its top edge, sharing
+     * one top and one height within {@link #BAND_SLACK}. Empty when they don't form such a band.
+     */
+    private static List<PageGraphics.Fill> headerBand(TableGrid g, List<PageGraphics.Fill> shapes) {
+        List<PageGraphics.Fill> band = new ArrayList<>();
+        for (PageGraphics.Fill f : shapes) {
+            if (f.top() <= g.top + BAND_SLACK && f.bottom() >= g.top) {
+                band.add(f);
+            }
+        }
+        if (band.size() < 2) {
+            return List.of();
+        }
+        PageGraphics.Fill first = band.getFirst();
+        for (PageGraphics.Fill f : band) {
+            if (Math.abs(f.top() - first.top()) > BAND_SLACK || Math.abs(f.height() - first.height()) > BAND_SLACK) {
+                return List.of();
+            }
+        }
+        return band;
     }
 
     // Cell shading meets the rulings on all four sides; a bar's free end and thickness don't.

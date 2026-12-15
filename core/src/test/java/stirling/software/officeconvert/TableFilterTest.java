@@ -182,6 +182,69 @@ class TableFilterTest {
         assertFalse(out.contains("Epsilon"), "bars stop short of the cell edges: " + out);
     }
 
+    @Test
+    void anUnruledHeaderBandOffByAFractionOfAPointIsStillOneBand() throws IOException {
+        Draw page = cs -> {
+            shadeUnruledHeader(cs, new float[] {90.56f, 90.66f, 90.56f});
+            regionRows(cs);
+        };
+        for (TableFilter filter : TableFilter.values()) {
+            String out = csv(filter, page);
+            assertTrue(out.contains("West,\"4,100\",\"16,400.00\""), filter + ": " + out);
+        }
+    }
+
+    @Test
+    void anUnruledHeaderBandKeepsItsTableBesideAHighlightedCell() throws IOException {
+        Draw page = cs -> {
+            shadeUnruledHeader(cs, new float[] {89.5f, 89.5f, 89.5f});
+            fill(cs, 196, 89.5f + 3 * 20, 110, 16);
+            regionRows(cs);
+        };
+        for (TableFilter filter : TableFilter.values()) {
+            String out = csv(filter, page);
+            assertTrue(out.contains("West,\"4,100\",\"16,400.00\""), filter + ": " + out);
+        }
+    }
+
+    @Test
+    void barsSharingOneTopInABodyRowAreNotAHeaderBand() throws IOException {
+        Draw page = cs -> {
+            float top = 89.5f + 2 * 20;
+            fill(cs, 60, top, 20, 16);
+            fill(cs, 90, top, 35, 16);
+            fill(cs, 135, top, 50, 16);
+            fill(cs, 195, top, 70, 16);
+            regionRows(cs);
+        };
+        String out = csv(TableFilter.LENIENT, page);
+        assertFalse(out.contains("West"), "bars of different lengths in a body row: " + out);
+    }
+
+    private static final String[][] REGIONS = {{"Region", "Units", "Revenue"}, {"North", "1,200", "4,800.00"},
+            {"South", "3,400", "13,600.00"}, {"East", "2,900", "11,600.00"}, {"West", "4,100", "16,400.00"},
+            {"Central", "1,700", "6,800.00"}};
+
+    private static final float[] REGION_X = {60, 200, 330};
+
+    /** An unruled table, one row every 20 points from a baseline 100 points down. */
+    private static void regionRows(PDPageContentStream cs) throws IOException {
+        for (int r = 0; r < REGIONS.length; r++) {
+            for (int c = 0; c < REGION_X.length; c++) {
+                text(cs, REGIONS[r][c], REGION_X[c], 100 + r * 20);
+            }
+        }
+    }
+
+    /** One fill per column behind the header text, each at its own top. */
+    private static void shadeUnruledHeader(PDPageContentStream cs, float[] tops) throws IOException {
+        float[] x = {56, 196, 326};
+        float[] w = {120, 110, 70};
+        for (int c = 0; c < x.length; c++) {
+            fill(cs, x[c], tops[c], w[c], 16);
+        }
+    }
+
     private static final float[] INVOICE_X = {40, 170, 260, 370, 410, 480, 560};
 
     private static final String[][] INVOICE = {{"Type", "Brand", "Model", "Qty", "Unit", "Total"},
