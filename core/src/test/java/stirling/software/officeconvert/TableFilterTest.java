@@ -138,8 +138,236 @@ class TableFilterTest {
         assertTrue(csv(TableFilter.BALANCED, plain).contains("Epsilon,35"), "the rows alone read as a table");
         String labels = csv(TableFilter.BALANCED, chart);
         assertFalse(labels.contains("Epsilon"), "bars of different lengths under the labels: " + labels);
+        assertFalse(csv(TableFilter.STRICT, chart).contains("Epsilon"), "strict is never looser");
+        assertTrue(csv(TableFilter.LENIENT, chart).contains("Epsilon,35"), "lenient keeps a chart's labels");
         String cells = csv(TableFilter.BALANCED, shaded);
         assertTrue(cells.contains("Epsilon,35"), "cell shading repeats one size per column: " + cells);
+    }
+
+    @Test
+    void aHeaderRowShadedCellByCellIsNotABarChart() throws IOException {
+        assertKeptEverywhere(cs -> shadeRow(cs, 0));
+    }
+
+    @Test
+    void aShadedHeaderAndTotalsRowAreNotABarChart() throws IOException {
+        assertKeptEverywhere(cs -> {
+            shadeRow(cs, 0);
+            shadeRow(cs, INVOICE.length - 1);
+        });
+    }
+
+    @Test
+    void aFewHighlightedCellsAreNotABarChart() throws IOException {
+        assertKeptEverywhere(cs -> {
+            fill(cs, INVOICE_X[0], 90 + 18, INVOICE_X[1] - INVOICE_X[0], 18);
+            fill(cs, INVOICE_X[2], 90 + 2 * 18, INVOICE_X[3] - INVOICE_X[2], 18);
+            fill(cs, INVOICE_X[4], 90 + 3 * 18, INVOICE_X[5] - INVOICE_X[4], 18);
+        });
+    }
+
+    @Test
+    void shadingBehindTheTextInsideShadedCellsIsNotABarChart() throws IOException {
+        assertKeptEverywhere(cs -> {
+            for (int r = 0; r < INVOICE.length; r++) {
+                shadeRow(cs, r);
+            }
+            for (int c = 0; c + 1 < INVOICE_X.length; c++) {
+                fill(cs, INVOICE_X[c], 90 + 4, INVOICE_X[c + 1] - INVOICE_X[c], 10);
+            }
+        });
+    }
+
+    @Test
+    void anUnruledTableWithAShadedHeaderAndStripesIsNotABarChart() throws IOException {
+        Draw page = cs -> {
+            for (int row : new int[] {0, 2, 4}) {
+                float top = 89.5f + row * 20;
+                shadeUnruledHeader(cs, new float[] {top, top, top});
+            }
+            regionRows(cs);
+        };
+        for (TableFilter filter : TableFilter.values()) {
+            String out = csv(filter, page);
+            assertTrue(out.contains("West,\"4,100\",\"16,400.00\""), filter + ": " + out);
+        }
+    }
+
+    @Test
+    void statusChipsInAStripedRuledTableAreNotABarChart() throws IOException {
+        float[] chips = {30, 42, 55};
+        assertKeptEverywhere(cs -> {
+            for (int r = 0; r < INVOICE.length; r += 2) {
+                shadeRow(cs, r);
+            }
+            for (int i = 0; i < chips.length; i++) {
+                fill(cs, INVOICE_X[1] + 4, 90 + (i + 1) * 18 + 4, chips[i], 10);
+            }
+        });
+    }
+
+    @Test
+    void barsDrawnInsideARuledGridAreStillABarChart() throws IOException {
+        float[] x = {60, 140, 400};
+        String[][] rows = new String[LABELS.length][];
+        for (int i = 0; i < rows.length; i++) {
+            rows[i] = new String[] {LABELS[i], VALUES[i]};
+        }
+        float[] bars = {40, 95, 120, 70, 110};
+        Draw chart = cs -> {
+            for (int i = 0; i < bars.length; i++) {
+                fill(cs, x[1] + 20, 90 + i * 18 + 4, bars[i], 10);
+            }
+            grid(cs, 90, x, rows);
+        };
+        assertTrue(csv(TableFilter.BALANCED, cs -> grid(cs, 90, x, rows)).contains("Epsilon,35"),
+                "the grid alone is a table");
+        String out = csv(TableFilter.BALANCED, chart);
+        assertFalse(out.contains("Epsilon"), "bars stop short of the cell edges: " + out);
+    }
+
+    @Test
+    void anUnruledHeaderBandWithOneWideColumnIsStillOneBand() throws IOException {
+        String[][] rows = {{"Description", "Qty", "Unit", "Total"},
+                {"Managed network switch, 48 ports, rack kit", "2", "410.00", "820.00"},
+                {"Wireless access point, ceiling mount, PoE", "6", "180.00", "1080.00"},
+                {"Uninterruptible power supply, 1500 VA unit", "1", "520.00", "520.00"},
+                {"Patch cables, category 6, two metre lengths", "40", "3.50", "140.00"},
+                {"Rack shelf, cantilever, two unit, steel black", "3", "45.00", "135.00"}};
+        float[] x = {60, 300, 380, 450};
+        float[][] header = {{56, 230}, {290, 66}, {370, 64}, {440, 60}};
+        Draw page = cs -> {
+            for (float[] h : header) {
+                fill(cs, h[0], 89.5f, h[1], 16);
+            }
+            for (int r = 0; r < rows.length; r++) {
+                for (int c = 0; c < x.length; c++) {
+                    text(cs, rows[r][c], x[c], 100 + r * 20);
+                }
+            }
+        };
+        for (TableFilter filter : TableFilter.values()) {
+            String out = csv(filter, page);
+            assertTrue(out.contains("Patch cables"), filter + ": " + out);
+        }
+    }
+
+    @Test
+    void anUnruledHeaderBandOffByAFractionOfAPointIsStillOneBand() throws IOException {
+        Draw page = cs -> {
+            shadeUnruledHeader(cs, new float[] {90.56f, 90.66f, 90.56f});
+            regionRows(cs);
+        };
+        for (TableFilter filter : TableFilter.values()) {
+            String out = csv(filter, page);
+            assertTrue(out.contains("West,\"4,100\",\"16,400.00\""), filter + ": " + out);
+        }
+    }
+
+    @Test
+    void anUnruledHeaderBandKeepsItsTableBesideAHighlightedCell() throws IOException {
+        Draw page = cs -> {
+            shadeUnruledHeader(cs, new float[] {89.5f, 89.5f, 89.5f});
+            fill(cs, 196, 89.5f + 3 * 20, 110, 16);
+            regionRows(cs);
+        };
+        for (TableFilter filter : TableFilter.values()) {
+            String out = csv(filter, page);
+            assertTrue(out.contains("West,\"4,100\",\"16,400.00\""), filter + ": " + out);
+        }
+    }
+
+    @Test
+    void aBackgroundBehindTheTableDoesNotBreakTheHeaderBand() throws IOException {
+        Draw page = cs -> {
+            cs.setNonStrokingColor(0.96f);
+            cs.addRect(50, H - 85 - 130, 360, 130);
+            cs.fill();
+            cs.setNonStrokingColor(0f);
+            shadeUnruledHeader(cs, new float[] {89.5f, 89.5f, 89.5f});
+            regionRows(cs);
+        };
+        for (TableFilter filter : TableFilter.values()) {
+            String out = csv(filter, page);
+            assertTrue(out.contains("West,\"4,100\",\"16,400.00\""), filter + ": " + out);
+        }
+    }
+
+    @Test
+    void barsSharingOneTopInABodyRowAreNotAHeaderBand() throws IOException {
+        Draw page = cs -> {
+            float top = 89.5f + 2 * 20;
+            fill(cs, 60, top, 20, 16);
+            fill(cs, 90, top, 35, 16);
+            fill(cs, 135, top, 50, 16);
+            fill(cs, 195, top, 70, 16);
+            regionRows(cs);
+        };
+        String out = csv(TableFilter.BALANCED, page);
+        assertFalse(out.contains("West"), "bars of different lengths in a body row: " + out);
+    }
+
+    @Test
+    void barsAlongTheTopThatDoNotMatchTheColumnsAreNotAHeaderBand() throws IOException {
+        Draw page = cs -> {
+            fill(cs, 62, 90.5f, 30, 16);
+            fill(cs, 100, 90.5f, 40, 16);
+            fill(cs, 210, 90.5f, 60, 16);
+            regionRows(cs);
+        };
+        String out = csv(TableFilter.BALANCED, page);
+        assertFalse(out.contains("West"), "two bars sit in the first column: " + out);
+    }
+
+    private static final String[][] REGIONS = {{"Region", "Units", "Revenue"}, {"North", "1,200", "4,800.00"},
+            {"South", "3,400", "13,600.00"}, {"East", "2,900", "11,600.00"}, {"West", "4,100", "16,400.00"},
+            {"Central", "1,700", "6,800.00"}};
+
+    private static final float[] REGION_X = {60, 200, 330};
+
+    /** An unruled table, one row every 20 points from a baseline 100 points down. */
+    private static void regionRows(PDPageContentStream cs) throws IOException {
+        for (int r = 0; r < REGIONS.length; r++) {
+            for (int c = 0; c < REGION_X.length; c++) {
+                text(cs, REGIONS[r][c], REGION_X[c], 100 + r * 20);
+            }
+        }
+    }
+
+    /** One fill per column behind the header text, each at its own top. */
+    private static void shadeUnruledHeader(PDPageContentStream cs, float[] tops) throws IOException {
+        float[] x = {56, 196, 326};
+        float[] w = {120, 110, 70};
+        for (int c = 0; c < x.length; c++) {
+            fill(cs, x[c], tops[c], w[c], 16);
+        }
+    }
+
+    private static final float[] INVOICE_X = {40, 170, 260, 370, 410, 480, 560};
+
+    private static final String[][] INVOICE = {{"Type", "Brand", "Model", "Qty", "Unit", "Total"},
+            {"LAPTOP", "DELL", "PRO 16", "5", "920.00", "4600.00"},
+            {"BAG", "SWISS PEAK", "BAG BPM", "7", "36.00", "252.00"},
+            {"PHONE", "SAMSUNG", "A36 5G", "11", "220.00", "2420.00"},
+            {"SCREEN", "DELL", "P2425H", "3", "140.00", "420.00"},
+            {"TOTAL", "", "", "26", "", "7692.00"}};
+
+    /** One fill per cell of an invoice row, each as wide as its column. */
+    private static void shadeRow(PDPageContentStream cs, int row) throws IOException {
+        for (int c = 0; c + 1 < INVOICE_X.length; c++) {
+            fill(cs, INVOICE_X[c], 90 + row * 18, INVOICE_X[c + 1] - INVOICE_X[c], 18);
+        }
+    }
+
+    private static void assertKeptEverywhere(Draw shading) throws IOException {
+        Draw page = cs -> {
+            shading.on(cs);
+            grid(cs, 90, INVOICE_X, INVOICE);
+        };
+        for (TableFilter filter : TableFilter.values()) {
+            String out = csv(filter, page);
+            assertTrue(out.contains("SCREEN,DELL,P2425H,3,140.00,420.00"), filter + ": " + out);
+        }
     }
 
     @Test

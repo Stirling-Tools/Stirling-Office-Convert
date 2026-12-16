@@ -1,7 +1,10 @@
 package stirling.software.officeconvert.sheet;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -21,7 +24,8 @@ public final class DataTables {
      * How sure a grid must look. Each level keeps every grid the level above it keeps: no threshold
      * of a stricter level is looser. The thresholds were chosen against a reviewed sample of government
      * reports, where STRICT kept about 91% of the real tables with 3.5% of its output false, BALANCED
-     * 96% with 5%, and LENIENT 98% with 8%.
+     * 96% with 5%, and LENIENT 98% with 8%. LENIENT's figures leave bar charts out; it keeps them, which
+     * raises both.
      *
      * <ul>
      *   <li>{@code minRows}: rows with two or more filled cells. A one or two line "table" is a header,
@@ -38,13 +42,16 @@ public final class DataTables {
      *       is an address block or a list of codes.
      *   <li>{@code barLengthsVary}: share of distinct sizes among the filled shapes under a grid above
      *       which they are a bar chart's bars. Bars vary in length; the shading behind a table's cells
-     *       repeats a few column widths and row heights (shaded tables measured stay under 0.3).
+     *       repeats a few column widths and row heights (shaded tables measured stay under 0.3). Shading
+     *       that fills a ruled cell, or shades the header row cell by cell, is never counted as bars.
+     *       LENIENT skips this test: a shaded table without rulings can look like bars, and it keeps a
+     *       chart's labels rather than lose one.
      * </ul>
      */
     public enum Filter {
         STRICT(3, false, 0.55f, 6, 0.4f, 25f, 20, 10, 0.5f),
         BALANCED(3, true, 0.55f, 6, 0.15f, 25f, 20, 10, 0.5f),
-        LENIENT(2, true, 0.55f, 6, 0.15f, 25f, 15, 10, 0.5f);
+        LENIENT(2, true, 0.55f, 6, 0.15f, 25f, 15, 10, Float.POSITIVE_INFINITY);
 
         final int minRows;
         final boolean headingsOverValues;
@@ -78,6 +85,12 @@ public final class DataTables {
     private static final int MIN_BARS = 3;
 
     private static final float MIN_BAR_SIDE = 1.5f;
+
+    /** How far shading may sit inside a ruling (half a line width plus a gap) and still fill the cell. */
+    private static final float CELL_EDGE = 2f;
+
+    /** How far apart the fills of one shaded header row may sit and still be one band. */
+    private static final float BAND_SLACK = 1f;
 
     /**
      * A figure as a table prints it, in any digit grouping {@link NumberReader} reads, with a footnote
@@ -155,19 +168,91 @@ public final class DataTables {
 
     private static boolean labelsBars(TableGrid g, PageGraphics graphics, float lengthsVary) {
         float width = g.right - g.left;
-        Set<Integer> widths = new HashSet<>();
-        Set<Integer> heights = new HashSet<>();
-        int n = 0;
+        List<PageGraphics.Fill> shapes = new ArrayList<>();
         for (PageGraphics.Fill f : graphics.fills()) {
             float cx = (f.x() + f.right()) / 2f;
             float cy = (f.top() + f.bottom()) / 2f;
-            if (cx >= g.left && cx <= g.right && cy >= g.top && cy <= g.bottom && f.width() < width / 2f
-                    && f.width() > MIN_BAR_SIDE && f.height() > MIN_BAR_SIDE) {
+            if (cx >= g.left && cx <= g.right && cy >= g.top && cy <= g.bottom && f.width() > MIN_BAR_SIDE
+                    && f.height() > MIN_BAR_SIDE) {
+                shapes.add(f);
+            }
+        }
+        // Both must vary: repeated cell shading is itself evidence of a table, and without it a few
+        // leftover fills, such as shading behind the text inside cells, can pass for bars.
+        if (!sizesVary(shapes, width / 2f, lengthsVary)) {
+            return false;
+        }
+        shapes.removeIf(f -> fillsRuledCells(g, f));
+        shapes.removeAll(headerBand(g, shapes));
+        return sizesVary(shapes, width / 2f, lengthsVary);
+    }
+
+    /** Whether the fills narrower than {@code widest} differ in size as much as a chart's bars do. */
+    private static boolean sizesVary(List<PageGraphics.Fill> shapes, float widest, float lengthsVary) {
+        Set<Integer> widths = new HashSet<>();
+        Set<Integer> heights = new HashSet<>();
+        int n = 0;
+        for (PageGraphics.Fill f : shapes) {
+            if (f.width() < widest) {
                 n++;
                 widths.add(Math.round(f.width()));
                 heights.add(Math.round(f.height()));
             }
         }
         return n >= MIN_BARS && Math.max(widths.size(), heights.size()) >= lengthsVary * n;
+    }
+
+    /**
+     * The fills shading the grid's first row cell by cell: crossing its top edge, sharing one top and
+     * one height within {@link #BAND_SLACK}, and one per column, left to right, each centred in its own
+     * column. A fill over more than one column's centre, such as a background behind the whole table,
+     * takes no part. Empty when they don't form such a band.
+     */
+    private static List<PageGraphics.Fill> headerBand(TableGrid g, List<PageGraphics.Fill> shapes) {
+        List<PageGraphics.Fill> band = new ArrayList<>();
+        for (PageGraphics.Fill f : shapes) {
+            if (f.top() <= g.top + BAND_SLACK && f.bottom() >= g.top && columnCentres(g, f) <= 1) {
+                band.add(f);
+            }
+        }
+        int columns = g.colEdges.length - 1;
+        if (band.size() < 2 || band.size() != columns) {
+            return List.of();
+        }
+        band.sort(Comparator.comparingDouble(PageGraphics.Fill::x));
+        PageGraphics.Fill first = band.getFirst();
+        for (int c = 0; c < columns; c++) {
+            PageGraphics.Fill f = band.get(c);
+            float cx = (f.x() + f.right()) / 2f;
+            if (Math.abs(f.top() - first.top()) > BAND_SLACK || Math.abs(f.height() - first.height()) > BAND_SLACK
+                    || cx < g.colEdges[c] || cx > g.colEdges[c + 1]) {
+                return List.of();
+            }
+        }
+        return band;
+    }
+
+    private static int columnCentres(TableGrid g, PageGraphics.Fill f) {
+        int n = 0;
+        for (int c = 0; c + 1 < g.colEdges.length; c++) {
+            float centre = (g.colEdges[c] + g.colEdges[c + 1]) / 2f;
+            n += centre >= f.x() && centre <= f.right() ? 1 : 0;
+        }
+        return n;
+    }
+
+    // Cell shading meets the rulings on all four sides; a bar's free end and thickness don't.
+    private static boolean fillsRuledCells(TableGrid g, PageGraphics.Fill f) {
+        return onEdge(f.x(), g.cellXs) && onEdge(f.right(), g.cellXs) && onEdge(f.top(), g.cellYs)
+                && onEdge(f.bottom(), g.cellYs);
+    }
+
+    private static boolean onEdge(float v, float[] edges) {
+        for (float e : edges) {
+            if (Math.abs(v - e) <= CELL_EDGE) {
+                return true;
+            }
+        }
+        return false;
     }
 }
