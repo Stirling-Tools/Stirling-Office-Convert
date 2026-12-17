@@ -157,14 +157,15 @@ final class Lists {
             if (o == null || o.getLevelNum() < 0 || o.getLevelNum() > 8) {
                 continue;
             }
+            boolean start = o.isStartAt() && o.getIStartAt() >= 0 && o.getIStartAt() <= 0x7FFF;
             if (o.isFormatting() && o.getLevel() != null) {
                 b.append("<w:lvlOverride w:ilvl=\"").append(o.getLevelNum()).append("\">");
-                if (o.isStartAt()) {
+                if (start) {
                     b.append("<w:startOverride w:val=\"").append(o.getIStartAt()).append("\"/>");
                 }
                 level(b, o.getLevelNum(), o.getLevel());
                 b.append("</w:lvlOverride>");
-            } else if (o.isStartAt()) {
+            } else if (start) {
                 b.append("<w:lvlOverride w:ilvl=\"").append(o.getLevelNum()).append("\"><w:startOverride w:val=\"")
                         .append(o.getIStartAt()).append("\"/></w:lvlOverride>");
             }

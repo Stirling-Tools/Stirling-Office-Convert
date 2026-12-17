@@ -29,12 +29,22 @@ final class Inline {
         CharSequence src = c.src.text;
         NavigableMap<Integer, StringBuilder> marks = story.kind == Story.Kind.MAIN ? c.marks().within(start,
                 paragraphEnd) : null;
-        for (Source.Segment seg : c.src.segments(start, end, istd)) {
+        for (Source.Segment found : c.src.segments(start, end, istd)) {
+            boolean toc = fields.inTocResult();
+            Source.Segment seg = toc ? c.src.withoutLinkStyle(found, istd) : found;
             CharacterProperties chp = seg.chp();
             String rPr = c.src.runs.props(chp, seg.sprms());
             boolean special = chp.isFSpec();
             boolean deleted = chp.isFRMarkDel();
             for (int cp = seg.start(); cp < seg.end() && cp < src.length(); cp++) {
+                if (fields.inTocResult() != toc) {
+                    toc = !toc;
+                    seg = toc ? c.src.withoutLinkStyle(found, istd) : found;
+                    chp = seg.chp();
+                    rPr = c.src.runs.props(chp, seg.sprms());
+                    special = chp.isFSpec();
+                    deleted = chp.isFRMarkDel();
+                }
                 if (marks != null && !marks.isEmpty()) {
                     StringBuilder m = marks.get(cp);
                     if (m != null) {
@@ -44,11 +54,14 @@ final class Inline {
                 }
                 char ch = src.charAt(cp);
                 switch (ch) {
-                    case '\u0013' -> fields.begin();
+                    case '\u0013' -> fields.begin(chp.getFcPic());
                     case '\u0014' -> separate(rPr);
-                    case '\u0015' -> end(rPr);
+                    case '\u0015' -> end(rPr, deleted);
                     default -> {
                         if (!fields.visible()) {
+                            if (ch == '\u0001' && special) {
+                                fields.picture(chp.getFcPic());
+                            }
                             fields.code(ch);
                         } else if (!deleted) {
                             character(ch, cp, special, chp, rPr);
@@ -95,6 +108,7 @@ final class Inline {
                         flush();
                         props = rPr;
                     }
+                    fields.shown();
                     text.append(ch);
                 }
             }
@@ -122,6 +136,7 @@ final class Inline {
                     element(rPr, xml);
                 }
             }
+            case '\u0000' -> element(rPr, "<w:pgNum/>");
             case '\u0003' -> element(rPr, "<w:separator/>");
             case '\u0004' -> element(rPr, "<w:continuationSeparator/>");
             case '(' -> {
@@ -147,6 +162,7 @@ final class Inline {
             flush();
             props = rPr;
         }
+        fields.shown();
         text.append(ch);
     }
 
@@ -167,11 +183,22 @@ final class Inline {
         f.open = true;
     }
 
-    private void end(String rPr) {
+    private void end(String rPr, boolean deleted) {
         Fields.Frame f = fields.end();
         if (f != null && f.open) {
             element(rPr, "<w:fldChar w:fldCharType=\"end\"/>");
             f.open = false;
+        }
+        boolean value = f != null && !f.shown && !deleted && fields.visible();
+        String box = value ? Fields.checkBox(f, story.c.formData()) : null;
+        String choice = box == null && value ? Fields.dropDownChoice(f, story.c.formData()) : null;
+        if (box != null) {
+            int hps = Fields.checkBoxSize(f, story.c.formData());
+            String boxPr = hps == 0 ? rPr : rPr.replaceAll("<w:sz(Cs)? w:val=\"\\d+\"/>", "")
+                    + "<w:sz w:val=\"" + hps + "\"/><w:szCs w:val=\"" + hps + "\"/>";
+            element(boxPr, "<w:t xml:space=\"preserve\">" + box + "</w:t>");
+        } else if (choice != null) {
+            element(rPr, "<w:t xml:space=\"preserve\">" + Xml.esc(choice) + "</w:t>");
         }
         if (f != null && !f.separated && fields.visible() && Fields.drawnWithoutResult(f)) {
             element(rPr, "<w:fldChar w:fldCharType=\"begin\"/>");
@@ -186,6 +213,7 @@ final class Inline {
     }
 
     private void element(String rPr, String xml) {
+        fields.shown();
         flush();
         out.append("<w:r>");
         if (!rPr.isEmpty()) {

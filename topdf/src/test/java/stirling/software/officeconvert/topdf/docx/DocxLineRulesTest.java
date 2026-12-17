@@ -251,6 +251,20 @@ class DocxLineRulesTest {
     }
 
     @Test
+    void aFramePositionOnTheParagraphOverridesTheStylesAlignment() throws IOException {
+        String styles = STYLES + "<w:style w:type=\"paragraph\" w:styleId=\"Num\"><w:name w:val=\"Num\"/><w:pPr>"
+                + "<w:framePr w:wrap=\"auto\" w:vAnchor=\"text\" w:hAnchor=\"margin\" w:xAlign=\"right\" w:y=\"1\"/>"
+                + "</w:pPr></w:style>";
+        String header = "<w:p><w:pPr><w:pStyle w:val=\"Num\"/><w:framePr w:w=\"600\" w:wrap=\"auto\""
+                + " w:vAnchor=\"page\" w:hAnchor=\"page\" w:x=\"3000\" w:y=\"400\"/></w:pPr>" + run("NUM") + "</w:p>"
+                + DocxDoc.p("Title");
+        String sect = "<w:sectPr><w:headerReference w:type=\"default\" r:id=\"rIdh1xml\"/>" + LETTER + "</w:sectPr>";
+        DocxDoc.Rendered r = render("frameover", new DocxDoc().styles(styles).header("h1.xml", header)
+                .body(DocxDoc.p("Body")).section(sect));
+        assertEquals(150, r.word("NUM").x(), 1f);
+    }
+
+    @Test
     void frameAnchorsFromTheStyleStayWhenTheParagraphMovesTheFrame() throws IOException {
         String styles = STYLES + "<w:style w:type=\"paragraph\" w:styleId=\"Logo\"><w:name w:val=\"Logo\"/><w:pPr>"
                 + "<w:framePr w:hAnchor=\"page\" w:vAnchor=\"page\" w:x=\"100\" w:y=\"100\"/></w:pPr></w:style>";
