@@ -21,10 +21,13 @@ final class VmlReader {
 
     private final ContentReader content;
 
+    private final Map<String, XEl> types;
+
     VmlReader(DrawingReader drawings, DocxPackage pkg, ContentReader content) {
         this.drawings = drawings;
         this.pkg = pkg;
         this.content = content;
+        this.types = pkg.vmlTypes;
     }
 
     static Map<String, String> style(String css) {
@@ -72,6 +75,12 @@ final class VmlReader {
 
     Drawing read(XEl holder) {
         for (XEl k : holder.kids) {
+            if (k.is("v:shapetype") && k.attr("id") != null
+                    && (types.size() < 4096 || types.containsKey(k.attr("id")))) {
+                types.put(k.attr("id"), k);
+            }
+        }
+        for (XEl k : holder.kids) {
             if (isShape(k)) {
                 Drawing d = shapeDrawing(k);
                 if (d != null) {
@@ -80,6 +89,16 @@ final class VmlReader {
             }
         }
         return null;
+    }
+
+    private String inherited(XEl s, String name) {
+        String own = s.attr(name);
+        if (own != null) {
+            return own;
+        }
+        String type = s.attr("type");
+        XEl t = type != null && type.startsWith("#") ? types.get(type.substring(1)) : null;
+        return t == null ? null : t.attr(name);
     }
 
     private static boolean isShape(XEl k) {
@@ -322,49 +341,37 @@ final class VmlReader {
             }
         }
         Color fill = null;
-        boolean filled = Ooxml.flag(s.attr("filled"), true);
+        boolean filled = Ooxml.flag(inherited(s, "filled"), true);
         XEl fillEl = s.child("v:fill");
-        if (fillEl != null && !Ooxml.flag(fillEl.attr("on"), true)) {
-            filled = false;
+        if (fillEl != null && fillEl.attr("on") != null) {
+            filled = Ooxml.flag(fillEl.attr("on"), true);
         }
+        XEl textPath = s.child("v:textpath");
+        boolean art = textPath != null && s.is("v:shape");
+        boolean white = false;
         if (filled) {
             fill = Colors.vml(s.attr("fillcolor"));
             if (fill == null && fillEl != null) {
                 fill = Colors.vml(fillEl.attr("color"));
             }
-            if (fill == null && s.attr("fillcolor") == null && !s.is("v:line") && s.attr("type") == null) {
+            if (fill == null && (art || s.attr("fillcolor") == null && !s.is("v:line") && s.attr("type") == null)) {
                 fill = Color.WHITE;
+                white = true;
             }
             if (fill != null && fillEl != null && fillEl.attr("opacity") != null) {
                 float o = fraction(fillEl.attr("opacity"));
                 fill = new Color(fill.getRed(), fill.getGreen(), fill.getBlue(), Math.round(Math.max(0, Math.min(1, o)) * 255));
             }
         }
-        XEl textPath = s.child("v:textpath");
-        if (textPath != null) {
-            return wordArt(textPath, fill, rot, fh, fv);
+        if (art) {
+            XEl se = s.child("v:stroke");
+            boolean lined = fill == null || white || s.attr("strokecolor") != null || s.attr("strokeweight") != null
+                    || Ooxml.flag(s.attr("stroked"), false)
+                    || se != null && (Ooxml.flag(se.attr("on"), false) || se.attr("color") != null);
+            return wordArt(textPath, fill, lined ? stroke(s) : null, rot, fh, fv);
         }
-        Stroke stroke = null;
-        boolean stroked = Ooxml.flag(s.attr("stroked"), true);
+        Stroke stroke = stroke(s);
         XEl strokeEl = s.child("v:stroke");
-        if (strokeEl != null && !Ooxml.flag(strokeEl.attr("on"), true)) {
-            stroked = false;
-        }
-        if (stroked) {
-            Color c = Colors.vml(s.attr("strokecolor"));
-            if (c == null && strokeEl != null) {
-                c = Colors.vml(strokeEl.attr("color"));
-            }
-            if (c == null) {
-                c = Color.BLACK;
-            }
-            Float weight = length(s.attr("strokeweight"));
-            stroke = Stroke.solid(weight == null ? 0.75f : Math.max(0.25f, weight), c);
-            if (strokeEl != null && strokeEl.attr("dashstyle") != null && !"solid".equals(strokeEl.attr("dashstyle"))) {
-                float sw = Math.max(0.5f, stroke.width());
-                stroke = stroke.dash(0, sw * 3, sw * 2);
-            }
-        }
         String geometry = switch (s.name) {
             case "v:oval" -> "ellipse";
             case "v:roundrect" -> "roundRect";
@@ -401,9 +408,36 @@ final class VmlReader {
                 stroke == null || strokeEl == null ? null : ends(strokeEl), null);
     }
 
-    private static Drawing.Graphic wordArt(XEl textPath, Color fill, float rot, boolean fh, boolean fv) {
+    private Stroke stroke(XEl s) {
+        Stroke stroke = null;
+        boolean stroked = Ooxml.flag(inherited(s, "stroked"), true);
+        XEl strokeEl = s.child("v:stroke");
+        if (strokeEl != null && strokeEl.attr("on") != null) {
+            stroked = Ooxml.flag(strokeEl.attr("on"), true);
+        }
+        if (stroked) {
+            Color c = Colors.vml(s.attr("strokecolor"));
+            if (c == null && strokeEl != null) {
+                c = Colors.vml(strokeEl.attr("color"));
+            }
+            if (c == null) {
+                c = Color.BLACK;
+            }
+            Float weight = length(s.attr("strokeweight"));
+            stroke = Stroke.solid(weight == null ? 0.75f : Math.max(0.25f, weight), c);
+            if (strokeEl != null && strokeEl.attr("dashstyle") != null && !"solid".equals(strokeEl.attr("dashstyle"))) {
+                float sw = Math.max(0.5f, stroke.width());
+                stroke = stroke.dash(0, sw * 3, sw * 2);
+            }
+        }
+        return stroke;
+    }
+
+    private static Drawing.Graphic wordArt(XEl textPath, Color fill, Stroke outline, float rot, boolean fh,
+            boolean fv) {
         String text = textPath.attr("string");
-        if (text == null || text.isBlank() || !Ooxml.flag(textPath.attr("on"), true) || fill == null) {
+        if (text == null || text.isBlank() || !Ooxml.flag(textPath.attr("on"), true)
+                || fill == null && outline == null) {
             return null;
         }
         Map<String, String> ts = style(textPath.attr("style"));
@@ -411,7 +445,8 @@ final class VmlReader {
         boolean bold = ts.getOrDefault("font-weight", "").startsWith("bold");
         boolean italic = "italic".equals(ts.get("font-style"));
         String flat = text.replace('\r', ' ').replace('\n', ' ').strip();
-        return new Drawing.WordArt(flat, family.isEmpty() ? "Arial" : family, bold, italic, fill, rot, fh, fv);
+        return new Drawing.WordArt(flat, family.isEmpty() ? "Arial" : family, bold, italic, fill, rot, fh, fv,
+                outline);
     }
 
     private static float[] inset(String v) {

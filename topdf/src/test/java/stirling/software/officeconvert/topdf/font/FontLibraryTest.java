@@ -81,6 +81,30 @@ class FontLibraryTest {
     }
 
     @Test
+    void aRegularRequestSkipsAStandInFamilyInstalledOnlyInBold() throws Exception {
+        Path fonts = Files.createDirectories(dir.resolve("partial"));
+        Files.write(fonts.resolve("DejaVuSansCondensed-Bold.ttf"), bold(TestFonts.renamed("DejaVu Sans Condensed")));
+        Files.write(fonts.resolve("DejaVuSans.ttf"), TestFonts.renamed("DejaVu Sans"));
+        FontLibrary lib = FontLibrary.of(List.of(fonts));
+        assertEquals("DejaVu Sans", lib.find("Tahoma", false, false).family());
+        assertEquals("DejaVu Sans Condensed", lib.find("Tahoma", true, false).family());
+    }
+
+    private static byte[] bold(byte[] ttf) {
+        java.nio.ByteBuffer b = java.nio.ByteBuffer.wrap(ttf.clone());
+        int tables = b.getShort(4) & 0xFFFF;
+        for (int i = 0; i < tables; i++) {
+            int rec = 12 + 16 * i;
+            if ("OS/2".equals(new String(ttf, rec, 4, java.nio.charset.StandardCharsets.US_ASCII))) {
+                int at = b.getInt(rec + 8);
+                b.putShort(at + 4, (short) 700);
+                b.putShort(at + 62, (short) (b.getShort(at + 62) & ~0x40 | 0x20));
+            }
+        }
+        return b.array();
+    }
+
+    @Test
     void mapsCalibriToCarlitoWhenCalibriIsAbsent() throws Exception {
         Path fonts = Files.createDirectories(dir.resolve("carlito"));
         Files.write(fonts.resolve("Carlito-Regular.ttf"), TestFonts.renamed("Carlito"));

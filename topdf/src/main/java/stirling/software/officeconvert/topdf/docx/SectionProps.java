@@ -14,6 +14,7 @@ final class SectionProps {
     float header = 36;
     float footer = 36;
     float gutter;
+    boolean rtlGutter;
     boolean topFixed;
     boolean bottomFixed;
     float tailStretch;
@@ -98,6 +99,7 @@ final class SectionProps {
                     }
                 }
                 case "w:titlePg" -> s.titlePg = Ooxml.on(k);
+                case "w:rtlGutter" -> s.rtlGutter = Ooxml.on(k);
                 case "w:headerReference" -> ref(s.headers, k);
                 case "w:footerReference" -> ref(s.footers, k);
                 case "w:pgNumType" -> {
@@ -154,7 +156,11 @@ final class SectionProps {
     }
 
     float bodyLeft() {
-        return left + gutter;
+        return rtlGutter ? left : left + gutter;
+    }
+
+    float bodyRight() {
+        return rtlGutter ? right + gutter : right;
     }
 
     float[] columnWidths() {
