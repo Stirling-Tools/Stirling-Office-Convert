@@ -8,6 +8,7 @@ import java.io.InterruptedIOException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -62,7 +63,10 @@ final class SmartArtLayout {
         STACKED,
         ROW,
         COLUMN,
-        GRID
+        GRID,
+        CHEVRON,
+        TREE,
+        SIDEWAYS_TREE
     }
 
     record Run(String text, float size, Element fill, String typeface) {}
@@ -89,6 +93,8 @@ final class SmartArtLayout {
 
         float shiftY;
 
+        boolean assistant;
+
         Point(String id) {
             this.id = id;
         }
@@ -108,7 +114,8 @@ final class SmartArtLayout {
     enum Form {
         ELLIPSE,
         ROUNDED,
-        SQUARE
+        SQUARE,
+        CHEVRON
     }
 
     record Box(float x, float y, float w, float h, Form form) {}
@@ -205,11 +212,23 @@ final class SmartArtLayout {
                 || n.startsWith("vprocess") || n.startsWith("process2")) {
             return Kind.COLUMN;
         }
+        if (n.equals("chevron1") || n.startsWith("chevron1#")) {
+            return Kind.CHEVRON;
+        }
         if (n.startsWith("process") || n.startsWith("chevron") || n.startsWith("hlist") || n.startsWith("plist")
                 || n.startsWith("hprocess")) {
             return Kind.ROW;
         }
-        return n.startsWith("default") || n.startsWith("bprocess") || n.startsWith("list") ? Kind.GRID : null;
+        if (n.startsWith("hierarchy2") || n.startsWith("hierarchy5")
+                || n.startsWith("horizontal") && n.contains("hierarchy")
+                || n.startsWith("horizontalorganizationchart")) {
+            return Kind.SIDEWAYS_TREE;
+        }
+        if (n.startsWith("orgchart") || n.startsWith("hierarchy") || n.contains("organizationchart")
+                || n.contains("organizationalchart")) {
+            return Kind.TREE;
+        }
+        return n.contains("picture") ? null : Kind.GRID;
     }
 
     static String[] relIds(XSLFGraphicFrame frame) {
@@ -255,8 +274,9 @@ final class SmartArtLayout {
             if ("doc".equals(type)) {
                 doc = id;
                 nodes.put(id, new Point(id));
-            } else if ((type.isEmpty() || "node".equals(type)) && nodes.size() < MAX_NODES) {
+            } else if ((type.isEmpty() || "node".equals(type) || "asst".equals(type)) && nodes.size() < MAX_NODES) {
                 Point p = new Point(id);
+                p.assistant = "asst".equals(type);
                 p.spPr = Dom.kid(pt, DGM, "spPr");
                 text(Dom.kid(pt, DGM, "t"), p);
                 nodes.put(id, p);
@@ -297,7 +317,9 @@ final class SmartArtLayout {
         for (Link l : links) {
             Point src = nodes.get(l.src());
             Point dest = nodes.get(l.dest());
-            if (src != null && dest != null && src != dest && placed.putIfAbsent(dest.id, true) == null) {
+            // Every other node takes one parent, so a link back to the document point is the only way to close a cycle
+            if (src != null && dest != null && src != dest && !dest.id.equals(doc)
+                    && placed.putIfAbsent(dest.id, true) == null) {
                 src.children.add(dest);
             }
         }
@@ -371,6 +393,8 @@ final class SmartArtLayout {
             ring(top, x, y, w, h);
         } else if (kind == Kind.STACKED) {
             stacked(top, x, y, w, h);
+        } else if (kind == Kind.TREE || kind == Kind.SIDEWAYS_TREE) {
+            tree(top, x, y, w, h, kind == Kind.SIDEWAYS_TREE);
         } else {
             blocks(kind, top, x, y, w, h);
         }
@@ -537,12 +561,140 @@ final class SmartArtLayout {
         nodes(top, boxes, false);
     }
 
+    private void tree(List<Point> top, float x, float y, float w, float h, boolean sideways) throws IOException {
+        List<Point> points = new ArrayList<>();
+        Map<Point, float[]> slots = new IdentityHashMap<>();
+        int[] counts = {0, 0};
+        for (Point p : top) {
+            slot(p, 0, points, slots, counts);
+        }
+        float least = 0;
+        float most = 0;
+        for (float[] s : slots.values()) {
+            least = Math.min(least, s[0]);
+            most = Math.max(most, s[0]);
+        }
+        for (float[] s : slots.values()) {
+            s[0] -= least;
+        }
+        int leaves = Math.max(1, (int) Math.ceil(most - least) + 1);
+        int levels = counts[1] + 1;
+        float along = sideways ? h : w;
+        float deep = sideways ? w : h;
+        float unit = along / (leaves + (leaves - 1) * 0.2f);
+        float level = deep / (levels + (levels - 1) * 0.5f);
+        if (sideways) {
+            unit = Math.min(unit, level * 0.6f);
+        } else {
+            level = Math.min(level, unit * 0.6f);
+        }
+        float a0 = start(along, most - least, unit);
+        float d0 = (deep - (levels * level + (levels - 1) * 0.5f * level)) / 2;
+        List<Box> boxes = new ArrayList<>();
+        Map<Point, Box> placed = new IdentityHashMap<>();
+        for (Point p : points) {
+            float[] s = slots.get(p);
+            float a = a0 + s[0] * unit * 1.2f;
+            float d = d0 + s[1] * level * 1.5f;
+            Box b = sideways ? new Box(x + d, y + a, level, unit, Form.SQUARE)
+                    : new Box(x + a, y + d, unit, level, Form.SQUARE);
+            boxes.add(b);
+            placed.put(p, b);
+        }
+        Stroke link = Stroke.solid(1, shade(scheme(STSchemeColorVal.ACCENT_1), 0.6f));
+        for (Point p : points) {
+            Box b = placed.get(p);
+            for (Point c : p.children) {
+                Box k = placed.get(c);
+                if (k == null) {
+                    continue;
+                }
+                if (c.assistant && !sideways) {
+                    canvas.line(b.x() + b.w() / 2, b.y() + b.h(), b.x() + b.w() / 2, k.y() + k.h() / 2, link);
+                    canvas.line(b.x() + b.w() / 2, k.y() + k.h() / 2, k.x() + k.w(), k.y() + k.h() / 2, link);
+                } else if (sideways) {
+                    float mid = k.x() - level * 0.25f;
+                    canvas.line(b.x() + b.w(), b.y() + b.h() / 2, mid, b.y() + b.h() / 2, link);
+                    canvas.line(mid, b.y() + b.h() / 2, mid, k.y() + k.h() / 2, link);
+                    canvas.line(mid, k.y() + k.h() / 2, k.x(), k.y() + k.h() / 2, link);
+                } else {
+                    float mid = k.y() - level * 0.25f;
+                    canvas.line(b.x() + b.w() / 2, b.y() + b.h(), b.x() + b.w() / 2, mid, link);
+                    canvas.line(b.x() + b.w() / 2, mid, k.x() + k.w() / 2, mid, link);
+                    canvas.line(k.x() + k.w() / 2, mid, k.x() + k.w() / 2, k.y(), link);
+                }
+            }
+        }
+        nodes(points, boxes, false);
+    }
+
+    static float start(float along, float span, float unit) {
+        return (along - (span * 1.2f * unit + unit)) / 2;
+    }
+
+    static float slot(Point p, int depth, List<Point> points, Map<Point, float[]> slots, int[] counts) {
+        counts[1] = Math.max(counts[1], depth);
+        List<Point> regular = new ArrayList<>();
+        List<Point> assistants = new ArrayList<>();
+        List<Point> managing = new ArrayList<>();
+        for (Point c : depth > 2 * MAX_NODES ? List.<Point>of() : p.children) {
+            (!c.assistant ? regular : c.children.isEmpty() ? assistants : managing).add(c);
+        }
+        int below = depth + (assistants.isEmpty() && managing.isEmpty() ? 1 : 2);
+        for (Point a : managing) {
+            slot(a, depth + 1, points, slots, counts);
+        }
+        int from = points.size();
+        int start = counts[0];
+        float centre;
+        if (regular.isEmpty()) {
+            centre = counts[0]++;
+        } else {
+            float first = 0;
+            float last = 0;
+            for (int i = 0; i < regular.size(); i++) {
+                float c = slot(regular.get(i), below, points, slots, counts);
+                first = i == 0 ? c : first;
+                last = c;
+            }
+            centre = (first + last) / 2;
+        }
+        float shift = start - (centre - assistants.size());
+        if (shift > 0) {
+            for (int i = from; i < points.size(); i++) {
+                slots.get(points.get(i))[0] += shift;
+            }
+            centre += shift;
+            counts[0] += (int) Math.ceil(shift);
+        }
+        for (int i = 0; i < assistants.size(); i++) {
+            Point a = assistants.get(i);
+            counts[1] = Math.max(counts[1], depth + 1);
+            points.add(a);
+            slots.put(a, new float[] {centre - 1 - i, depth + 1});
+        }
+        points.add(p);
+        slots.put(p, new float[] {centre, depth});
+        return centre;
+    }
+
     private void blocks(Kind kind, List<Point> top, float x, float y, float w, float h) throws IOException {
         if (kind == Kind.GRID) {
             nodes(top, snake(top, x, y, w, h), true);
             return;
         }
         int n = top.size();
+        if (kind == Kind.CHEVRON) {
+            float cw = w / (n - (n - 1) * 0.08f);
+            float ch = Math.min(h, cw * 0.4f);
+            float y0 = y + (h - ch) / 2;
+            List<Box> arrows = new ArrayList<>();
+            for (int i = 0; i < n; i++) {
+                arrows.add(new Box(x + i * cw * 0.92f, y0, cw, ch, Form.CHEVRON));
+            }
+            nodes(top, arrows, true);
+            return;
+        }
         int cols = kind == Kind.ROW ? n : 1;
         int rows = (n + cols - 1) / cols;
         float gap = 0.1f;
@@ -669,6 +821,17 @@ final class SmartArtLayout {
                 canvas.ellipse(b.x(), b.y(), b.w(), b.h(), paint, line);
             } else if (b.form() == Form.SQUARE) {
                 canvas.rect(b.x(), b.y(), b.w(), b.h(), paint, line);
+            } else if (b.form() == Form.CHEVRON) {
+                float d = Math.min(b.h() / 2, b.w() / 3);
+                java.awt.geom.Path2D.Float arrow = new java.awt.geom.Path2D.Float();
+                arrow.moveTo(b.x(), b.y());
+                arrow.lineTo(b.x() + b.w() - d, b.y());
+                arrow.lineTo(b.x() + b.w(), b.y() + b.h() / 2);
+                arrow.lineTo(b.x() + b.w() - d, b.y() + b.h());
+                arrow.lineTo(b.x(), b.y() + b.h());
+                arrow.lineTo(b.x() + d, b.y() + b.h() / 2);
+                arrow.closePath();
+                canvas.draw(arrow, paint, line);
             } else {
                 float r = Math.min(b.w(), b.h()) * 0.1f;
                 canvas.roundRect(b.x(), b.y(), b.w(), b.h(), r, r, paint, line);
@@ -723,6 +886,11 @@ final class SmartArtLayout {
     static float[] inner(Box b, float size) {
         if (b.form() == Form.ROUNDED) {
             return new float[] {b.x() + b.w() * 0.05f, b.y() + b.h() * 0.05f, b.w() * 0.9f, b.h() * 0.9f};
+        }
+        if (b.form() == Form.CHEVRON) {
+            float d = Math.min(b.h() / 2, b.w() / 3);
+            float m = Math.min(0.3f * size, Math.min(b.w() - 2 * d, b.h()) / 4);
+            return new float[] {b.x() + d + m, b.y() + m, b.w() - 2 * d - 2 * m, b.h() - 2 * m};
         }
         float k = b.form() == Form.ELLIPSE ? (float) Math.sqrt(0.5) : 1;
         float x = b.x() + b.w() * (1 - k) / 2;
