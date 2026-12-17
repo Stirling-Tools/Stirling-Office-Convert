@@ -205,6 +205,10 @@ final class RunXml {
         if (s.vertAlign() != 0) {
             sb.append("<w:vertAlign w:val=\"").append(s.vertAlign() > 0 ? "superscript" : "subscript").append("\"/>");
         }
+        if (Math.abs(s.rise() - base.rise()) >= 0.25f) {
+            int hp = Math.max(-3168, Math.min(3168, Math.round(s.rise() * 2f)));
+            sb.append("<w:position w:val=\"").append(hp).append("\"/>");
+        }
         if (s.lineHeight() > 0) {
             sb.append("<so:lineHeight so:val=\"").append(Xml.twips(s.lineHeight())).append("\"/>");
         }
