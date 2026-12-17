@@ -1092,6 +1092,51 @@ class HtmlLayoutTest {
     }
 
     @Test
+    void aBoxBorderIsDrawnInsideTheBoxNotAcrossItsEdge() throws IOException {
+        // a 400px border-box box with a 10px border is 400px wide outside its border, like the 400px bar above it,
+        // and its border starts below the bar instead of straddling the bar's edge
+        Laid l = lay("""
+                <!doctype html><html><head><style>body{margin:0} .bar{width:400px;height:20px;background:#ff0000}
+                .box{box-sizing:border-box;width:400px;height:60px;border:10px solid #000000}</style></head><body>
+                <div class=bar></div><div class=box></div><div class=bar></div></body></html>""");
+        BufferedImage page = l.first();
+        int barLeft = Integer.MAX_VALUE;
+        int barRight = -1;
+        int barBottom = -1;
+        for (int y = 0; y < page.getHeight() / 4 && barBottom < 0 | y <= barBottom + 1; y++) {
+            for (int x = 0; x < page.getWidth(); x++) {
+                int rgb = page.getRGB(x, y);
+                if ((rgb >> 16 & 0xFF) > 200 && (rgb >> 8 & 0xFF) < 60) {
+                    barLeft = Math.min(barLeft, x);
+                    barRight = Math.max(barRight, x);
+                    barBottom = Math.max(barBottom, y);
+                }
+            }
+        }
+        int boxLeft = -1;
+        int boxRight = -1;
+        int boxTop = -1;
+        int middle = barBottom + 22;
+        for (int x = 0; x < page.getWidth(); x++) {
+            if ((page.getRGB(x, middle) & 0xFFFFFF) < 0x404040) {
+                boxLeft = boxLeft < 0 ? x : boxLeft;
+                boxRight = x;
+            }
+        }
+        for (int y = 0; y < page.getHeight() && boxTop < 0; y++) {
+            if ((page.getRGB(barLeft + 150, y) & 0xFFFFFF) < 0x404040) {
+                boxTop = y;
+            }
+        }
+        String at = "bar " + barLeft + ".." + barRight + " bottom " + barBottom + ", box " + boxLeft + ".." + boxRight
+                + " top " + boxTop;
+        assertTrue(barRight - barLeft > 250, at);
+        assertTrue(Math.abs(boxLeft - barLeft) <= 1, at);
+        assertTrue(Math.abs(boxRight - barRight) <= 1, at);
+        assertTrue(boxTop > barBottom, at);
+    }
+
+    @Test
     void bottomPaddingOfARowSitsAboveItsBottomBorder() throws IOException {
         Laid l = lay("""
                 <html><head><style>
