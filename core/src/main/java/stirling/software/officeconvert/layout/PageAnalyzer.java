@@ -27,6 +27,8 @@ public final class PageAnalyzer {
     private static final int OUTLINED_LETTERS = 80;
     private static final float PROSE_OVER_DRAWING = 0.3f;
     private static final float OUTLINED_SHARE = 0.6f;
+    private static final float BADGE_LINES = 4f;
+    private static final int LIGHT_INK = 0xD0;
     private static final Pattern AMOUNT = Pattern.compile("[-+(]?\\$?\\d[\\d.,]*%?\\)?");
 
     private final DocStats stats;
@@ -222,7 +224,7 @@ public final class PageAnalyzer {
         List<Box> framedChoices = new ArrayList<>();
         for (Box f : FigureFinder.figures(strong, freeFills, freeRules, segments, marks, page.width(), page.height())) {
             if (!Regions.overlapsMostly(f, tableBoxes) || cellArt(f, tableBoxes)) {
-                boolean backdrop = Backdrops.isBackdrop(f, segments);
+                boolean backdrop = paleArt(f, marks, freeFills) ? Backdrops.isDrawnBackdrop(f, segments) : Backdrops.isBackdrop(f, segments);
                 Box field = backdrop ? null : framedChoice(f, choiceFields);
                 if (field != null && !framedChoices.contains(field)) {
                     framedChoices.add(field);
@@ -298,7 +300,7 @@ public final class PageAnalyzer {
             }
         }
         unfillHolders(bands, boxes, decorations, gfx);
-        List<PageLayout.TextBoxItem> furniture = placed.rows(concat(furnitureLines, sideNotes), page.width());
+        List<PageLayout.TextBoxItem> furniture = placed.rows(concat(offBadges(furnitureLines, figures), sideNotes), page.width());
         for (RotatedText.Block b : turned) {
             if (!Regions.insideAny(b.onPage().centreX(), b.onPage().centreY(), figures, 0.5f)) {
                 furniture.add(placed.turned(b, page.width(), page.height()));
@@ -550,6 +552,47 @@ public final class PageAnalyzer {
             boolean behind = fullPage ? !segments.isEmpty() : Backdrops.isBackdrop(b, segments);
             blocks.add(new PageLayout.ImageItem(img, behind));
         }
+    }
+
+    private static boolean paleArt(Box f, List<PageGraphics.VectorMark> marks, List<Fill> fills) {
+        int ink = 0;
+        for (PageGraphics.VectorMark m : marks) {
+            if (Regions.insideAny(new Box(m.x(), m.top(), m.right(), m.bottom()), List.of(f), 1f)) {
+                if (m.shading() || m.filled() && !light(m.rgb()) || m.stroked() && !light(m.strokeRgb())) {
+                    return false;
+                }
+                ink++;
+            }
+        }
+        for (Fill fill : fills) {
+            if (Regions.insideAny(Regions.of(fill), List.of(f), 1f)) {
+                if (!light(fill.rgb())) {
+                    return false;
+                }
+                ink++;
+            }
+        }
+        return ink > 0;
+    }
+
+    private static boolean light(int rgb) {
+        return ((rgb >> 16) & 0xFF) >= LIGHT_INK && ((rgb >> 8) & 0xFF) >= LIGHT_INK && (rgb & 0xFF) >= LIGHT_INK;
+    }
+
+    private static List<Line> offBadges(List<Line> lines, List<Box> figures) {
+        List<Line> kept = new ArrayList<>();
+        for (Line l : lines) {
+            List<Box> badges = figures.stream()
+                    .filter(f -> f.right() - f.x() <= BADGE_LINES * l.size && f.bottom() - f.top() <= BADGE_LINES * l.size).toList();
+            List<Word> keep = l.words.stream()
+                    .filter(w -> !Regions.insideAny(Regions.wordX(w), Regions.wordY(l), badges, 0.5f)).toList();
+            if (keep.size() == l.words.size()) {
+                kept.add(l);
+            } else if (!keep.isEmpty()) {
+                kept.add(LineGroups.fromWords(new ArrayList<>(keep)));
+            }
+        }
+        return kept;
     }
 
     private List<Line> claimWords(
