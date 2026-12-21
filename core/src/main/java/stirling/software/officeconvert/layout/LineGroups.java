@@ -28,9 +28,11 @@ final class LineGroups {
         return out;
     }
 
-    static List<Line> alignedTabs(List<Line> lines) {
-        for (Line l : lines) {
-            tabWideSpaces(l);
+    static List<Line> alignedTabs(List<Line> lines, boolean wideTabs) {
+        if (wideTabs) {
+            for (Line l : lines) {
+                tabWideSpaces(l);
+            }
         }
         List<float[]> starts = new ArrayList<>();
         for (int li = 0; li < lines.size(); li++) {

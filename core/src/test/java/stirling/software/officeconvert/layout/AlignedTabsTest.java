@@ -22,7 +22,7 @@ class AlignedTabsTest {
             lines.add(LineGroups.fromWords(List.of(word("Item", 72, baseline), word("one", 95, baseline),
                     word("Blue", 122, baseline))));
         }
-        for (Line l : LineGroups.alignedTabs(lines)) {
+        for (Line l : LineGroups.alignedTabs(lines, true)) {
             assertEquals("Item one\tBlue", l.text());
         }
     }

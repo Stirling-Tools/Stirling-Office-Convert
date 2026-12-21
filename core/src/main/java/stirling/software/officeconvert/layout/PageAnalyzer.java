@@ -38,12 +38,13 @@ public final class PageAnalyzer {
     private final boolean forms;
     private final boolean tabLeaders;
     private final boolean boxColumns;
+    private final boolean spreadsheet;
     private int noteCounter;
 
     private record Notes(List<PageLayout.Note> notes, List<ParaDraft> continuation) {}
 
     public PageAnalyzer(DocStats stats, boolean detectTables) {
-        this(stats, detectTables, false, false);
+        this(stats, detectTables, false, false, false, true);
     }
 
     public PageAnalyzer(DocStats stats, boolean detectTables, boolean forms, boolean tabLeaders) {
@@ -51,7 +52,13 @@ public final class PageAnalyzer {
     }
 
     public PageAnalyzer(DocStats stats, boolean detectTables, boolean forms, boolean tabLeaders, boolean boxColumns) {
+        this(stats, detectTables, forms, tabLeaders, boxColumns, false);
+    }
+
+    private PageAnalyzer(DocStats stats, boolean detectTables, boolean forms, boolean tabLeaders, boolean boxColumns,
+            boolean spreadsheet) {
         this.stats = stats;
+        this.spreadsheet = spreadsheet;
         this.boxColumns = boxColumns;
         this.forms = forms;
         this.tabLeaders = tabLeaders;
@@ -1057,7 +1064,7 @@ public final class PageAnalyzer {
     private PageLayout.Column column(
             float[] c, List<Line> colLines, List<PageLayout.Item> colBlocks, boolean pinPictures, float marginEdge,
             Box sheet) {
-        List<Line> lines = LineGroups.alignedTabs(LineGroups.joinRows(colLines));
+        List<Line> lines = LineGroups.alignedTabs(LineGroups.joinRows(colLines), !spreadsheet);
         List<PageLayout.Item> colItems = new ArrayList<>();
         List<ParagraphBuilder.Obstacle> obstacles = new ArrayList<>();
         PictureArranger.arrange(colBlocks, lines, colItems, obstacles, pinPictures, marginEdge, sheet, c);

@@ -66,4 +66,46 @@ class TabbedHeadingGapTest {
         assertTrue(text.contains("Division\tActivity"), text);
         assertTrue(text.contains("Amount (excl tax)"), text);
     }
+
+    @Test
+    void aSpreadsheetKeepsAFieldNumberWithItsLabel() throws Exception {
+        Path pdf = dir.resolve("fields.pdf");
+        PDType1Font bold = new PDType1Font(Standard14Fonts.FontName.HELVETICA_BOLD);
+        PDType1Font plain = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
+        String[][] rows = {{"1", "Name of the account holder", "2", "Country of residence"},
+                {"3", "Street address and house number", "4", "Postal code"},
+                {"5", "Reference number from the notice", "6", "Date of birth"}};
+        try (PDDocument doc = new PDDocument()) {
+            PDPage page = new PDPage(PDRectangle.A4);
+            doc.addPage(page);
+            try (PDPageContentStream cs = new PDPageContentStream(doc, page)) {
+                cs.beginText();
+                cs.setFont(bold, 14);
+                cs.newLineAtOffset(40, 760);
+                cs.showText("Account holder details");
+                cs.endText();
+                for (int r = 0; r < rows.length; r++) {
+                    float y = 720 - r * 30;
+                    float second = 300 + r * 25;
+                    float[] xs = {40, 40 + 16, second, second + bold.getStringWidth(rows[r][2]) / 1000f * SIZE + 9 + r};
+                    for (int c = 0; c < 4; c++) {
+                        cs.beginText();
+                        cs.setFont(c % 2 == 0 ? bold : plain, SIZE);
+                        cs.newLineAtOffset(xs[c], y);
+                        cs.showText(rows[r][c]);
+                        cs.endText();
+                    }
+                }
+            }
+            doc.save(pdf.toFile());
+        }
+        Path xlsx = dir.resolve("fields.xlsx");
+        PdfToXlsx.convert(pdf, xlsx, PdfToXlsx.Options.defaults());
+        String strings;
+        try (ZipFile zip = new ZipFile(xlsx.toFile())) {
+            strings = new String(zip.getInputStream(zip.getEntry("xl/sharedStrings.xml")).readAllBytes(), StandardCharsets.UTF_8);
+        }
+        assertTrue(strings.contains("2 Country of residence"), strings);
+        assertTrue(strings.contains("6 Date of birth"), strings);
+    }
 }
