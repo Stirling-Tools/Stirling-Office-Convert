@@ -98,7 +98,7 @@ class TextAcrossArtEdgeTest {
         for (int n = 1; n <= 3; n++) {
             String number = Integer.toString(n);
             long pictured = descriptions.stream().filter(d -> d.strip().equals(number)).count();
-            long written = runsEqualCount(xml, number) + count(text, TAGLINES[n - 1].replace(" ", "") + number);
+            long written = runsEqualCount(xml, number) + runsContainingCount(xml, TAGLINES[n - 1].replace(" ", "") + number);
             assertEquals(1, pictured + written, "page " + n + " number appears " + (pictured + written) + " times");
         }
         assertEquals(3, count(text, "Bodytextforthesection"));
@@ -194,6 +194,15 @@ class TextAcrossArtEdgeTest {
             if (m.group(1).strip().equals(value)) {
                 n++;
             }
+        }
+        return n;
+    }
+
+    private static long runsContainingCount(String xml, String part) {
+        long n = 0;
+        Matcher m = RUN.matcher(xml);
+        while (m.find()) {
+            n += count(m.group(1).replaceAll("\\s+", ""), part);
         }
         return n;
     }
