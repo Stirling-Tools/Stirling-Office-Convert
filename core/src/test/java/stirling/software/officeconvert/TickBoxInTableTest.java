@@ -67,6 +67,19 @@ class TickBoxInTableTest {
         assertEquals(1, count(xml, BOX), xml);
     }
 
+    @Test
+    void aTickBoxWithMixedSideColoursKeepsEachSideColour() throws Exception {
+        Path pdf = makePdf(true);
+        Path docx = dir.resolve("mixed.docx");
+        PdfToDocx.convert(pdf, docx, PdfToDocx.Options.defaults());
+        String xml;
+        try (ZipFile zip = new ZipFile(docx.toFile())) {
+            xml = new String(zip.getInputStream(zip.getEntry("word/document.xml")).readAllBytes(), StandardCharsets.UTF_8);
+        }
+        assertEquals(0, count(xml, BOX), xml);
+        assertEquals(1, count(xml, "<a:srgbClr val=\"FF0000\"/>"), xml);
+    }
+
     private static int count(String xml, String regex) {
         Matcher m = Pattern.compile(regex).matcher(xml);
         int n = 0;
@@ -77,7 +90,11 @@ class TickBoxInTableTest {
     }
 
     private Path makePdf() throws IOException {
-        Path pdf = dir.resolve("form.pdf");
+        return makePdf(false);
+    }
+
+    private Path makePdf(boolean mixed) throws IOException {
+        Path pdf = dir.resolve(mixed ? "mixed.pdf" : "form.pdf");
         try (PDDocument doc = new PDDocument()) {
             PDPage page = new PDPage(PDRectangle.A4);
             doc.addPage(page);
@@ -111,12 +128,22 @@ class TickBoxInTableTest {
                 cs.saveGraphicsState();
                 cs.setLineWidth(1f);
                 cs.transform(new Matrix(1, 0, 0, 1, COLS[2] + 4.6f, ROWS[1]));
-                cs.moveTo(0, 0);
-                cs.lineTo(17f, 0);
-                cs.lineTo(17f, 17f);
-                cs.lineTo(0, 17f);
-                cs.closePath();
-                cs.stroke();
+                if (mixed) {
+                    float[][] sides = {{0, 17f, 17f, 17f}, {17f, 17f, 17f, 0}, {17f, 0, 0, 0}, {0, 0, 0, 17f}};
+                    for (int k = 0; k < sides.length; k++) {
+                        cs.setStrokingColor(k == 0 ? 1f : 0f, 0f, 0f);
+                        cs.moveTo(sides[k][0], sides[k][1]);
+                        cs.lineTo(sides[k][2], sides[k][3]);
+                        cs.stroke();
+                    }
+                } else {
+                    cs.moveTo(0, 0);
+                    cs.lineTo(17f, 0);
+                    cs.lineTo(17f, 17f);
+                    cs.lineTo(0, 17f);
+                    cs.closePath();
+                    cs.stroke();
+                }
                 cs.restoreGraphicsState();
             }
             doc.save(pdf.toFile());

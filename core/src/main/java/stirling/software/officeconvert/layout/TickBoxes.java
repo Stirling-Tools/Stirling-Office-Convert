@@ -1,6 +1,8 @@
 package stirling.software.officeconvert.layout;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -20,7 +22,11 @@ final class TickBoxes {
 
     private static final float TOUCH = 0.5f;
 
+    private static final float SLACK = 0.01f;
+
     private static final int MAX_RULES = 4000;
+
+    private static final long MAX_WORK = 20_000_000L;
 
     private static final float FILLED = 0.25f;
 
@@ -42,10 +48,22 @@ final class TickBoxes {
                 (r.horizontal() ? hs : vs).add(r);
             }
         }
+        Integer[] hByPos = byPos(hs);
+        Integer[] vByPos = byPos(vs);
+        int words = 0;
+        for (Line seg : segments) {
+            words += seg.words.size();
+        }
+        long checkCost = (long) rules.size() + words + fills.size() + 1;
+        long work = 0;
         Set<Rule> used = new HashSet<>();
         for (int i = 0; i < hs.size(); i++) {
+            Polls.check(i);
             Rule top = hs.get(i);
-            for (int j = 0; j < hs.size(); j++) {
+            for (int j : within(hs, hByPos, top.pos() + MIN_SIDE - SLACK, top.pos() + MAX_SIDE + SLACK)) {
+                if (++work > MAX_WORK) {
+                    return new ArrayList<>();
+                }
                 Rule bottom = hs.get(j);
                 float h = bottom.pos() - top.pos();
                 if (j == i || h < MIN_SIDE || h > MAX_SIDE || !near(top.start(), bottom.start()) || !near(top.end(), bottom.end())) {
@@ -55,20 +73,66 @@ final class TickBoxes {
                 if (w < MIN_SIDE || w > MAX_SIDE || Math.max(w, h) > MAX_ASPECT * Math.min(w, h)) {
                     continue;
                 }
-                Rule left = side(vs, top.start(), top.pos(), bottom.pos());
-                Rule right = side(vs, top.end(), top.pos(), bottom.pos());
-                if (left == null || right == null || left == right) {
+                Rule left = side(vs, vByPos, top.start(), top.pos(), bottom.pos());
+                Rule right = side(vs, vByPos, top.end(), top.pos(), bottom.pos());
+                if (left == null || right == null || left == right || used.contains(top)) {
                     continue;
+                }
+                work += checkCost;
+                if (work > MAX_WORK) {
+                    return new ArrayList<>();
                 }
                 List<Rule> box = List.of(top, bottom, left, right);
                 Box area = new Box(left.pos(), top.pos(), right.pos(), bottom.pos());
-                if (!used.contains(top) && !holdsText(area, segments) && !filled(area, fills) && alone(box, area, rules)) {
+                if (!holdsText(area, segments) && !filled(area, fills) && alone(box, area, rules)) {
                     used.addAll(box);
                     found.add(new Tick(area, box));
                 }
             }
         }
         return found;
+    }
+
+    private static Integer[] byPos(List<Rule> rs) {
+        Integer[] order = new Integer[rs.size()];
+        for (int k = 0; k < order.length; k++) {
+            order[k] = k;
+        }
+        Arrays.sort(order, Comparator.comparingDouble(k -> rs.get(k).pos()));
+        return order;
+    }
+
+    private static int[] within(List<Rule> rs, Integer[] byPos, float lo, float hi) {
+        int a = 0;
+        int b = byPos.length;
+        while (a < b) {
+            int m = (a + b) >>> 1;
+            if (rs.get(byPos[m]).pos() < lo) {
+                a = m + 1;
+            } else {
+                b = m;
+            }
+        }
+        int end = a;
+        while (end < byPos.length && rs.get(byPos[end]).pos() <= hi) {
+            end++;
+        }
+        int[] picked = new int[end - a];
+        for (int k = a; k < end; k++) {
+            picked[k - a] = byPos[k];
+        }
+        Arrays.sort(picked);
+        return picked;
+    }
+
+    static boolean uniform(Tick t) {
+        Rule first = t.sides().getFirst();
+        for (Rule r : t.sides()) {
+            if (r.rgb() != first.rgb() || Math.abs(r.thickness() - first.thickness()) > 0.01f) {
+                return false;
+            }
+        }
+        return true;
     }
 
     static List<Rule> without(List<Rule> rules, List<Tick> ticks) {
@@ -79,7 +143,7 @@ final class TickBoxes {
         for (Tick t : ticks) {
             drop.addAll(t.sides());
         }
-        List<Rule> kept = new ArrayList<>(rules.size() - drop.size());
+        List<Rule> kept = new ArrayList<>(rules.size());
         for (Rule r : rules) {
             if (!drop.contains(r)) {
                 kept.add(r);
@@ -92,8 +156,9 @@ final class TickBoxes {
         return Math.abs(a - b) <= CORNER;
     }
 
-    private static Rule side(List<Rule> vs, float pos, float top, float bottom) {
-        for (Rule v : vs) {
+    private static Rule side(List<Rule> vs, Integer[] byPos, float pos, float top, float bottom) {
+        for (int k : within(vs, byPos, pos - CORNER - SLACK, pos + CORNER + SLACK)) {
+            Rule v = vs.get(k);
             if (near(v.pos(), pos) && near(v.start(), top) && near(v.end(), bottom)) {
                 return v;
             }
