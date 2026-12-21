@@ -31,6 +31,12 @@ final class HairlineRules {
 
     private static final float PAST_TEXT = 1.2f;
 
+    private static final float UNDER_ABOVE = 0.06f;
+
+    private static final float STRIKE_LOW = 0.12f;
+
+    private static final float STRIKE_HIGH = 0.5f;
+
     private static final float BEFORE_TEXT = 0.8f;
 
     private static final int MAX_BETWEEN = 2000;
@@ -62,8 +68,11 @@ final class HairlineRules {
             float size = 0;
             for (Glyph g : decorated) {
                 float overlap = Math.min(g.right(), b.right()) - Math.max(g.x, b.x());
-                if (overlap >= g.width * 0.5f && b.centreY() >= g.top()
-                        && b.centreY() <= g.bottom() + BELOW_TEXT * g.size) {
+                float below = b.centreY() - g.baseline;
+                boolean under = g.underline && below >= -UNDER_ABOVE * g.size
+                        && b.centreY() <= g.bottom() + BELOW_TEXT * g.size;
+                boolean strike = g.strike && -below >= STRIKE_LOW * g.size && -below <= STRIKE_HIGH * g.size;
+                if (overlap >= g.width * 0.5f && (under || strike)) {
                     left = Math.min(left, g.x);
                     right = Math.max(right, g.right());
                     size = Math.max(size, g.size);
@@ -226,10 +235,10 @@ final class HairlineRules {
         }
         float weight = horizontal ? span.height() : span.width();
         float length = horizontal ? span.width() : span.height();
-        if (length < MIN_LENGTH * weight) {
+        if (weight <= 0 || length < MIN_LENGTH * weight) {
             return;
         }
-        float w = Math.max(0.25f, weight);
+        float w = weight;
         LineShape line = horizontal
                 ? new LineShape(span.x(), span.centreY(), span.right(), span.centreY(), chain.getFirst().mark().rgb(), w, 0)
                 : new LineShape(span.centreX(), span.top(), span.centreX(), span.bottom(), chain.getFirst().mark().rgb(), w, 0);

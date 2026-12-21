@@ -222,6 +222,32 @@ class HairlineGridSlideTest {
         }
     }
 
+    @Test
+    void aRuleThinnerThanAQuarterPointKeepsItsWeight() throws Exception {
+        String slide = convert("fine-rule", cs -> {
+            heading(cs);
+            float t = 0.2f;
+            float[] cols = {70.8f, 297.36f, 523.92f};
+            float[] rows = {505f, 480f, 455f, 430f};
+            cs.setNonStrokingColor(0f);
+            for (int r = 0; r < rows.length; r++) {
+                for (int c = 0; c < cols.length; c++) {
+                    rule(cs, cols[c], rows[r], t, t);
+                    if (c + 1 < cols.length) {
+                        rule(cs, cols[c] + t, rows[r], cols[c + 1] - cols[c] - t, t);
+                    }
+                    if (r + 1 < rows.length) {
+                        rule(cs, cols[c], rows[r + 1] + t, t, rows[r] - rows[r + 1] - t);
+                    }
+                }
+            }
+        });
+        Matcher m = Pattern.compile("<p:cxnSp>(?:(?!</p:cxnSp>).)*?<a:ln w=\"(\\d+)\"[^>]*><a:solidFill><a:srgbClr val=\"000000\"",
+                Pattern.DOTALL).matcher(slide);
+        assertTrue(m.find(), slide);
+        assertEquals(Math.round(0.2f * 12700), Long.parseLong(m.group(1)), 300, slide);
+    }
+
     private interface Draw {
         void on(PDPageContentStream cs) throws IOException;
     }
