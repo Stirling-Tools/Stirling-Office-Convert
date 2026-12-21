@@ -88,19 +88,24 @@ final class Art {
 
     private record Plan(List<Run> runs, List<Piece> shapes) {}
 
-    boolean drawable(PaintOrder paint, Set<Integer> represented, float width, float height) {
+    boolean drawable(PaintOrder paint, Set<Integer> represented, Set<Integer> underText, float width, float height) {
         if (!paint.drawsShapes()) {
             return false;
         }
-        Plan plan = plan(paint, represented, true, width, height, gradients);
+        Plan plan = plan(paint, represented, underText, true, width, height, gradients);
         return !plan.shapes().isEmpty() && plan.runs().size() <= MAX_FIGURE_RUNS;
     }
 
     List<Piece> pieces(PaintOrder paint, Set<Integer> represented, int pageIndex, AffineTransform toDisplay,
             float width, float height) throws InterruptedIOException {
-        Plan plan = plan(paint, represented, paint.drawsShapes(), width, height, gradients);
+        return pieces(paint, represented, Set.of(), pageIndex, toDisplay, width, height);
+    }
+
+    List<Piece> pieces(PaintOrder paint, Set<Integer> represented, Set<Integer> underText, int pageIndex,
+            AffineTransform toDisplay, float width, float height) throws InterruptedIOException {
+        Plan plan = plan(paint, represented, underText, paint.drawsShapes(), width, height, gradients);
         if (!plan.shapes().isEmpty()) {
-            Plan raster = plan(paint, represented, false, width, height, gradients);
+            Plan raster = plan(paint, represented, underText, false, width, height, gradients);
             if (plan.runs().size() > raster.runs().size() + MAX_EXTRA_RUNS) {
                 plan = raster;
             }
@@ -133,18 +138,18 @@ final class Art {
         return out;
     }
 
-    private static Plan plan(PaintOrder paint, Set<Integer> represented, boolean shapes, float width, float height,
-            Predicate<Gradient> gradients) {
+    private static Plan plan(PaintOrder paint, Set<Integer> represented, Set<Integer> underText, boolean shapes,
+            float width, float height, Predicate<Gradient> gradients) {
         List<Run> runs = new ArrayList<>();
         List<Piece> drawn = new ArrayList<>();
         Run run = null;
         List<Mark> between = new ArrayList<>();
-        HairlineRules.Found rules = shapes ? HairlineRules.find(paint.marks(), represented) : null;
+        HairlineRules.Found rules = shapes ? HairlineRules.find(paint.marks(), represented, underText) : null;
         if (rules != null) {
             drawn.addAll(rules.pieces());
         }
         for (Mark m : paint.marks()) {
-            if (m.kind() == Kind.TEXT || represented.contains(m.order())) {
+            if (m.kind() == Kind.TEXT || represented.contains(m.order()) || underText.contains(m.order())) {
                 between.add(m);
                 continue;
             }

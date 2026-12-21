@@ -1,6 +1,7 @@
 package stirling.software.officeconvert.slides;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -8,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import stirling.software.officeconvert.extract.Glyph;
 import stirling.software.officeconvert.layout.Box;
 import stirling.software.officeconvert.slides.PaintOrder.Kind;
 import stirling.software.officeconvert.slides.PaintOrder.Mark;
@@ -22,14 +24,55 @@ final class HairlineRules {
 
     private static final float SAME_EDGE = 0.05f;
 
+    private static final float BELOW_TEXT = 0.35f;
+
+    private static final float PAST_TEXT = 1.2f;
+
+    private static final float BEFORE_TEXT = 0.8f;
+
     private HairlineRules() {}
 
     record Found(List<Art.Piece> pieces, Set<Integer> orders) {}
 
-    static Found find(List<Mark> marks, Set<Integer> represented) {
+    static Set<Integer> underText(List<Mark> marks, Collection<Glyph> glyphs) {
+        List<Glyph> decorated = new ArrayList<>();
+        for (Glyph g : glyphs) {
+            if (g.underline || g.strike) {
+                decorated.add(g);
+            }
+        }
+        Set<Integer> out = new HashSet<>();
+        if (decorated.isEmpty()) {
+            return out;
+        }
+        for (Mark m : marks) {
+            Box b = m.box();
+            if (!candidate(m) || b.height() > b.width()) {
+                continue;
+            }
+            float left = Float.MAX_VALUE;
+            float right = -Float.MAX_VALUE;
+            float size = 0;
+            for (Glyph g : decorated) {
+                float overlap = Math.min(g.right(), b.right()) - Math.max(g.x, b.x());
+                if (overlap >= g.width * 0.5f && b.centreY() >= g.top()
+                        && b.centreY() <= g.bottom() + BELOW_TEXT * g.size) {
+                    left = Math.min(left, g.x);
+                    right = Math.max(right, g.right());
+                    size = Math.max(size, g.size);
+                }
+            }
+            if (size > 0 && b.width() <= right - left + PAST_TEXT * size && b.x() >= left - BEFORE_TEXT * size) {
+                out.add(m.order());
+            }
+        }
+        return out;
+    }
+
+    static Found find(List<Mark> marks, Set<Integer> represented, Set<Integer> underText) {
         List<Mark> thin = new ArrayList<>();
         for (Mark m : marks) {
-            if (candidate(m) && !represented.contains(m.order())) {
+            if (candidate(m) && !represented.contains(m.order()) && !underText.contains(m.order())) {
                 thin.add(m);
             }
         }

@@ -67,6 +67,7 @@ final class SlideBuilder {
         final List<Placed> placed = new ArrayList<>();
         final Set<Integer> represented = new HashSet<>();
         final List<Box> textPictures = new ArrayList<>();
+        private Set<Integer> underText;
         int background = -1;
         int backgroundOrder = -1;
 
@@ -85,6 +86,13 @@ final class SlideBuilder {
 
         void addAt(SlideShape shape, double z) {
             placed.add(new Placed(shape, z, placed.size()));
+        }
+
+        Set<Integer> underText() {
+            if (underText == null) {
+                underText = HairlineRules.underText(paint.marks(), text);
+            }
+            return underText;
         }
 
         void cover(Box box) {
@@ -158,7 +166,7 @@ final class SlideBuilder {
             if (stack.backgroundOrder >= 0) {
                 hiddenByBackground(stack);
             }
-            for (Art.Piece piece : art.pieces(stack.paint, stack.represented, page.index(), toDisplay, width, height)) {
+            for (Art.Piece piece : art.pieces(stack.paint, stack.represented, stack.underText(), page.index(), toDisplay, width, height)) {
                 stack.add(piece.shape(), piece.order(), false);
             }
             for (SlideShape icon : icons) {
@@ -325,10 +333,10 @@ final class SlideBuilder {
                 shapes |= m.shape() != null || m.line() != null;
             }
         }
-        if (!shapes || !art.drawable(stack.paint, skip, width, height)) {
+        if (!shapes || !art.drawable(stack.paint, skip, stack.underText(), width, height)) {
             return false;
         }
-        for (Art.Piece piece : art.pieces(stack.paint, skip, layout.page().index(), toDisplay, width, height)) {
+        for (Art.Piece piece : art.pieces(stack.paint, skip, stack.underText(), layout.page().index(), toDisplay, width, height)) {
             stack.add(piece.shape(), piece.order(), false);
         }
         stack.cover(on);

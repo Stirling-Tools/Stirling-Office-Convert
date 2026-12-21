@@ -83,13 +83,57 @@ class HairlineGridSlideTest {
         assertTrue(lines.stream().allMatch(l -> Math.abs(l[2] - RULE * 12700) <= 300), slide);
     }
 
+    @Test
+    void aThinFilledUnderlineBelowLinkTextStaysATextUnderline() throws Exception {
+        Path pdf = dir.resolve("underlined.pdf");
+        String link = "Read the full guidance online";
+        float x = 70.8f;
+        float base = 640f;
+        float size = 9f;
+        try (PDDocument doc = new PDDocument()) {
+            PDPage page = new PDPage(PDRectangle.A4);
+            doc.addPage(page);
+            PDType1Font plain = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
+            float width = plain.getStringWidth(link) / 1000f * size;
+            try (PDPageContentStream cs = new PDPageContentStream(doc, page)) {
+                cs.beginText();
+                cs.setFont(new PDType1Font(Standard14Fonts.FontName.HELVETICA_BOLD), 16);
+                cs.newLineAtOffset(x, 720);
+                cs.showText("Further information");
+                cs.setFont(plain, 10);
+                cs.newLineAtOffset(0, -30);
+                cs.showText("These notes explain where to find the full rules and who to contact with questions.");
+                cs.endText();
+                cs.setNonStrokingColor(0f, 0f, 1f);
+                cs.beginText();
+                cs.setFont(plain, size);
+                cs.newLineAtOffset(x, base);
+                cs.showText(link);
+                cs.endText();
+                rule(cs, x, base - 1.4f, width, 0.36f);
+                cs.setNonStrokingColor(0.75f);
+                rule(cs, x, 600f, 450f, RULE);
+                rule(cs, x, 560f, 450f, RULE);
+                rule(cs, x, 520f, 450f, RULE);
+            }
+            doc.save(pdf.toFile());
+        }
+        Path out = dir.resolve("underlined.pptx");
+        PdfToPptx.convert(pdf, out, PdfToPptx.Options.defaults());
+        String slide = SlideFixtures.text(SlideFixtures.parts(Files.readAllBytes(out)), "ppt/slides/slide1.xml");
+        assertTrue(slide.contains("u=\"sng\""), slide);
+        assertEquals(0, count(slide, "<p:cxnSp>(?:(?!</p:cxnSp>).)*?0000FF"), slide);
+        assertEquals(0, count(slide, "<p:pic>"), slide);
+        assertTrue(count(slide, "<p:cxnSp>") >= 3, slide);
+    }
+
     private static void rule(PDPageContentStream cs, float x, float y, float w, float h) throws IOException {
         cs.addRect(x, y, w, h);
         cs.fill();
     }
 
     private static int count(String xml, String regex) {
-        Matcher m = Pattern.compile(regex).matcher(xml);
+        Matcher m = Pattern.compile(regex, Pattern.DOTALL).matcher(xml);
         int n = 0;
         while (m.find()) {
             n++;
