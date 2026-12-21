@@ -29,6 +29,9 @@ final class LineGroups {
     }
 
     static List<Line> alignedTabs(List<Line> lines) {
+        for (Line l : lines) {
+            tabWideSpaces(l);
+        }
         List<float[]> starts = new ArrayList<>();
         for (int li = 0; li < lines.size(); li++) {
             Line l = lines.get(li);
@@ -50,6 +53,47 @@ final class LineGroups {
         }
         return lines;
     }
+
+    private static void tabWideSpaces(Line l) {
+        int tabs = 0;
+        List<Float> spaces = new ArrayList<>();
+        for (int i = 1; i < l.words.size(); i++) {
+            if (l.gaps[i] == Line.TAB) {
+                tabs++;
+            } else if (l.gaps[i] == Line.SPACE) {
+                spaces.add(l.words.get(i).x - l.words.get(i - 1).right);
+            }
+        }
+        if (tabs < MIN_TABS) {
+            return;
+        }
+        for (int i = 1; i < l.words.size(); i++) {
+            if (l.gaps[i] != Line.SPACE) {
+                continue;
+            }
+            Word prev = l.words.get(i - 1);
+            Word w = l.words.get(i);
+            float gap = w.x - prev.right;
+            if (gap < ALIGNED_GAP_EM * Math.max(prev.size(), w.size())) {
+                continue;
+            }
+            List<Float> others = new ArrayList<>(spaces);
+            others.remove(gap);
+            if (others.isEmpty() || gap > TABBED_STANDOUT * median(others)) {
+                l.gaps[i] = Line.TAB;
+            }
+        }
+    }
+
+    private static float median(List<Float> values) {
+        List<Float> sorted = new ArrayList<>(values);
+        sorted.sort(null);
+        return sorted.get((sorted.size() - 1) / 2);
+    }
+
+    private static final int MIN_TABS = 2;
+
+    private static final float TABBED_STANDOUT = 3f;
 
     private static boolean wideSpace(Line l, int i) {
         Word prev = l.words.get(i - 1);
