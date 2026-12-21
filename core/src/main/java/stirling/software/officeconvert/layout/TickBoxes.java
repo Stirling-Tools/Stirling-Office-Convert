@@ -191,6 +191,8 @@ final class TickBoxes {
     }
 
     private static boolean alone(List<Rule> box, Box area, List<Rule> rules) {
+        boolean[] sides = new boolean[4];
+        int touched = 0;
         for (Rule r : rules) {
             if (box.contains(r)) {
                 continue;
@@ -205,6 +207,13 @@ final class TickBoxes {
             boolean onSide = r.pos() <= lo + TOUCH || r.pos() >= hi - TOUCH;
             if (!onSide || r.start() > from + TOUCH || r.end() < to - TOUCH) {
                 return false;
+            }
+            int side = (r.horizontal() ? 0 : 2) + (r.pos() <= lo + TOUCH ? 0 : 1);
+            if (!sides[side]) {
+                sides[side] = true;
+                if (++touched > 1) {
+                    return false;
+                }
             }
         }
         return true;

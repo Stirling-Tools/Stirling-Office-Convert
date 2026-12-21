@@ -50,4 +50,27 @@ class TickBoxesWorkTest {
                 new Rule(false, 60f, 100f, 110f, 0.5f, 0));
         assertTrue(TickBoxes.find(rules, List.of(), List.of()).size() == 1);
     }
+
+    @Test
+    void aBoxWithARuleRunningAlongOneSideIsStillFound() {
+        List<Rule> rules = List.of(
+                new Rule(true, 100f, 50f, 60f, 0.5f, 0),
+                new Rule(true, 110f, 50f, 60f, 0.5f, 0),
+                new Rule(false, 50f, 100f, 110f, 0.5f, 0),
+                new Rule(false, 60f, 100f, 110f, 0.5f, 0),
+                new Rule(true, 110f, 20f, 300f, 0.5f, 0));
+        assertTrue(TickBoxes.find(rules, List.of(), List.of()).size() == 1);
+    }
+
+    @Test
+    void aBoxWithRulesRunningAlongTwoSidesIsNotATickBox() {
+        List<Rule> rules = List.of(
+                new Rule(true, 100f, 50f, 60f, 0.5f, 0),
+                new Rule(true, 110f, 50f, 60f, 0.5f, 0),
+                new Rule(false, 50f, 100f, 110f, 0.5f, 0),
+                new Rule(false, 60f, 100f, 110f, 0.5f, 0),
+                new Rule(true, 100f, 20f, 300f, 0.5f, 0),
+                new Rule(true, 110f, 20f, 300f, 0.5f, 0));
+        assertTrue(TickBoxes.find(rules, List.of(), List.of()).isEmpty());
+    }
 }
