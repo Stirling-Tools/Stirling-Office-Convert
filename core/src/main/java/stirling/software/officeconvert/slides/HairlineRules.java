@@ -1,8 +1,11 @@
 package stirling.software.officeconvert.slides;
 
+import java.awt.geom.Area;
+import java.awt.geom.Rectangle2D;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -30,9 +33,13 @@ final class HairlineRules {
 
     private static final float BEFORE_TEXT = 0.8f;
 
+    private static final int MAX_BETWEEN = 2000;
+
     private HairlineRules() {}
 
     record Found(List<Art.Piece> pieces, Set<Integer> orders) {}
+
+    private record Thin(Mark mark, Box box) {}
 
     static Set<Integer> underText(List<Mark> marks, Collection<Glyph> glyphs) {
         List<Glyph> decorated = new ArrayList<>();
@@ -47,7 +54,7 @@ final class HairlineRules {
         }
         for (Mark m : marks) {
             Box b = m.box();
-            if (!candidate(m) || b.height() > b.width()) {
+            if (!plainFill(m) || Math.min(b.width(), b.height()) > MAX_WEIGHT || b.height() > b.width()) {
                 continue;
             }
             float left = Float.MAX_VALUE;
@@ -70,10 +77,15 @@ final class HairlineRules {
     }
 
     static Found find(List<Mark> marks, Set<Integer> represented, Set<Integer> underText) {
-        List<Mark> thin = new ArrayList<>();
+        List<Thin> thin = new ArrayList<>();
+        Map<Integer, Integer> rgbs = new HashMap<>();
         for (Mark m : marks) {
-            if (candidate(m) && !represented.contains(m.order()) && !underText.contains(m.order())) {
-                thin.add(m);
+            Box b = painted(m);
+            if (b != null) {
+                rgbs.put(m.order(), m.rgb());
+                if (!represented.contains(m.order()) && !underText.contains(m.order())) {
+                    thin.add(new Thin(m, b));
+                }
             }
         }
         List<Art.Piece> pieces = new ArrayList<>();
@@ -81,57 +93,128 @@ final class HairlineRules {
         if (thin.isEmpty()) {
             return new Found(pieces, orders);
         }
-        join(thin, true, pieces, orders);
-        join(thin, false, pieces, orders);
+        join(marks, rgbs, thin, true, pieces, orders);
+        join(marks, rgbs, thin, false, pieces, orders);
         return new Found(pieces, orders);
     }
 
-    private static boolean candidate(Mark m) {
-        if (m.kind() != Kind.FILL || m.outline() != PaintOrder.Outline.RECT || m.rgb() < 0 || !m.opaque() || m.blended()
-                || m.gradient() != null) {
-            return false;
-        }
-        Box b = m.box();
-        return Math.min(b.width(), b.height()) <= MAX_WEIGHT && Math.max(b.width(), b.height()) > 0;
+    private static boolean plainFill(Mark m) {
+        return m.kind() == Kind.FILL && m.outline() == PaintOrder.Outline.RECT && m.rgb() >= 0 && m.opaque()
+                && !m.blended() && m.gradient() == null;
     }
 
-    private static void join(List<Mark> thin, boolean horizontal, List<Art.Piece> pieces, Set<Integer> orders) {
-        Map<String, List<Mark>> rows = new LinkedHashMap<>();
-        for (Mark m : thin) {
-            Box b = m.box();
+    private static Box painted(Mark m) {
+        if (!plainFill(m)) {
+            return null;
+        }
+        Box b;
+        if (m.shape() != null) {
+            Area area = new Area(m.shape());
+            if (!area.isRectangular()) {
+                return null;
+            }
+            Rectangle2D r = area.getBounds2D();
+            b = new Box((float) r.getMinX(), (float) r.getMinY(), (float) r.getMaxX(), (float) r.getMaxY());
+        } else if (m.exact() != null) {
+            b = m.exact();
+        } else {
+            return null;
+        }
+        return Math.min(b.width(), b.height()) <= MAX_WEIGHT && Math.max(b.width(), b.height()) > 0 ? b : null;
+    }
+
+    private static void join(List<Mark> marks, Map<Integer, Integer> rgbs, List<Thin> thin, boolean horizontal,
+            List<Art.Piece> pieces, Set<Integer> orders) {
+        Map<String, List<Thin>> rows = new LinkedHashMap<>();
+        for (Thin t : thin) {
+            Mark m = t.mark();
+            Box b = t.box();
             if (horizontal ? b.width() < b.height() : b.height() < b.width()) {
                 continue;
             }
             float a = horizontal ? b.top() : b.x();
             float z = horizontal ? b.bottom() : b.right();
             rows.computeIfAbsent(m.rgb() + ":" + Math.round(a / SAME_EDGE) + ":" + Math.round(z / SAME_EDGE),
-                    k -> new ArrayList<>()).add(m);
+                    k -> new ArrayList<>()).add(t);
         }
-        for (List<Mark> row : rows.values()) {
-            row.sort(Comparator.comparingDouble(m -> horizontal ? m.box().x() : m.box().top()));
-            List<Mark> chain = new ArrayList<>();
+        for (List<Thin> row : rows.values()) {
+            row.sort(Comparator.comparingDouble(t -> horizontal ? t.box().x() : t.box().top()));
+            List<Thin> chain = new ArrayList<>();
             float end = Float.NEGATIVE_INFINITY;
-            for (Mark m : row) {
-                Box b = m.box();
+            Box span = null;
+            int low = Integer.MAX_VALUE;
+            int high = -1;
+            for (Thin t : row) {
+                Box b = t.box();
+                int o = t.mark().order();
                 float start = horizontal ? b.x() : b.top();
-                if (!chain.isEmpty() && start > end + TOUCH) {
+                Box grown = span == null ? b : span.union(b);
+                if (!chain.isEmpty() && (start > end + TOUCH
+                        || covered(marks, rgbs, t.mark().rgb(), grown, Math.min(low, o), Math.max(high, o)))) {
                     emit(chain, horizontal, pieces, orders);
                     chain = new ArrayList<>();
                     end = Float.NEGATIVE_INFINITY;
+                    grown = b;
+                    low = Integer.MAX_VALUE;
+                    high = -1;
                 }
-                chain.add(m);
+                chain.add(t);
+                span = grown;
+                low = Math.min(low, o);
+                high = Math.max(high, o);
                 end = Math.max(end, horizontal ? b.right() : b.bottom());
             }
             emit(chain, horizontal, pieces, orders);
         }
     }
 
-    private static void emit(List<Mark> chain, boolean horizontal, List<Art.Piece> pieces, Set<Integer> orders) {
+    private static boolean covered(List<Mark> marks, Map<Integer, Integer> rgbs, int rgb, Box span, int low, int high) {
+        if (high - low <= 1) {
+            return false;
+        }
+        int i = first(marks, low + 1);
+        int seen = 0;
+        for (; i < marks.size(); i++) {
+            Mark m = marks.get(i);
+            if (m.order() >= high) {
+                return false;
+            }
+            if (++seen > MAX_BETWEEN) {
+                return true;
+            }
+            Integer same = rgbs.get(m.order());
+            if (same != null && same == rgb) {
+                continue;
+            }
+            Box b = m.box();
+            if (b.x() < span.right() && span.x() < b.right() && b.top() < span.bottom() && span.top() < b.bottom()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static int first(List<Mark> marks, int order) {
+        int lo = 0;
+        int hi = marks.size();
+        while (lo < hi) {
+            int mid = (lo + hi) >>> 1;
+            if (marks.get(mid).order() < order) {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        return lo;
+    }
+
+    private static void emit(List<Thin> chain, boolean horizontal, List<Art.Piece> pieces, Set<Integer> orders) {
         Box span = null;
         boolean ruled = false;
         int order = -1;
-        for (Mark m : chain) {
-            Box b = m.box();
+        for (Thin t : chain) {
+            Mark m = t.mark();
+            Box b = t.box();
             span = span == null ? b : span.union(b);
             float along = horizontal ? b.width() : b.height();
             float across = horizontal ? b.height() : b.width();
@@ -148,11 +231,11 @@ final class HairlineRules {
         }
         float w = Math.max(0.25f, weight);
         LineShape line = horizontal
-                ? new LineShape(span.x(), span.centreY(), span.right(), span.centreY(), chain.getFirst().rgb(), w, 0)
-                : new LineShape(span.centreX(), span.top(), span.centreX(), span.bottom(), chain.getFirst().rgb(), w, 0);
+                ? new LineShape(span.x(), span.centreY(), span.right(), span.centreY(), chain.getFirst().mark().rgb(), w, 0)
+                : new LineShape(span.centreX(), span.top(), span.centreX(), span.bottom(), chain.getFirst().mark().rgb(), w, 0);
         pieces.add(new Art.Piece(line, order));
-        for (Mark m : chain) {
-            orders.add(m.order());
+        for (Thin t : chain) {
+            orders.add(t.mark().order());
         }
     }
 }

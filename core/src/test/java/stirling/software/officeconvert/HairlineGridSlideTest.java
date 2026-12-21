@@ -127,6 +127,131 @@ class HairlineGridSlideTest {
         assertTrue(count(slide, "<p:cxnSp>") >= 3, slide);
     }
 
+    @Test
+    void aThinRectangleThatIsBothFilledAndStrokedKeepsItsStroke() throws Exception {
+        String slide = convert("filled-and-stroked", cs -> {
+            heading(cs);
+            grid(cs, (r, c) -> {
+                if (r == 1 && c == 0) {
+                    cs.setStrokingColor(1f, 0f, 0f);
+                    cs.setLineWidth(0.3f);
+                    cs.addRect(70.8f + RULE, 480f, 297.36f - 70.8f - RULE, RULE);
+                    cs.fillAndStroke();
+                    return true;
+                }
+                return false;
+            });
+        });
+        assertEquals(1, count(slide, "<p:pic>"), slide);
+        List<long[]> lines = lines(slide);
+        assertTrue(lines.stream().noneMatch(l -> l[3] == 0 && Math.abs(l[0] - Math.round(70.8 * 12700)) <= 12700
+                && Math.abs(l[1] - Math.round((841.89 - 480) * 12700)) <= 2 * 12700), slide);
+    }
+
+    @Test
+    void aRuleSegmentPaintedBeforeCoveringArtStaysUnderIt() throws Exception {
+        String slide = convert("covered", cs -> {
+            heading(cs);
+            grid(cs, (r, c) -> {
+                if (r == 0 && c == 1) {
+                    cs.setNonStrokingColor(1f, 0f, 0f);
+                    cs.addRect(150f, 495f, 60f, 20f);
+                    cs.fill();
+                    cs.setNonStrokingColor(0f);
+                }
+                return false;
+            });
+        });
+        int line = slide.indexOf("<p:cxnSp>");
+        int picture = slide.indexOf("<p:pic>");
+        assertTrue(line > 0 && picture > line, slide);
+        long[] first = lines(slide).getFirst();
+        assertTrue(first[2] < Math.round(230 * 12700), slide);
+    }
+
+    private interface Cell {
+        boolean replace(int r, int c) throws IOException;
+    }
+
+    private static void grid(PDPageContentStream cs, Cell cell) throws IOException {
+        float[] cols = {70.8f, 297.36f, 523.92f};
+        float[] rows = {505f, 480f, 455f, 430f};
+        cs.setNonStrokingColor(0f);
+        for (int r = 0; r < rows.length; r++) {
+            float y = rows[r];
+            for (int c = 0; c < cols.length; c++) {
+                rule(cs, cols[c], y, RULE, RULE);
+                if (c + 1 < cols.length && !cell.replace(r, c)) {
+                    rule(cs, cols[c] + RULE, y, cols[c + 1] - cols[c] - RULE, RULE);
+                }
+                if (r + 1 < rows.length) {
+                    rule(cs, cols[c], rows[r + 1] + RULE, RULE, y - rows[r + 1] - RULE);
+                }
+            }
+        }
+    }
+
+    private static List<long[]> lines(String slide) {
+        List<long[]> out = new ArrayList<>();
+        Matcher m = Pattern.compile("<p:cxnSp>.*?<a:off x=\"(\\d+)\" y=\"(\\d+)\"/><a:ext cx=\"(\\d+)\" cy=\"(\\d+)\"/>",
+                Pattern.DOTALL).matcher(slide);
+        while (m.find()) {
+            out.add(new long[] {Long.parseLong(m.group(1)), Long.parseLong(m.group(2)), Long.parseLong(m.group(3)),
+                Long.parseLong(m.group(4))});
+        }
+        return out;
+    }
+
+    @Test
+    void aClippedThinFillIsDrawnNoWiderThanItsClip() throws Exception {
+        String slide = convert("clipped", cs -> {
+            heading(cs);
+            cs.saveGraphicsState();
+            cs.addRect(200f, 590f, 50f, 20f);
+            cs.clip();
+            cs.setNonStrokingColor(0f);
+            rule(cs, 100f, 600f, 300f, RULE);
+            cs.restoreGraphicsState();
+            cs.setNonStrokingColor(0.75f);
+            rule(cs, 70.8f, 560f, 450f, RULE);
+        });
+        Matcher m = Pattern.compile("<p:cxnSp>.*?<a:ext cx=\"(\\d+)\" cy=\"(\\d+)\"/>.*?val=\"000000\"", Pattern.DOTALL)
+                .matcher(slide);
+        while (m.find()) {
+            assertTrue(Long.parseLong(m.group(1)) <= Math.round(51 * 12700), slide);
+        }
+    }
+
+    private interface Draw {
+        void on(PDPageContentStream cs) throws IOException;
+    }
+
+    private String convert(String name, Draw draw) throws Exception {
+        Path pdf = dir.resolve(name + ".pdf");
+        try (PDDocument doc = new PDDocument()) {
+            PDPage page = new PDPage(PDRectangle.A4);
+            doc.addPage(page);
+            try (PDPageContentStream cs = new PDPageContentStream(doc, page)) {
+                draw.on(cs);
+            }
+            doc.save(pdf.toFile());
+        }
+        Path out = dir.resolve(name + ".pptx");
+        PdfToPptx.convert(pdf, out, PdfToPptx.Options.defaults());
+        return SlideFixtures.text(SlideFixtures.parts(Files.readAllBytes(out)), "ppt/slides/slide1.xml");
+    }
+
+    private static void heading(PDPageContentStream cs) throws IOException {
+        cs.beginText();
+        cs.setFont(new PDType1Font(Standard14Fonts.FontName.HELVETICA_BOLD), 16);
+        cs.newLineAtOffset(70.8f, 720);
+        cs.showText("Quarterly summary");
+        cs.setFont(new PDType1Font(Standard14Fonts.FontName.HELVETICA), 10);
+        cs.newLineAtOffset(0, -30);
+        cs.showText("The figures below are drawn as ruled lines and coloured blocks on the page.");
+        cs.endText();
+    }
+
     private static void rule(PDPageContentStream cs, float x, float y, float w, float h) throws IOException {
         cs.addRect(x, y, w, h);
         cs.fill();
