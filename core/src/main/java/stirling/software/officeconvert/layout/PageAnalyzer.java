@@ -197,8 +197,10 @@ public final class PageAnalyzer {
             strong.addAll(codes);
         }
         Polls.check();
+        List<TickBoxes.Tick> ticks = detectTables ? TickBoxes.find(rules, fills, segments) : List.of();
         List<TableDetection.Found> tables = detectTables
-                ? tableFinder.find(page, frame.textLeft(), frame.textRight(), segments, rules, fills, strong)
+                ? tableFinder.find(page, frame.textLeft(), frame.textRight(), segments, TickBoxes.without(rules, ticks), fills,
+                        strong)
                 : new ArrayList<>();
         tables.removeIf(t -> TableShaper.looksLikeList(t, TableShaper.assign(t, TableFinder.wordsInside(segments, t))));
         List<Line> nearTables = concat(concat(segments, furnitureLines), running);
@@ -289,6 +291,13 @@ public final class PageAnalyzer {
             if (!boxes.claimed().contains(c) && (c.line() >= 0 || c.fill() >= 0) && !Regions.insideAny(c.box(), wholeDrawings, 2f)) {
                 decorations.add(new PageLayout.Decoration(c.box(), c.fill(), c.line(), c.lineWidth(), c.rounded(), false,
                         gfx.order(c.mark())));
+            }
+        }
+        for (TickBoxes.Tick t : ticks) {
+            if (Regions.insideAny(t.box(), tableBoxes, 2f)) {
+                Rule side = t.sides().getFirst();
+                int order = t.sides().stream().mapToInt(gfx::order).min().orElse(Integer.MAX_VALUE);
+                decorations.add(new PageLayout.Decoration(t.box(), -1, side.rgb(), side.thickness(), false, false, order));
             }
         }
         for (PageGraphics.VectorMark m : marks) {
