@@ -84,6 +84,8 @@ public final class DataTables {
 
     private static final int MIN_BARS = 3;
 
+    private static final float SAME_EDGE = 2f;
+
     private static final float MIN_BAR_SIDE = 1.5f;
 
     /** How far shading may sit inside a ruling (half a line width plus a gap) and still fill the cell. */
@@ -151,6 +153,41 @@ public final class DataTables {
             return false;
         }
         return !labelsBars(g, graphics, filter.barLengthsVary);
+    }
+
+    static boolean repeatsKeptLayout(TableGrid g, List<TableGrid> page, boolean[] kept) {
+        if (!g.ruled || !hasRow(g)) {
+            return false;
+        }
+        for (int i = 0; i < page.size(); i++) {
+            TableGrid other = page.get(i);
+            if (kept[i] && other != g && other.ruled && sameColumns(g.colEdges, other.colEdges)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasRow(TableGrid g) {
+        Map<Integer, Integer> filledInRow = new HashMap<>();
+        for (TableGrid.Anchor a : g.anchors) {
+            if (a.text() != null && !a.text().text().isBlank()) {
+                filledInRow.merge(a.row(), 1, Integer::sum);
+            }
+        }
+        return filledInRow.values().stream().anyMatch(n -> n >= 2);
+    }
+
+    private static boolean sameColumns(float[] a, float[] b) {
+        if (a.length < 3 || a.length != b.length) {
+            return false;
+        }
+        for (int i = 0; i < a.length; i++) {
+            if (Math.abs(a[i] - b[i]) > SAME_EDGE) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static boolean headingsOverValues(Map<Integer, Integer> filledInRow, Map<Integer, Integer> numericInRow) {

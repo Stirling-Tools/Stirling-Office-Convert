@@ -202,14 +202,18 @@ public final class SheetBuilder {
 
     private void tableSheets(PageData page, List<Object> items) throws IOException {
         List<TableGrid> found = grids(items);
-        List<TableGrid> grids = new ArrayList<>();
+        boolean[] keep = new boolean[found.size()];
         for (int i = 0; i < found.size(); i++) {
             TableGrid g = found.get(i);
             // A table's tail on the next page can be a row or two, and judged alone it would be cut off.
             // Checked for every grid, so a title box or another table above the tail does not cost it.
             boolean continues = open != null && carriesOn(open.last, g, page);
-            if (continues || DataTables.holdsData(g, page.graphics(), settings.tableFilter())) {
-                grids.add(g);
+            keep[i] = continues || DataTables.holdsData(g, page.graphics(), settings.tableFilter());
+        }
+        List<TableGrid> grids = new ArrayList<>();
+        for (int i = 0; i < found.size(); i++) {
+            if (keep[i] || DataTables.repeatsKeptLayout(found.get(i), found, keep)) {
+                grids.add(found.get(i));
             }
         }
         for (int i = 0; i < grids.size(); i++) {
