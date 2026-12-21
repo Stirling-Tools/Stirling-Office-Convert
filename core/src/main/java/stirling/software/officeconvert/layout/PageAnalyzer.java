@@ -231,7 +231,7 @@ public final class PageAnalyzer {
         List<Box> framedChoices = new ArrayList<>();
         for (Box f : FigureFinder.figures(strong, freeFills, freeRules, segments, marks, page.width(), page.height())) {
             if (!Regions.overlapsMostly(f, tableBoxes) || cellArt(f, tableBoxes)) {
-                boolean backdrop = paleArt(f, marks, freeFills) ? Backdrops.isDrawnBackdrop(f, segments) : Backdrops.isBackdrop(f, segments);
+                boolean backdrop = paleArt(f, marks, freeFills, freeRules) ? Backdrops.isDrawnBackdrop(f, segments) : Backdrops.isBackdrop(f, segments);
                 Box field = backdrop ? null : framedChoice(f, choiceFields);
                 if (field != null && !framedChoices.contains(field)) {
                     framedChoices.add(field);
@@ -561,7 +561,12 @@ public final class PageAnalyzer {
         }
     }
 
-    private static boolean paleArt(Box f, List<PageGraphics.VectorMark> marks, List<Fill> fills) {
+    static boolean paleArt(Box f, List<PageGraphics.VectorMark> marks, List<Fill> fills, List<Rule> rules) {
+        for (Rule r : rules) {
+            if (!light(r.rgb()) && Regions.insideAny(Regions.of(r), List.of(f), 1f)) {
+                return false;
+            }
+        }
         int ink = 0;
         for (PageGraphics.VectorMark m : marks) {
             if (Regions.insideAny(new Box(m.x(), m.top(), m.right(), m.bottom()), List.of(f), 1f)) {
@@ -586,13 +591,14 @@ public final class PageAnalyzer {
         return ((rgb >> 16) & 0xFF) >= LIGHT_INK && ((rgb >> 8) & 0xFF) >= LIGHT_INK && (rgb & 0xFF) >= LIGHT_INK;
     }
 
-    private static List<Line> offBadges(List<Line> lines, List<Box> figures) {
+    static List<Line> offBadges(List<Line> lines, List<Box> figures) {
         List<Line> kept = new ArrayList<>();
         for (Line l : lines) {
             List<Box> badges = figures.stream()
                     .filter(f -> f.right() - f.x() <= BADGE_LINES * l.size && f.bottom() - f.top() <= BADGE_LINES * l.size).toList();
             List<Word> keep = l.words.stream()
-                    .filter(w -> !Regions.insideAny(Regions.wordX(w), Regions.wordY(l), badges, 0.5f)).toList();
+                    .filter(w -> !Regions.insideAny(new Box(w.x, Regions.wordY(l), w.right, Regions.wordY(l)), badges, 0.5f))
+                    .toList();
             if (keep.size() == l.words.size()) {
                 kept.add(l);
             } else if (!keep.isEmpty()) {

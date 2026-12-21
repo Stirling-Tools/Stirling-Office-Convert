@@ -97,24 +97,27 @@ class TextAcrossArtEdgeTest {
         }
         for (int n = 1; n <= 3; n++) {
             String number = Integer.toString(n);
-            boolean pictured = descriptions.stream().anyMatch(d -> d.strip().equals(number));
-            boolean written = runsEqual(xml, number) || text.matches("(?s).*(notes|newsletter|hours)" + number + ".*");
-            assertFalse(pictured && written, "page " + n + " number is both pictured and written");
+            long pictured = descriptions.stream().filter(d -> d.strip().equals(number)).count();
+            long written = runsEqualCount(xml, number) + count(text, TAGLINES[n - 1].replace(" ", "") + number);
+            assertEquals(1, pictured + written, "page " + n + " number appears " + (pictured + written) + " times");
         }
         assertEquals(3, count(text, "Bodytextforthesection"));
     }
 
     private void assertNoPictureInFrontWithWords(String xml) {
         Matcher m = ANCHOR.matcher(xml);
+        int pictures = 0;
         while (m.find()) {
             if (!m.group(2).contains("<pic:pic")) {
                 continue;
             }
+            pictures++;
             Matcher d = DESCR.matcher(m.group(2));
             String words = d.find() ? d.group(1) : "";
             assertFalse(words.matches("(?s).*\\p{L}{2,}.*"), "picture carries words that stay text: " + words);
             assertTrue(m.group(1).contains("behindDoc=\"1\""), "the arc is drawn behind the text");
         }
+        assertEquals(1, pictures, "the arc is kept as one picture");
     }
 
     private record Text(PDType1Font font, float size, float x, float baseline, String value) {}
@@ -184,14 +187,15 @@ class TextAcrossArtEdgeTest {
         return text.toString().replaceAll("\\s+", "");
     }
 
-    private static boolean runsEqual(String xml, String value) {
+    private static long runsEqualCount(String xml, String value) {
+        long n = 0;
         Matcher m = RUN.matcher(xml);
         while (m.find()) {
             if (m.group(1).strip().equals(value)) {
-                return true;
+                n++;
             }
         }
-        return false;
+        return n;
     }
 
     private static int count(String text, String part) {
