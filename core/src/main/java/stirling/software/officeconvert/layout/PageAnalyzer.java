@@ -40,12 +40,13 @@ public final class PageAnalyzer {
     private final boolean forms;
     private final boolean tabLeaders;
     private final boolean boxColumns;
+    private final boolean spreadsheet;
     private int noteCounter;
 
     private record Notes(List<PageLayout.Note> notes, List<ParaDraft> continuation) {}
 
     public PageAnalyzer(DocStats stats, boolean detectTables) {
-        this(stats, detectTables, false, false);
+        this(stats, detectTables, false, false, false, true);
     }
 
     public PageAnalyzer(DocStats stats, boolean detectTables, boolean forms, boolean tabLeaders) {
@@ -53,7 +54,13 @@ public final class PageAnalyzer {
     }
 
     public PageAnalyzer(DocStats stats, boolean detectTables, boolean forms, boolean tabLeaders, boolean boxColumns) {
+        this(stats, detectTables, forms, tabLeaders, boxColumns, false);
+    }
+
+    private PageAnalyzer(DocStats stats, boolean detectTables, boolean forms, boolean tabLeaders, boolean boxColumns,
+            boolean spreadsheet) {
         this.stats = stats;
+        this.spreadsheet = spreadsheet;
         this.boxColumns = boxColumns;
         this.forms = forms;
         this.tabLeaders = tabLeaders;
@@ -300,7 +307,7 @@ public final class PageAnalyzer {
             }
         }
         unfillHolders(bands, boxes, decorations, gfx);
-        List<PageLayout.TextBoxItem> furniture = placed.rows(concat(offBadges(furnitureLines, figures), sideNotes), page.width());
+        List<PageLayout.TextBoxItem> furniture = placed.rows(concat(spreadsheet ? furnitureLines : offBadges(furnitureLines, figures), sideNotes), page.width());
         for (RotatedText.Block b : turned) {
             if (!Regions.insideAny(b.onPage().centreX(), b.onPage().centreY(), figures, 0.5f)) {
                 furniture.add(placed.turned(b, page.width(), page.height()));
