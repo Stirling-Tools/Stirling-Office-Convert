@@ -27,6 +27,30 @@ class AlignedTabsTest {
         }
     }
 
+    @Test
+    void aWideGapPromotedOnATabbedLineStillCountsTowardAlignment() {
+        List<Line> lines = new ArrayList<>();
+        for (int row = 0; row < 3; row++) {
+            float baseline = 100 + row * 14;
+            List<Word> words = new ArrayList<>(List.of(word("Aa", 72, baseline), word("Bb", 84, baseline),
+                    word("Cc", 106, baseline), word("Dd", 118, baseline), word("Ee", 130, baseline)));
+            if (row == 0) {
+                words.add(word("Ff", 170, baseline));
+                words.add(word("Gg", 210, baseline));
+            }
+            Line l = LineGroups.fromWords(words);
+            if (row == 0) {
+                l.gaps[5] = Line.TAB;
+                l.gaps[6] = Line.TAB;
+            }
+            lines.add(l);
+        }
+        List<Line> out = LineGroups.alignedTabs(lines, true);
+        assertEquals("Aa Bb\tCc Dd Ee\tFf\tGg", out.get(0).text());
+        assertEquals("Aa Bb\tCc Dd Ee", out.get(1).text());
+        assertEquals("Aa Bb\tCc Dd Ee", out.get(2).text());
+    }
+
     private static Word word(String text, float x, float baseline) {
         List<Glyph> glyphs = new ArrayList<>();
         for (int i = 0; i < text.length(); i++) {

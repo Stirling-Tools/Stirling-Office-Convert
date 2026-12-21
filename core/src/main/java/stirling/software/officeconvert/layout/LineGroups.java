@@ -29,11 +29,6 @@ final class LineGroups {
     }
 
     static List<Line> alignedTabs(List<Line> lines, boolean wideTabs) {
-        if (wideTabs) {
-            for (Line l : lines) {
-                tabWideSpaces(l);
-            }
-        }
         List<float[]> starts = new ArrayList<>();
         for (int li = 0; li < lines.size(); li++) {
             Line l = lines.get(li);
@@ -41,6 +36,11 @@ final class LineGroups {
                 if (wideSpace(l, i)) {
                     starts.add(new float[] {l.words.get(i).x, li});
                 }
+            }
+        }
+        if (wideTabs) {
+            for (Line l : lines) {
+                tabWideSpaces(l);
             }
         }
         if (starts.size() < ALIGNED_LINES) {
