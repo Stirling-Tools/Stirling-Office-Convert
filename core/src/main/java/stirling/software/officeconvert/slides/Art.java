@@ -139,8 +139,16 @@ final class Art {
         List<Piece> drawn = new ArrayList<>();
         Run run = null;
         List<Mark> between = new ArrayList<>();
+        HairlineRules.Found rules = shapes ? HairlineRules.find(paint.marks(), represented) : null;
+        if (rules != null) {
+            drawn.addAll(rules.pieces());
+        }
         for (Mark m : paint.marks()) {
             if (m.kind() == Kind.TEXT || represented.contains(m.order())) {
+                between.add(m);
+                continue;
+            }
+            if (rules != null && rules.orders().contains(m.order())) {
                 between.add(m);
                 continue;
             }
