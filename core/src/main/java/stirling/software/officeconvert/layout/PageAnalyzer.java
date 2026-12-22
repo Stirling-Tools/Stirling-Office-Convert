@@ -206,8 +206,10 @@ public final class PageAnalyzer {
             strong.addAll(codes);
         }
         Polls.check();
+        List<TickBoxes.Tick> ticks = detectTables ? TickBoxes.find(rules, fills, segments) : List.of();
         List<TableDetection.Found> tables = detectTables
-                ? tableFinder.find(page, frame.textLeft(), frame.textRight(), segments, rules, fills, strong)
+                ? tableFinder.find(page, frame.textLeft(), frame.textRight(), segments, TickBoxes.without(rules, ticks), fills,
+                        strong)
                 : new ArrayList<>();
         tables.removeIf(t -> TableShaper.looksLikeList(t, TableShaper.assign(t, TableFinder.wordsInside(segments, t))));
         List<Line> nearTables = concat(concat(segments, furnitureLines), running);
@@ -291,13 +293,25 @@ public final class PageAnalyzer {
 
         Polls.check();
         List<PageGraphics.VectorMark> dots = marks.stream().filter(PageGraphics.VectorMark::round).toList();
+        List<TickBoxes.Tick> tableTicks = ticks.stream().filter(t -> Regions.insideAny(t.box(), tableBoxes, 2f)).toList();
         List<PageLayout.Decoration> decorations =
-                new ArrayList<>(Decorations.leftovers(withoutCellShading(freeFills, tables), freeRules, dots, drawn, tableBoxes,
-                        tinted, gfx::order));
+                new ArrayList<>(Decorations.leftovers(withoutCellShading(freeFills, tables),
+                        TickBoxes.without(freeRules, tableTicks), dots, drawn, tableBoxes, tinted, gfx::order));
         for (TextBoxFinder.Container c : containers) {
             if (!boxes.claimed().contains(c) && (c.line() >= 0 || c.fill() >= 0) && !Regions.insideAny(c.box(), wholeDrawings, 2f)) {
                 decorations.add(new PageLayout.Decoration(c.box(), c.fill(), c.line(), c.lineWidth(), c.rounded(), false,
                         gfx.order(c.mark())));
+            }
+        }
+        for (TickBoxes.Tick t : tableTicks) {
+            Rule side = t.sides().getFirst();
+            if (TickBoxes.uniform(t)) {
+                int order = t.sides().stream().mapToInt(gfx::order).min().orElse(Integer.MAX_VALUE);
+                decorations.add(new PageLayout.Decoration(t.box(), -1, side.rgb(), side.thickness(), false, false, order));
+            } else {
+                for (Rule r : t.sides()) {
+                    decorations.add(new PageLayout.Decoration(Regions.of(r), r.rgb(), -1, 0, false, false, gfx.order(r)));
+                }
             }
         }
         for (PageGraphics.VectorMark m : marks) {
