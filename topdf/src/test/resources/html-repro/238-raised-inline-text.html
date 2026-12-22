@@ -1,0 +1,10 @@
+<!doctype html><html><head><meta charset="utf-8"><style>@page{size:Letter;margin:0.75in}body{font:14px sans-serif}h1{font-size:16px;margin:0 0 6px}p.note{color:#555;font-size:11px;margin:0 0 14px} .big{font-size:48px}</style></head><body>
+<h1>Raised inline text</h1>
+<p class="note">Expected: each small mark sits raised above the baseline, about a third of the large text height, at its own smaller size.</p>
+<div class="big">
+<p>Alpha <span style="vertical-align:super;font-size:0.583em">one</span></p>
+<p>Bravo <span style="vertical-align:0.6em;font-size:0.583em">two</span></p>
+<p>Carol <span style="position:relative;top:-0.6em;font-size:0.583em">three</span></p>
+<p>Delta <sup>four</sup></p>
+</div>
+</body></html>
