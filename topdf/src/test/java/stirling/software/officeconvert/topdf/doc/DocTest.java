@@ -1,6 +1,7 @@
 package stirling.software.officeconvert.topdf.doc;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayInputStream;
@@ -54,6 +55,57 @@ class DocTest {
         try (PDDocument pdf = Loader.loadPDF(out.toFile())) {
             return new PDFTextStripper().getText(pdf);
         }
+    }
+
+    @Test
+    void tableOfContentsLinksDoNotTakeTheHyperlinkStyle() throws IOException {
+        byte[] link = Sprms.u16(0x4A30, 1);
+        byte[] doc = new WordFixture().style("Hyperlink", 0, new byte[0],
+                WordFixture.concat(Sprms.color(0x0000FF), Sprms.u8(0x2A3E, 1)))
+                .para(List.of(WordFixture.run("\u0013", Sprms.special()), WordFixture.run(" TOC \\o \"1-3\" \\h "),
+                        WordFixture.run("\u0014", Sprms.special()), WordFixture.run("\u0013", Sprms.special()),
+                        WordFixture.run(" HYPERLINK \\l \"_Toc1\" "), WordFixture.run("\u0014", Sprms.special()),
+                        WordFixture.run("Contents", link), WordFixture.run("\u0015", Sprms.special())), 0)
+                .para(List.of(WordFixture.run("\u0015", Sprms.special())), 0)
+                .para(List.of(WordFixture.run("\u0013", Sprms.special()), WordFixture.run(" HYPERLINK \\l \"_Toc1\" "),
+                        WordFixture.run("\u0014", Sprms.special()), WordFixture.run("Elsewhere", link),
+                        WordFixture.run("\u0015", Sprms.special())), 0)
+                .build();
+        String body = body(doc);
+        String toc = body.substring(body.lastIndexOf("<w:r>", body.indexOf("Contents")), body.indexOf("Contents"));
+        String other = body.substring(body.lastIndexOf("<w:r>", body.indexOf("Elsewhere")), body.indexOf("Elsewhere"));
+        assertTrue(other.contains("0000FF"), other);
+        assertTrue(!toc.contains("0000FF") && !toc.contains("w:u "), toc);
+    }
+
+    @Test
+    void tableOfContentsStylingFollowsDelimitersInsideOneRun() throws IOException {
+        byte[] link = Sprms.u16(0x4A30, 1);
+        byte[] doc = new WordFixture().style("Hyperlink", 0, new byte[0],
+                WordFixture.concat(Sprms.color(0x0000FF), Sprms.u8(0x2A3E, 1)))
+                .para(List.of(WordFixture.run("\u0013", Sprms.special()), WordFixture.run(" TOC \\o \"1-3\" \\h "),
+                        WordFixture.run("\u0014Contents", Sprms.special(), link)), 0)
+                .para(List.of(WordFixture.run("\u0015Elsewhere", Sprms.special(), link)), 0)
+                .build();
+        String body = body(doc);
+        String toc = body.substring(body.lastIndexOf("<w:r>", body.indexOf("Contents")), body.indexOf("Contents"));
+        String other = body.substring(body.lastIndexOf("<w:r>", body.indexOf("Elsewhere")), body.indexOf("Elsewhere"));
+        assertTrue(other.contains("0000FF"), other);
+        assertTrue(!toc.contains("0000FF") && !toc.contains("w:u "), toc);
+    }
+
+    @Test
+    void paragraphsWhoseMarksAreDeletedJoinTheNextLikeWordsFinalView() throws IOException {
+        byte[] deleted = Sprms.u8(0x0800, 1);
+        byte[] doc = new WordFixture().para(List.of(WordFixture.run("Gone", deleted)), 0)
+                .para(List.of(WordFixture.run("Also gone", deleted)), 0)
+                .para(List.of(WordFixture.run("start "), WordFixture.run("Joined", deleted)), 0)
+                .para("Kept").build();
+        String xml = body(doc);
+        assertEquals(1, xml.split("<w:p>", -1).length - 1, xml);
+        String text = pdfText(doc, "deleted-marks.doc");
+        assertTrue(text.contains("start Kept"), text);
+        assertFalse(text.contains("Gone"), text);
     }
 
     @Test
@@ -139,6 +191,27 @@ class DocTest {
     }
 
     @Test
+    void aDropDownFormFieldWithoutAResultShowsItsChosenEntry() throws IOException {
+        java.nio.ByteBuffer b = java.nio.ByteBuffer.allocate(200).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        b.putInt(200).putShort((short) 0x44).position(0x44);
+        b.putInt(-1).putShort((short) (2 | 1 << 2)).putShort((short) 0).putShort((short) 0);
+        b.putShort((short) 4).put("City".getBytes(java.nio.charset.StandardCharsets.UTF_16LE)).putShort((short) 0);
+        b.putShort((short) 0);
+        for (int i = 0; i < 5; i++) {
+            b.putShort((short) 0).putShort((short) 0);
+        }
+        b.putShort((short) 0xFFFF).putShort((short) 2).putShort((short) 0);
+        for (String e : new String[] {"Lyon", "Paris"}) {
+            b.putShort((short) e.length()).put(e.getBytes(java.nio.charset.StandardCharsets.UTF_16LE));
+        }
+        byte[] doc = new WordFixture().data(b.array()).para(List.of(WordFixture.run("City: "),
+                WordFixture.run("\u0013", Sprms.special(), Sprms.u32(0x6A03, 0)), WordFixture.run(" FORMDROPDOWN "),
+                WordFixture.run("\u0015", Sprms.special()), WordFixture.run(" end")), 0).build();
+        String text = pdfText(doc, "dropdown.doc");
+        assertTrue(text.contains("City: Paris end"), text);
+    }
+
+    @Test
     void fieldsWithoutAResultShowTheStoredProperties() throws IOException {
         byte[] doc = new WordFixture().title("Plan B").saved(java.util.Date.from(java.time.Instant.parse(
                 "2021-03-04T13:05:00Z"))).para(List.of(WordFixture.run("By "),
@@ -179,6 +252,16 @@ class DocTest {
         assertEquals(1, xml.split("<w:hyperlink ").length - 1, xml);
         String rels = part(doc, "word/_rels/document.xml.rels");
         assertTrue(rels.contains("https://example.com/a") && !rels.contains("passwd"), rels);
+    }
+
+    @Test
+    void theSpecialPageNumberCharacterPrintsThePageNumber() throws IOException {
+        byte[] doc = new WordFixture().para("Body")
+                .header(List.of(WordFixture.run("Page "), WordFixture.run("\u0000", Sprms.special()))).build();
+        String header = part(doc, "word/header1.xml");
+        assertTrue(header.contains("<w:pgNum/>"), header);
+        String text = pdfText(doc, "page-number.doc");
+        assertTrue(text.contains("Page 1"), text);
     }
 
     @Test
@@ -379,6 +462,20 @@ class DocTest {
             String numbering = part(doc, "word/numbering.xml");
             assertTrue(numbering.contains("<w:numFmt w:val=\"" + c[1] + "\"/>"), c[0] + ": " + numbering);
         }
+    }
+
+    @Test
+    void aStartOverrideOutsideTheValidRangeIsIgnored() throws IOException {
+        byte[][] list = Sprms.simpleList(1, "\u0000.", new byte[0], new byte[0]);
+        java.nio.ByteBuffer lfo = java.nio.ByteBuffer.allocate(4 + 16 + 4 + 8).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        lfo.putInt(1).putInt(1).putInt(0).putInt(0).put((byte) 1).put((byte) 0).put((byte) 0).put((byte) 0);
+        lfo.putInt(0).putInt(79_254_748).putInt(0x10);
+        byte[] doc = new WordFixture().lists(list[0], lfo.array())
+                .para("Introduction", Sprms.u16(0x460B, 1), Sprms.u8(0x260A, 0)).build();
+        String numbering = part(doc, "word/numbering.xml");
+        assertFalse(numbering.contains("79254748"), numbering);
+        String text = pdfText(doc, "start.doc");
+        assertTrue(text.contains("I.") && text.contains("Introduction"), text);
     }
 
     @Test

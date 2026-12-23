@@ -15,6 +15,7 @@ import org.apache.poi.hwpf.model.PropertyNode;
 import org.apache.poi.hwpf.model.StyleDescription;
 import org.apache.poi.hwpf.model.StyleSheet;
 import org.apache.poi.hwpf.sprm.ParagraphSprmUncompressor;
+import org.apache.poi.hwpf.sprm.CharacterSprmUncompressor;
 import org.apache.poi.hwpf.usermodel.CharacterProperties;
 import org.apache.poi.hwpf.usermodel.ParagraphProperties;
 
@@ -62,7 +63,7 @@ final class Source {
         }
     }
 
-    record Segment(int start, int end, CharacterProperties chp, List<Sprm> sprms) {}
+    record Segment(int start, int end, CharacterProperties chp, List<Sprm> sprms, byte[] grpprl) {}
 
     List<Segment> segments(int start, int end, int istd) {
         List<Segment> out = new ArrayList<>();
@@ -72,7 +73,7 @@ final class Source {
             CHPX x = i >= 0 && i < chpx.size() ? chpx.get(i) : null;
             if (x == null || x.getStart() > at) {
                 int stop = x == null ? end : Math.min(end, x.getStart());
-                out.add(new Segment(at, stop, styleChp(istd), characters(istd, List.of())));
+                out.add(new Segment(at, stop, styleChp(istd), characters(istd, List.of()), null));
                 at = stop;
                 continue;
             }
@@ -84,12 +85,43 @@ final class Source {
                 } catch (RuntimeException e) {
                     chp = new CharacterProperties();
                 }
-                out.add(new Segment(at, stop, chp, characters(istd, Sprm.parse(x.getGrpprl(), 0))));
+                out.add(new Segment(at, stop, chp, characters(istd, Sprm.parse(x.getGrpprl(), 0)), x.getGrpprl()));
                 at = stop;
             }
             i++;
         }
         return out;
+    }
+
+    @SuppressWarnings("deprecation")
+    Segment withoutLinkStyle(Segment seg, int istd) {
+        if (seg.grpprl() == null || styles == null) {
+            return seg;
+        }
+        List<Sprm> direct = Sprm.parse(seg.grpprl(), 0);
+        Sprm cs = Sprm.find(direct, 0x4A30);
+        if (cs == null || !hyperlinkStyle(cs.u16())) {
+            return seg;
+        }
+        List<Sprm> kept = new ArrayList<>(direct);
+        kept.removeIf(sp -> sp.opcode() == 0x4A30);
+        try {
+            CharacterProperties base = styles.getCharacterStyle(istd);
+            CharacterProperties chp = CharacterSprmUncompressor.uncompressCHP(styles,
+                    base == null ? new CharacterProperties() : base, Sprm.encode(kept), 0);
+            return new Segment(seg.start(), seg.end(), chp, characters(istd, kept), seg.grpprl());
+        } catch (RuntimeException e) {
+            return seg;
+        }
+    }
+
+    private boolean hyperlinkStyle(int istd) {
+        try {
+            StyleDescription sd = istd >= 0 && istd < styles.numStyles() ? styles.getStyleDescription(istd) : null;
+            return sd != null && "Hyperlink".equalsIgnoreCase(sd.getName());
+        } catch (RuntimeException e) {
+            return false;
+        }
     }
 
     private static <T extends PropertyNode<T>> int index(List<T> nodes, int cp) {

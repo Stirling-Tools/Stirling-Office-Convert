@@ -9,6 +9,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.file.Path;
 
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotation;
+import org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -44,6 +47,75 @@ class DocxFlowRulesTest {
             b.append(DocxDoc.p("F" + i));
         }
         return b.toString();
+    }
+
+    @Test
+    void setAndAskFieldsPrintNoResult() throws IOException {
+        String set = "<w:r><w:fldChar w:fldCharType=\"begin\"/></w:r><w:r><w:instrText> SET total 10 </w:instrText></w:r>"
+                + "<w:r><w:fldChar w:fldCharType=\"separate\"/></w:r><w:r><w:t>Hidden</w:t></w:r><w:r><w:fldChar"
+                + " w:fldCharType=\"end\"/></w:r>";
+        String ask = "<w:fldSimple w:instr=\" ASK name &quot;Your name&quot; \"><w:r><w:t>Prompt</w:t></w:r></w:fldSimple>";
+        DocxDoc.Rendered r = DocxDoc.render(dir, "setask", new DocxDoc().styles(DEFAULTS)
+                .body("<w:p><w:r><w:t xml:space=\"preserve\">Before </w:t></w:r>" + set + ask
+                        + "<w:r><w:t>After</w:t></w:r></w:p>").bytes());
+        assertTrue(r.text().contains("Before After"), r.text());
+        assertFalse(r.text().contains("Hidden") || r.text().contains("Prompt"), r.text());
+    }
+
+    @Test
+    void setResultsAcrossParagraphsStayHiddenAndKeepTheirBookmarks() throws IOException {
+        String body = "<w:p>" + run("Before ") + "<w:r><w:fldChar w:fldCharType=\"begin\"/></w:r><w:r><w:instrText>"
+                + " SET total 10 </w:instrText></w:r><w:r><w:fldChar w:fldCharType=\"separate\"/></w:r>" + run("HiddenOne")
+                + "</w:p><w:p><w:bookmarkStart w:id=\"1\" w:name=\"markOne\"/>" + run("HiddenTwo")
+                + "<w:r><w:fldChar w:fldCharType=\"end\"/></w:r>" + run("After") + "</w:p>"
+                + "<w:p><w:fldSimple w:instr=\" SET other 5 \"><w:bookmarkStart w:id=\"2\" w:name=\"markTwo\"/>"
+                + run("HiddenThree") + "<w:r><w:ruby><w:rubyPr/><w:rt>" + run("HiddenRt") + "</w:rt><w:rubyBase>"
+                + "<w:bookmarkStart w:id=\"3\" w:name=\"markRuby\"/>" + run("HiddenBase") + "</w:rubyBase></w:ruby></w:r>"
+                + "</w:fldSimple></w:p>"
+                + "<w:p><w:hyperlink w:anchor=\"markOne\">" + run("JumpOne") + "</w:hyperlink></w:p>"
+                + "<w:p><w:hyperlink w:anchor=\"markTwo\">" + run("JumpTwo") + "</w:hyperlink></w:p>"
+                + "<w:p><w:hyperlink w:anchor=\"markRuby\">" + run("JumpRuby") + "</w:hyperlink></w:p>";
+        DocxDoc.Rendered r = render("setparas", "", body);
+        assertTrue(r.text().contains("Before") && r.text().contains("After") && r.text().contains("JumpTwo"), r.text());
+        assertFalse(r.text().contains("Hidden"), r.text());
+        int links = 0;
+        try (PDDocument d = r.open()) {
+            for (PDAnnotation a : d.getPage(0).getAnnotations()) {
+                links += a instanceof PDAnnotationLink ? 1 : 0;
+            }
+        }
+        assertEquals(3, links);
+    }
+
+    @Test
+    void computedFieldsAndMathInALaterParagraphOfASetResultStayHidden() throws IOException {
+        String body = "<w:p>" + run("Before") + "<w:r><w:fldChar w:fldCharType=\"begin\"/></w:r><w:r><w:instrText>"
+                + " SET total 10 </w:instrText></w:r><w:r><w:fldChar w:fldCharType=\"separate\"/></w:r>" + run("HiddenOne")
+                + "</w:p><w:p xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\">"
+                + "<w:fldSimple w:instr=\" PAGE \"><w:bookmarkStart w:id=\"1\" w:name=\"markPage\"/>"
+                + run("9") + "</w:fldSimple><m:oMath><m:r><m:t>xyz</m:t></m:r></m:oMath>"
+                + "<w:r><w:fldChar w:fldCharType=\"end\"/></w:r>" + run("After") + "</w:p>"
+                + "<w:p><w:hyperlink w:anchor=\"markPage\">" + run("Jump") + "</w:hyperlink></w:p>";
+        DocxDoc.Rendered r = render("setcomputed", "", body);
+        assertEquals("Before After Jump", r.text().replaceAll("\\s+", " ").trim());
+        int links = 0;
+        try (PDDocument d = r.open()) {
+            for (PDAnnotation a : d.getPage(0).getAnnotations()) {
+                links += a instanceof PDAnnotationLink ? 1 : 0;
+            }
+        }
+        assertEquals(1, links);
+    }
+
+    @Test
+    void aDropDownFormFieldShowsItsChosenEntry() throws IOException {
+        String field = "<w:r><w:fldChar w:fldCharType=\"begin\"><w:ffData><w:name w:val=\"City\"/><w:enabled/><w:ddList>"
+                + "<w:result w:val=\"2\"/><w:listEntry w:val=\"Alpha\"/><w:listEntry w:val=\"Bravo\"/><w:listEntry"
+                + " w:val=\"Charlie\"/></w:ddList></w:ffData></w:fldChar></w:r><w:r><w:instrText> FORMDROPDOWN </w:instrText>"
+                + "</w:r><w:r><w:fldChar w:fldCharType=\"separate\"/></w:r><w:r/><w:r><w:fldChar w:fldCharType=\"end\"/></w:r>";
+        DocxDoc.Rendered r = DocxDoc.render(dir, "dropdown", new DocxDoc().styles(DEFAULTS)
+                .body("<w:p><w:r><w:t xml:space=\"preserve\">City: </w:t></w:r>" + field + "</w:p>").bytes());
+        assertTrue(r.text().contains("City: Charlie"), r.text());
     }
 
     @Test
