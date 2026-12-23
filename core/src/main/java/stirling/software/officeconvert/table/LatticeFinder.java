@@ -2,9 +2,12 @@ package stirling.software.officeconvert.table;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 
 import stirling.software.officeconvert.layout.Polls;
 import stirling.software.officeconvert.table.PageContent.PdfWord;
@@ -29,6 +32,10 @@ final class LatticeFinder {
 
     private static final float GUTTER_SLACK = 1f;
 
+    private static final float SIDE_GAP = 6f;
+
+    private static final float SAME_LEVEL = 1.5f;
+
     private LatticeFinder() {}
 
     record Found(DraftTable table, Box region) {}
@@ -41,7 +48,7 @@ final class LatticeFinder {
             return List.of();
         }
         List<Found> found = new ArrayList<>();
-        for (List<List<Ruling>> component : connected(hs, vs)) {
+        for (List<List<Ruling>> component : sideBySide(connected(hs, vs))) {
             Polls.check();
             List<Ruling> componentHs = component.get(0);
             List<Ruling> componentVs = component.get(1);
@@ -90,6 +97,79 @@ final class LatticeFinder {
                     .add(r);
         }
         return new ArrayList<>(byRoot.values());
+    }
+
+    private static List<List<List<Ruling>>> sideBySide(List<List<List<Ruling>>> components) {
+        int n = components.size();
+        if (n < 2) {
+            return components;
+        }
+        float[][] boxes = new float[n][];
+        float[][] levels = new float[n][];
+        for (int i = 0; i < n; i++) {
+            boxes[i] = outline(components.get(i));
+            levels[i] = levels(components.get(i).get(0));
+        }
+        UnionFind groups = new UnionFind(n);
+        for (int i = 0; i < n; i++) {
+            for (int j = i + 1; j < n; j++) {
+                float gap = Math.max(boxes[j][0] - boxes[i][2], boxes[i][0] - boxes[j][2]);
+                if (gap >= 0 && gap <= SIDE_GAP && sameLevels(levels[i], levels[j])) {
+                    groups.union(i, j);
+                }
+            }
+        }
+        Map<Integer, List<List<Ruling>>> merged = new TreeMap<>();
+        for (int i = 0; i < n; i++) {
+            List<List<Ruling>> into = merged.computeIfAbsent(groups.find(i), k -> List.of(new ArrayList<>(), new ArrayList<>()));
+            into.get(0).addAll(components.get(i).get(0));
+            into.get(1).addAll(components.get(i).get(1));
+        }
+        return new ArrayList<>(merged.values());
+    }
+
+    private static float[] outline(List<List<Ruling>> component) {
+        float[] box = {Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE};
+        for (Ruling h : component.get(0)) {
+            box[0] = Math.min(box[0], h.start());
+            box[2] = Math.max(box[2], h.end());
+            box[1] = Math.min(box[1], h.pos());
+            box[3] = Math.max(box[3], h.pos());
+        }
+        for (Ruling v : component.get(1)) {
+            box[0] = Math.min(box[0], v.pos());
+            box[2] = Math.max(box[2], v.pos());
+            box[1] = Math.min(box[1], v.start());
+            box[3] = Math.max(box[3], v.end());
+        }
+        return box;
+    }
+
+    private static float[] levels(List<Ruling> hs) {
+        float[] pos = new float[hs.size()];
+        for (int i = 0; i < pos.length; i++) {
+            pos[i] = hs.get(i).pos();
+        }
+        Arrays.sort(pos);
+        List<Float> kept = new ArrayList<>();
+        for (float p : pos) {
+            if (kept.isEmpty() || p - kept.getLast() > SAME_LEVEL) {
+                kept.add(p);
+            }
+        }
+        return toArray(kept);
+    }
+
+    private static boolean sameLevels(float[] a, float[] b) {
+        if (a.length < 2 || a.length != b.length) {
+            return false;
+        }
+        for (int i = 0; i < a.length; i++) {
+            if (Math.abs(a[i] - b[i]) > SAME_LEVEL) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static Found build(int page, List<Ruling> hs, List<Ruling> vs, List<PdfWord> words) {
@@ -307,19 +387,26 @@ final class LatticeFinder {
         if (anchors < 12 || filled * 100 >= anchors * 35) {
             return false;
         }
-        boolean[] mergedRow = new boolean[table.rows()];
+        List<Set<Long>> spans = new ArrayList<>();
+        for (int r = 0; r < table.rows(); r++) {
+            spans.add(new TreeSet<>());
+        }
         for (DraftTable.Cell cell : table.cells()) {
             if (cell.colSpan() > 1 && cell.colSpan() < table.cols()) {
-                mergedRow[cell.row()] = true;
+                spans.get(cell.row()).add((long) cell.col() << 32 | cell.colSpan());
             }
         }
+        Map<Set<Long>, Integer> patterns = new HashMap<>();
         int merged = 0;
-        for (boolean m : mergedRow) {
-            if (m) {
+        for (Set<Long> s : spans) {
+            if (!s.isEmpty()) {
                 merged++;
+                patterns.merge(s, 1, Integer::sum);
             }
         }
-        return filled * 5 < anchors || merged * 2 > table.rows();
+        int repeated = patterns.values().stream().max(Integer::compare).orElse(0);
+        boolean irregular = merged * 2 > table.rows() && repeated * 2 <= table.rows();
+        return filled * 5 < anchors || irregular;
     }
 
     private static float[] addTextGutters(float[] xs, List<PdfWord> words) {

@@ -30,9 +30,11 @@ import org.apache.pdfbox.text.PDFTextStripper;
 import org.apache.pdfbox.text.TextPosition;
 import org.apache.poi.ddf.AbstractEscherOptRecord;
 import org.apache.poi.ddf.EscherArrayProperty;
+import org.apache.poi.ddf.EscherComplexProperty;
 import org.apache.poi.ddf.EscherPropertyTypes;
 import org.apache.poi.hslf.record.SlideAtomLayout;
 import org.apache.poi.hslf.usermodel.HSLFAutoShape;
+import org.apache.poi.hslf.usermodel.HSLFBackground;
 import org.apache.poi.hslf.usermodel.HSLFFill;
 import org.apache.poi.hslf.usermodel.HSLFFreeformShape;
 import org.apache.poi.hslf.usermodel.HSLFShape;
@@ -43,12 +45,17 @@ import org.apache.poi.hslf.usermodel.HSLFTextParagraph;
 import org.apache.poi.hslf.usermodel.HSLFTextRun;
 import org.apache.poi.hslf.usermodel.HSLFTextShape;
 import org.apache.poi.poifs.filesystem.POIFSFileSystem;
+import org.apache.poi.sl.draw.DrawPaint;
+import org.apache.poi.sl.usermodel.ColorStyle;
+import org.apache.poi.sl.usermodel.PaintStyle;
 import org.apache.poi.sl.usermodel.Placeholder;
 import org.apache.poi.sl.usermodel.ShapeType;
 import org.apache.poi.util.LittleEndian;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import stirling.software.officeconvert.topdf.OfficeToPdf;
 import stirling.software.officeconvert.topdf.testing.Fixtures;
@@ -355,6 +362,117 @@ class PptSlideFixesTest {
     }
 
     @Test
+    void aShapeWhoseVerticesComeFromGuideFormulasIsDrawn() throws IOException {
+        byte[] ppt = deck(p -> {
+            HSLFSlide slide = p.createSlide();
+            HSLFAutoShape shape = new HSLFAutoShape(ShapeType.NOTCHED_CIRCULAR_ARROW);
+            shape.setAnchor(new Rectangle2D.Double(100, 100, 216, 216));
+            shape.setFillColor(Color.RED);
+            shape.setLineColor(null);
+            slide.addShape(shape);
+            AbstractEscherOptRecord opt = shape.getEscherOptRecord();
+            shape.setEscherProperty(EscherPropertyTypes.GEOMETRY__LEFT, -10800);
+            shape.setEscherProperty(EscherPropertyTypes.GEOMETRY__TOP, -10800);
+            shape.setEscherProperty(EscherPropertyTypes.GEOMETRY__RIGHT, 10800);
+            shape.setEscherProperty(EscherPropertyTypes.GEOMETRY__BOTTOM, 10800);
+            byte[] guides = new byte[6 + 2 * 8];
+            LittleEndian.putUShort(guides, 0, 2);
+            LittleEndian.putUShort(guides, 2, 2);
+            LittleEndian.putUShort(guides, 4, 8);
+            LittleEndian.putUShort(guides, 12, 5000);
+            LittleEndian.putShort(guides, 16, (short) 5000);
+            EscherComplexProperty table = new EscherComplexProperty(EscherPropertyTypes.GEOMETRY__PGUIDES, false,
+                    guides.length);
+            table.setComplexData(guides);
+            int[][] points = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+            EscherArrayProperty vertices = new EscherArrayProperty(EscherPropertyTypes.GEOMETRY__VERTICES, false, 0);
+            vertices.setNumberOfElementsInArray(points.length);
+            vertices.setNumberOfElementsInMemory(points.length);
+            vertices.setSizeOfElements(8);
+            for (int i = 0; i < points.length; i++) {
+                byte[] e = new byte[8];
+                LittleEndian.putInt(e, 0, 0x80000000 | points[i][0]);
+                LittleEndian.putInt(e, 4, 0x80000000 | points[i][1]);
+                vertices.setElement(i, e);
+            }
+            int[] path = {0x4000, 0x0003, 0x6001, 0x8000};
+            EscherArrayProperty segments = new EscherArrayProperty(EscherPropertyTypes.GEOMETRY__SEGMENTINFO, false, 0);
+            segments.setNumberOfElementsInArray(path.length);
+            segments.setNumberOfElementsInMemory(path.length);
+            segments.setSizeOfElements(2);
+            for (int i = 0; i < path.length; i++) {
+                byte[] e = new byte[2];
+                LittleEndian.putUShort(e, 0, path[i]);
+                segments.setElement(i, e);
+            }
+            opt.addEscherProperty(table);
+            opt.addEscherProperty(vertices);
+            opt.addEscherProperty(segments);
+            opt.sortProperties();
+        });
+        Path pdf = convert("guides.ppt", ppt);
+        try (PDDocument d = Loader.loadPDF(pdf.toFile())) {
+            java.awt.image.BufferedImage img = new org.apache.pdfbox.rendering.PDFRenderer(d).renderImageWithDPI(0, 72);
+            assertEquals(0xFF0000, img.getRGB(208, 208) & 0xFFFFFF);
+            assertEquals(0xFFFFFF, img.getRGB(110, 110) & 0xFFFFFF);
+        }
+    }
+
+    @Test
+    void aClockwiseGuideArcTurnsClockwiseOnThePage() throws IOException {
+        byte[] ppt = deck(p -> {
+            HSLFSlide slide = p.createSlide();
+            HSLFAutoShape shape = new HSLFAutoShape(ShapeType.NOTCHED_CIRCULAR_ARROW);
+            shape.setAnchor(new Rectangle2D.Double(100, 100, 400, 100));
+            shape.setFillColor(Color.RED);
+            shape.setLineColor(null);
+            slide.addShape(shape);
+            AbstractEscherOptRecord opt = shape.getEscherOptRecord();
+            shape.setEscherProperty(EscherPropertyTypes.GEOMETRY__RIGHT, 1000);
+            shape.setEscherProperty(EscherPropertyTypes.GEOMETRY__BOTTOM, 1000);
+            byte[] guides = new byte[6 + 8];
+            LittleEndian.putUShort(guides, 0, 1);
+            LittleEndian.putUShort(guides, 2, 1);
+            LittleEndian.putUShort(guides, 4, 8);
+            LittleEndian.putShort(guides, 8, (short) 500);
+            EscherComplexProperty table = new EscherComplexProperty(EscherPropertyTypes.GEOMETRY__PGUIDES, false,
+                    guides.length);
+            table.setComplexData(guides);
+            int[][] points = {{0, 0}, {0, 0}, {1000, 1000}, {0x80000000, 0}, {0x80000000, 1000}, {0, 1000}};
+            EscherArrayProperty vertices = new EscherArrayProperty(EscherPropertyTypes.GEOMETRY__VERTICES, false, 0);
+            vertices.setNumberOfElementsInArray(points.length);
+            vertices.setNumberOfElementsInMemory(points.length);
+            vertices.setSizeOfElements(8);
+            for (int i = 0; i < points.length; i++) {
+                byte[] e = new byte[8];
+                LittleEndian.putInt(e, 0, points[i][0]);
+                LittleEndian.putInt(e, 4, points[i][1]);
+                vertices.setElement(i, e);
+            }
+            int[] path = {0x4000, 0xA504, 0x0001, 0x6001, 0x8000};
+            EscherArrayProperty segments = new EscherArrayProperty(EscherPropertyTypes.GEOMETRY__SEGMENTINFO, false, 0);
+            segments.setNumberOfElementsInArray(path.length);
+            segments.setNumberOfElementsInMemory(path.length);
+            segments.setSizeOfElements(2);
+            for (int i = 0; i < path.length; i++) {
+                byte[] e = new byte[2];
+                LittleEndian.putUShort(e, 0, path[i]);
+                segments.setElement(i, e);
+            }
+            opt.addEscherProperty(table);
+            opt.addEscherProperty(vertices);
+            opt.addEscherProperty(segments);
+            opt.sortProperties();
+        });
+        Path pdf = convert("guide-arc.ppt", ppt);
+        try (PDDocument d = Loader.loadPDF(pdf.toFile())) {
+            java.awt.image.BufferedImage img = new org.apache.pdfbox.rendering.PDFRenderer(d).renderImageWithDPI(0, 72);
+            assertEquals(0xFF0000, img.getRGB(460, 150) & 0xFFFFFF);
+            assertEquals(0xFF0000, img.getRGB(140, 150) & 0xFFFFFF);
+        }
+    }
+
+    @Test
     void aFreeformWithNoGeometryBoxAndCountedSegmentsIsDrawn() throws IOException {
         byte[] ppt = deck(p -> {
             HSLFSlide slide = p.createSlide();
@@ -504,6 +622,92 @@ class PptSlideFixesTest {
                 Color c = new Color(img.getRGB(90 + 130 * i, 350));
                 assertTrue(c.getRed() + c.getGreen() + c.getBlue() > 150, types[i] + " " + c);
             }
+        }
+    }
+
+    @Test
+    void aMasterBackgroundShadeColourTableIsTurnedOnce() throws IOException {
+        byte[] ppt = deck(p -> {
+            p.createSlide();
+            HSLFBackground bg = p.getSlideMasters().get(0).getBackground();
+            HSLFFill f = bg.getFill();
+            f.setFillType(7);
+            f.setForegroundColor(Color.RED);
+            f.setBackgroundColor(Color.BLUE);
+            bg.setEscherProperty(EscherPropertyTypes.FILL__FOCUS, 100);
+            EscherArrayProperty table = new EscherArrayProperty(EscherPropertyTypes.FILL__SHADECOLORS, true, 0);
+            table.setNumberOfElementsInArray(2);
+            table.setNumberOfElementsInMemory(2);
+            table.setSizeOfElements(8);
+            int[][] entries = {{0x0000FF, 0}, {0xFF0000, 0x10000}};
+            for (int i = 0; i < entries.length; i++) {
+                byte[] e = new byte[8];
+                LittleEndian.putInt(e, 0, entries[i][0]);
+                LittleEndian.putInt(e, 4, entries[i][1]);
+                table.setElement(i, e);
+            }
+            bg.getEscherOptRecord().addEscherProperty(table);
+            bg.getEscherOptRecord().sortProperties();
+        });
+        Path pdf = convert("master-table.ppt", ppt);
+        try (PDDocument d = Loader.loadPDF(pdf.toFile())) {
+            java.awt.image.BufferedImage img = new org.apache.pdfbox.rendering.PDFRenderer(d).renderImageWithDPI(0, 72);
+            Color top = new Color(img.getRGB(360, 5));
+            Color bottom = new Color(img.getRGB(360, 535));
+            assertTrue(top.getRed() > top.getBlue() && bottom.getBlue() > bottom.getRed(), top + " " + bottom);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {4, 7})
+    void aFullFocusShadeColourTableKeepsItsStopPositions(int fillType) throws IOException {
+        byte[] ppt = deck(p -> {
+            HSLFSlide slide = p.createSlide();
+            HSLFAutoShape r = new HSLFAutoShape(ShapeType.RECT);
+            r.setAnchor(new Rectangle2D.Double(100, 100, 400, 200));
+            r.setLineColor(null);
+            HSLFFill f = r.getFill();
+            f.setFillType(fillType);
+            f.setForegroundColor(Color.RED);
+            f.setBackgroundColor(Color.BLUE);
+            r.setEscherProperty(EscherPropertyTypes.FILL__FOCUS, 100);
+            EscherArrayProperty table = new EscherArrayProperty(EscherPropertyTypes.FILL__SHADECOLORS, true, 0);
+            table.setNumberOfElementsInArray(3);
+            table.setNumberOfElementsInMemory(3);
+            table.setSizeOfElements(8);
+            int[][] entries = {{0x0000FF, 0}, {0x00FF00, 0x4000}, {0xFF0000, 0x10000}}; // red, green, blue
+            for (int i = 0; i < entries.length; i++) {
+                byte[] e = new byte[8];
+                LittleEndian.putInt(e, 0, entries[i][0]);
+                LittleEndian.putInt(e, 4, entries[i][1]);
+                table.setElement(i, e);
+            }
+            r.getEscherOptRecord().addEscherProperty(table);
+            r.getEscherOptRecord().sortProperties();
+            slide.addShape(r);
+        });
+        try (HSLFSlideShow show = new HSLFSlideShow(new ByteArrayInputStream(ppt))) {
+            ShadeTables.apply(show);
+            HSLFAutoShape shape = (HSLFAutoShape) show.getSlides().get(0).getShapes().get(0);
+            PaintStyle.GradientPaint paint = (PaintStyle.GradientPaint) shape.getFillStyle().getPaint();
+            List<Color> colours = new ArrayList<>();
+            for (ColorStyle c : paint.getGradientColors()) {
+                colours.add(DrawPaint.applyColorTransform(c));
+            }
+            assertEquals(List.of(Color.RED, Color.GREEN, Color.BLUE), colours);
+            float[] fractions = paint.getGradientFractions();
+            assertEquals(3, fractions.length);
+            assertEquals(0f, fractions[0], 1e-4f);
+            assertEquals(0.25f, fractions[1], 1e-4f);
+            assertEquals(1f, fractions[2], 1e-4f);
+        }
+        Path pdf = convert("shade-table-" + fillType + ".ppt", ppt);
+        try (PDDocument d = Loader.loadPDF(pdf.toFile())) {
+            java.awt.image.BufferedImage img = new org.apache.pdfbox.rendering.PDFRenderer(d).renderImageWithDPI(0, 72);
+            Color top = new Color(img.getRGB(300, 110));
+            Color bottom = new Color(img.getRGB(300, 294));
+            assertTrue(top.getGreen() > 200 && top.getRed() < 40, "top " + top);
+            assertTrue(bottom.getBlue() > bottom.getGreen() && bottom.getRed() < 40, "bottom " + bottom);
         }
     }
 

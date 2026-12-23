@@ -164,7 +164,8 @@ public final class Main {
         PdfToPptx.Options slides = new PdfToPptx.Options(a.first(), a.last(), a.tables(), a.dpi(), a.password(),
                 a.pictureFallback(), a.pictures());
         PdfToXlsx.Options books = PdfToXlsx.Options.defaults().withPages(a.first(), a.last()).withTables(a.tables())
-                .withPassword(a.password()).withSheets(a.sheets()).withTextFallback(a.pictureFallback());
+                .withPassword(a.password()).withSheets(a.sheets()).withTableFilter(a.tableFilter())
+                .withTextFallback(a.pictureFallback());
         return new OutputFormat.Settings(document, slides, books, a.ebook());
     }
 
@@ -521,7 +522,8 @@ public final class Main {
     private static void usage() {
         System.out.println(
                 "Usage: office-convert <in.pdf|dir>... [-o out.docx|dir] [--format ext] [--sheets page|table|single]"
-                        + " [--pages a-b] [--no-tables] [--dpi n] [--password p] [--picture-fallback]"
+                        + " [--table-filter strict|balanced|lenient] [--pages a-b] [--no-tables] [--dpi n]"
+                        + " [--password p] [--picture-fallback]"
                         + " [--pictures compact|lossless] [--no-chapters] [--device tablet|kindle] [--overwrite] [-q]"
                         + System.lineSeparator()
                         + "       office-convert <in.docx|in.pptx|in.xlsx|in.doc|in.rtf|in.xls|in.ppt|in.odt|in.ods|in.odp|in.txt|in.csv|in.html|in.json|dir>..."
@@ -555,7 +557,9 @@ public final class Main {
                         + " .stw .sxc .stc .sxi .sti .sxd .std), SYLK, DIF and dBASE tables (.slk .dif .dbf), Lotus 1-2-3"
                         + " worksheets (.wk1 .wks .wk3 .wk4 .123), Apple iWork"
                         + " files, Publisher publications and Visio 2003-2010 drawings from their preview (.pages .numbers"
-                        + " .key .pub .vsd .vss .vst .vsw), XPS and OpenXPS documents (.xps .oxps), plain text (.txt .text .log .asc) and comma or"
+                        + " .key .pub .vsd .vss .vst .vsw), XPS and OpenXPS documents (.xps .oxps), OFD documents (.ofd), UOF 1.0 files (.uof .uot .uos .uop),"
+                        + " WPS Office files (.wps .wpt .et .ett .dps .dpt), Photoshop images (.psd .psb), SVG drawings"
+                        + " (.svg .svgz), plain text (.txt .text .log .asc) and comma or"
                         + " tab separated tables (.csv .tsv .tab), HTML (.html .htm .xhtml), Markdown (.md .markdown), e-mail (.eml .msg), web archives (.mht .mhtml) and the JSON this tool writes (.json) convert to PDF; --password opens a protected one. A folder converts its PDFs, Office files and eBooks,"
                         + " and its .zip files with --allow-packages; --format pdf takes all but its PDFs, and its text, HTML, Markdown and JSON files too. Nothing a document"
                         + " links to is fetched and no macro, field or formula is run. A .zip of an HTML page converts only"

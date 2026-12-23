@@ -11,6 +11,7 @@ import java.util.ListIterator;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 import stirling.software.officeconvert.extract.Glyph;
 import stirling.software.officeconvert.extract.PageData;
@@ -25,6 +26,10 @@ public final class PageAnalyzer {
 
     private static final int OUTLINED_LETTERS = 80;
     private static final float PROSE_OVER_DRAWING = 0.3f;
+    private static final float OUTLINED_SHARE = 0.6f;
+    private static final float BADGE_LINES = 4f;
+    private static final int LIGHT_INK = 0xD0;
+    private static final Pattern AMOUNT = Pattern.compile("[-+(]?\\$?\\d[\\d.,]*%?\\)?");
 
     private final DocStats stats;
     private final ParagraphBuilder paragraphs;
@@ -35,12 +40,13 @@ public final class PageAnalyzer {
     private final boolean forms;
     private final boolean tabLeaders;
     private final boolean boxColumns;
+    private final boolean spreadsheet;
     private int noteCounter;
 
     private record Notes(List<PageLayout.Note> notes, List<ParaDraft> continuation) {}
 
     public PageAnalyzer(DocStats stats, boolean detectTables) {
-        this(stats, detectTables, false, false);
+        this(stats, detectTables, false, false, false, true);
     }
 
     public PageAnalyzer(DocStats stats, boolean detectTables, boolean forms, boolean tabLeaders) {
@@ -48,7 +54,13 @@ public final class PageAnalyzer {
     }
 
     public PageAnalyzer(DocStats stats, boolean detectTables, boolean forms, boolean tabLeaders, boolean boxColumns) {
+        this(stats, detectTables, forms, tabLeaders, boxColumns, false);
+    }
+
+    private PageAnalyzer(DocStats stats, boolean detectTables, boolean forms, boolean tabLeaders, boolean boxColumns,
+            boolean spreadsheet) {
         this.stats = stats;
+        this.spreadsheet = spreadsheet;
         this.boxColumns = boxColumns;
         this.forms = forms;
         this.tabLeaders = tabLeaders;
@@ -92,7 +104,8 @@ public final class PageAnalyzer {
         }
         LinkMarker.mark(glyphs, page.links());
         List<Line> segments = new ArrayList<>(LineBuilder.build(glyphs));
-        segments.removeIf(s -> stats.headerFooter.match(page, s) != null);
+        List<Line> running = segments.stream().filter(s -> stats.headerFooter.match(page, s) != null).toList();
+        segments.removeAll(running);
         List<Line> furnitureLines = new ArrayList<>(stats.headerFooter.furniture(page, segments));
         float flowBottom = stats.frame(page.width(), page.height()).flowBottom(page.height());
         furnitureLines.addAll(PlacedText.belowFlow(segments, furnitureLines, flowBottom));
@@ -159,7 +172,12 @@ public final class PageAnalyzer {
         }
         Polls.check();
         List<Box> strong = new ArrayList<>(MathFinder.displayMath(segments, stats.bodySize));
-        for (Box b : FigureFinder.strongRegions(unused(art, usedMarks), page.width(), page.height())) {
+        List<PageGraphics.VectorMark> unusedArt = unused(art, usedMarks);
+        List<Box> rowOutlines = unusedArt.stream().filter(m -> outlinesALine(m, segments))
+                .map(m -> new Box(m.x(), m.top(), m.right(), m.bottom())).toList();
+        List<PageGraphics.VectorMark> loose = unusedArt.stream()
+                .filter(m -> !Regions.insideAny(new Box(m.x(), m.top(), m.right(), m.bottom()), rowOutlines, 1f)).toList();
+        for (Box b : FigureFinder.strongRegions(loose, page.width(), page.height())) {
             if (!FigureFinder.isProse(b, segments)) {
                 strong.add(b);
             }
@@ -188,10 +206,15 @@ public final class PageAnalyzer {
             strong.addAll(codes);
         }
         Polls.check();
+        List<TickBoxes.Tick> ticks = detectTables ? TickBoxes.find(rules, fills, segments) : List.of();
         List<TableDetection.Found> tables = detectTables
-                ? tableFinder.find(page, frame.textLeft(), frame.textRight(), segments, rules, fills, strong)
+                ? tableFinder.find(page, frame.textLeft(), frame.textRight(), segments, TickBoxes.without(rules, ticks), fills,
+                        strong)
                 : new ArrayList<>();
         tables.removeIf(t -> TableShaper.looksLikeList(t, TableShaper.assign(t, TableFinder.wordsInside(segments, t))));
+        List<Line> nearTables = concat(concat(segments, furnitureLines), running);
+        tables.replaceAll(t -> t.ruled() ? t
+                : TableShaper.foldHeaderColumns(TableShaper.settledUnder(t, segments, nearTables), segments));
         if (detectTables) {
             addKeyValueTables(tables, segments, frame);
         }
@@ -210,7 +233,7 @@ public final class PageAnalyzer {
         List<Box> framedChoices = new ArrayList<>();
         for (Box f : FigureFinder.figures(strong, freeFills, freeRules, segments, marks, page.width(), page.height())) {
             if (!Regions.overlapsMostly(f, tableBoxes) || cellArt(f, tableBoxes)) {
-                boolean backdrop = Backdrops.isBackdrop(f, segments);
+                boolean backdrop = paleArt(f, marks, freeFills, freeRules) ? Backdrops.isDrawnBackdrop(f, segments) : Backdrops.isBackdrop(f, segments);
                 Box field = backdrop ? null : framedChoice(f, choiceFields);
                 if (field != null && !framedChoices.contains(field)) {
                     framedChoices.add(field);
@@ -270,13 +293,25 @@ public final class PageAnalyzer {
 
         Polls.check();
         List<PageGraphics.VectorMark> dots = marks.stream().filter(PageGraphics.VectorMark::round).toList();
+        List<TickBoxes.Tick> tableTicks = ticks.stream().filter(t -> Regions.insideAny(t.box(), tableBoxes, 2f)).toList();
         List<PageLayout.Decoration> decorations =
-                new ArrayList<>(Decorations.leftovers(withoutCellShading(freeFills, tables), freeRules, dots, drawn, tableBoxes,
-                        tinted, gfx::order));
+                new ArrayList<>(Decorations.leftovers(withoutCellShading(freeFills, tables),
+                        TickBoxes.without(freeRules, tableTicks), dots, drawn, tableBoxes, tinted, gfx::order));
         for (TextBoxFinder.Container c : containers) {
             if (!boxes.claimed().contains(c) && (c.line() >= 0 || c.fill() >= 0) && !Regions.insideAny(c.box(), wholeDrawings, 2f)) {
                 decorations.add(new PageLayout.Decoration(c.box(), c.fill(), c.line(), c.lineWidth(), c.rounded(), false,
                         gfx.order(c.mark())));
+            }
+        }
+        for (TickBoxes.Tick t : tableTicks) {
+            Rule side = t.sides().getFirst();
+            if (TickBoxes.uniform(t)) {
+                int order = t.sides().stream().mapToInt(gfx::order).min().orElse(Integer.MAX_VALUE);
+                decorations.add(new PageLayout.Decoration(t.box(), -1, side.rgb(), side.thickness(), false, false, order));
+            } else {
+                for (Rule r : t.sides()) {
+                    decorations.add(new PageLayout.Decoration(Regions.of(r), r.rgb(), -1, 0, false, false, gfx.order(r)));
+                }
             }
         }
         for (PageGraphics.VectorMark m : marks) {
@@ -286,7 +321,7 @@ public final class PageAnalyzer {
             }
         }
         unfillHolders(bands, boxes, decorations, gfx);
-        List<PageLayout.TextBoxItem> furniture = placed.rows(concat(furnitureLines, sideNotes), page.width());
+        List<PageLayout.TextBoxItem> furniture = placed.rows(concat(spreadsheet ? furnitureLines : offBadges(furnitureLines, figures), sideNotes), page.width());
         for (RotatedText.Block b : turned) {
             if (!Regions.insideAny(b.onPage().centreX(), b.onPage().centreY(), figures, 0.5f)) {
                 furniture.add(placed.turned(b, page.width(), page.height()));
@@ -440,6 +475,25 @@ public final class PageAnalyzer {
         return out;
     }
 
+    private static boolean outlinesALine(PageGraphics.VectorMark m, List<Line> segments) {
+        if (!m.boxy() || m.filled() || !m.stroked()) {
+            return false;
+        }
+        float from = Float.MAX_VALUE;
+        float to = -Float.MAX_VALUE;
+        int figures = 0;
+        for (Line l : segments) {
+            if (l.x >= m.x() - 1 && l.right <= m.right() + 1 && l.top >= m.top() - 2 && l.bottom <= m.bottom() + 2) {
+                from = Math.min(from, l.x);
+                to = Math.max(to, l.right);
+                for (Word w : l.words) {
+                    figures += AMOUNT.matcher(w.text).matches() ? 1 : 0;
+                }
+            }
+        }
+        return figures >= 2 && to - from >= m.width() * OUTLINED_SHARE;
+    }
+
     private static List<PageGraphics.VectorMark> unused(List<PageGraphics.VectorMark> marks, Set<Object> used) {
         List<PageGraphics.VectorMark> out = new ArrayList<>(marks);
         out.removeIf(used::contains);
@@ -519,6 +573,53 @@ public final class PageAnalyzer {
             boolean behind = fullPage ? !segments.isEmpty() : Backdrops.isBackdrop(b, segments);
             blocks.add(new PageLayout.ImageItem(img, behind));
         }
+    }
+
+    static boolean paleArt(Box f, List<PageGraphics.VectorMark> marks, List<Fill> fills, List<Rule> rules) {
+        for (Rule r : rules) {
+            if (!light(r.rgb()) && Regions.insideAny(Regions.of(r), List.of(f), 1f)) {
+                return false;
+            }
+        }
+        int ink = 0;
+        for (PageGraphics.VectorMark m : marks) {
+            if (Regions.insideAny(new Box(m.x(), m.top(), m.right(), m.bottom()), List.of(f), 1f)) {
+                if (m.shading() || m.filled() && !light(m.rgb()) || m.stroked() && !light(m.strokeRgb())) {
+                    return false;
+                }
+                ink++;
+            }
+        }
+        for (Fill fill : fills) {
+            if (Regions.insideAny(Regions.of(fill), List.of(f), 1f)) {
+                if (!light(fill.rgb())) {
+                    return false;
+                }
+                ink++;
+            }
+        }
+        return ink > 0;
+    }
+
+    private static boolean light(int rgb) {
+        return ((rgb >> 16) & 0xFF) >= LIGHT_INK && ((rgb >> 8) & 0xFF) >= LIGHT_INK && (rgb & 0xFF) >= LIGHT_INK;
+    }
+
+    static List<Line> offBadges(List<Line> lines, List<Box> figures) {
+        List<Line> kept = new ArrayList<>();
+        for (Line l : lines) {
+            List<Box> badges = figures.stream()
+                    .filter(f -> f.right() - f.x() <= BADGE_LINES * l.size && f.bottom() - f.top() <= BADGE_LINES * l.size).toList();
+            List<Word> keep = l.words.stream()
+                    .filter(w -> !Regions.insideAny(new Box(w.x, Regions.wordY(l), w.right, Regions.wordY(l)), badges, 0.5f))
+                    .toList();
+            if (keep.size() == l.words.size()) {
+                kept.add(l);
+            } else if (!keep.isEmpty()) {
+                kept.add(LineGroups.fromWords(new ArrayList<>(keep)));
+            }
+        }
+        return kept;
     }
 
     private List<Line> claimWords(
@@ -1026,7 +1127,7 @@ public final class PageAnalyzer {
     private PageLayout.Column column(
             float[] c, List<Line> colLines, List<PageLayout.Item> colBlocks, boolean pinPictures, float marginEdge,
             Box sheet) {
-        List<Line> lines = LineGroups.alignedTabs(LineGroups.joinRows(colLines));
+        List<Line> lines = LineGroups.alignedTabs(LineGroups.joinRows(colLines), !spreadsheet);
         List<PageLayout.Item> colItems = new ArrayList<>();
         List<ParagraphBuilder.Obstacle> obstacles = new ArrayList<>();
         PictureArranger.arrange(colBlocks, lines, colItems, obstacles, pinPictures, marginEdge, sheet, c);

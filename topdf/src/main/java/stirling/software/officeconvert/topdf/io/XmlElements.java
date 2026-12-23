@@ -22,7 +22,11 @@ public final class XmlElements extends FilterInputStream {
 
     public static final long MAX_DOM_PART = 4_000_000;
 
+    public static final long MAX_DOCUMENT_PART = 8_000_000;
+
     static final long DOM_ELEMENT_BYTES = 512;
+
+    static final long DOCUMENT_ELEMENT_BYTES = 384;
 
     private final String part;
 
@@ -58,11 +62,19 @@ public final class XmlElements extends FilterInputStream {
     }
 
     static InputStream dom(InputStream in, String part) {
-        return new XmlElements(in, part, domElements(), true);
+        return dom(in, part, domElements());
+    }
+
+    static InputStream dom(InputStream in, String part, long max) {
+        return new XmlElements(in, part, max, true);
     }
 
     public static long domElements() {
         return Math.max(MAX_PART, Math.min(MAX_DOM_PART, Admission.jvm().budget() / DOM_ELEMENT_BYTES));
+    }
+
+    public static long documentElements() {
+        return Math.max(MAX_PART, Math.min(MAX_DOCUMENT_PART, Admission.jvm().budget() / DOCUMENT_ELEMENT_BYTES));
     }
 
     public static long share(long elementBytes, long min, long max) {

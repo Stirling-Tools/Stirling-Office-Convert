@@ -20,6 +20,8 @@ final class TableFinder {
     private record RuleFrame(Box box, boolean gridded) {}
 
     private static final float OUTGROW = 24f;
+    private static final float SAME_ROWS = 2f;
+    private static final float SPLIT_GUTTER = 80f;
 
     private final DocStats stats;
     private final ParagraphBuilder paragraphs;
@@ -62,13 +64,61 @@ final class TableFinder {
                 boolean outgrows = b.x() < region.x() - OUTGROW || b.right() > region.right() + OUTGROW
                         || b.top() < region.top() - OUTGROW || b.bottom() > region.bottom() + OUTGROW;
                 TableDetection.Found kept = outgrows ? rejudged(page, b, rest, rules, fills, strong) : t;
+                if (kept != null && !kept.ruled()) {
+                    kept = TableShaper.addHeader(kept, rest, claimed);
+                }
                 if (kept != null && !Regions.overlapsMostly(boxOf(kept), claimed) && !wordsInside(rest, kept).isEmpty()) {
                     found.add(kept);
                     claimed.add(boxOf(kept));
                 }
             }
         }
+        joinSplitColumns(page, found, claimed, segments, rules, fills, strong);
         return found;
+    }
+
+    private void joinSplitColumns(PageData page, List<TableDetection.Found> found, List<Box> claimed,
+            List<Line> segments, List<Rule> rules, List<Fill> fills, List<Box> strong) {
+        List<TableDetection.Found> open = new ArrayList<>(found.stream().filter(t -> !t.ruled())
+                .sorted(Comparator.comparingDouble(TableDetection.Found::left)).toList());
+        while (!open.isEmpty()) {
+            TableDetection.Found first = open.removeFirst();
+            List<TableDetection.Found> row = new ArrayList<>(List.of(first));
+            for (TableDetection.Found t : open) {
+                TableDetection.Found last = row.getLast();
+                if (t.rows() == first.rows() && Math.abs(t.top() - first.top()) <= SAME_ROWS
+                        && Math.abs(t.bottom() - first.bottom()) <= SAME_ROWS && t.left() >= last.right()
+                        && t.left() - last.right() <= SPLIT_GUTTER) {
+                    row.add(t);
+                }
+            }
+            if (row.size() < 2) {
+                continue;
+            }
+            open.removeAll(row);
+            Box union = new Box(first.left(), first.top(), row.getLast().right(), first.bottom());
+            TableDetection.Found whole = rejudged(page, union, segments, rules, fills, strong);
+            int cols = row.stream().mapToInt(TableDetection.Found::cols).sum();
+            if (whole == null || whole.ruled() || whole.rows() < first.rows() || whole.cols() <= cols) {
+                continue;
+            }
+            for (TableDetection.Found t : row) {
+                int at = indexOf(found, t);
+                claimed.remove(at);
+                found.remove(at);
+            }
+            found.add(whole);
+            claimed.add(boxOf(whole));
+        }
+    }
+
+    private static int indexOf(List<TableDetection.Found> found, TableDetection.Found t) {
+        for (int i = 0; i < found.size(); i++) {
+            if (found.get(i) == t) {
+                return i;
+            }
+        }
+        throw new IllegalStateException();
     }
 
     private TableDetection.Found rejudged(PageData page, Box b, List<Line> segments, List<Rule> rules, List<Fill> fills,
