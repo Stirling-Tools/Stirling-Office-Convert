@@ -2,8 +2,11 @@ package stirling.software.officeconvert.layout;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 import stirling.software.officeconvert.extract.Glyph;
@@ -93,6 +96,10 @@ final class TableShaper {
 
     private static final Pattern SECTION_NUMBER = Pattern.compile("\\(?[0-9]{1,3}(\\.[0-9]{1,3})+\\.?\\)?");
     private static final Pattern BARE_NUMBER = Pattern.compile("[0-9]{1,3}");
+    private static final Pattern LEADER = Pattern.compile("[.·…_]+");
+    private static final int LEADER_CELLS = 3;
+    private static final int LEADER_RUN = 4;
+    private static final float HEADER_REACH = 8f;
 
     private static final Pattern NUMERIC = Pattern.compile("[-+(]?[$€£]?[0-9][0-9.,]*%?\\)?");
 
@@ -118,6 +125,7 @@ final class TableShaper {
         }
         int markers = 0;
         int filled = 0;
+        int sections = 0;
         int bare = 0;
         for (int i = 0; i < t.cells().size(); i++) {
             FoundCell c = t.cells().get(i);
@@ -130,16 +138,57 @@ final class TableShaper {
             if (ws.size() != 1) {
                 continue;
             }
-            if (Marker.parse(text, ws.getFirst().first().font) != null || SECTION_NUMBER.matcher(text).matches()) {
+            if (Marker.parse(text, ws.getFirst().first().font) != null) {
                 markers++;
+            } else if (SECTION_NUMBER.matcher(text).matches()) {
+                sections++;
             } else if (BARE_NUMBER.matcher(text).matches()) {
                 bare++;
             }
         }
-        if (!mostlyNumeric(t, cellWords)) {
+        boolean figures = mostlyNumeric(t, cellWords);
+        if (!figures) {
+            markers += sections;
+        }
+        if (!figures && !rowsSpreadAcross(t, cellWords)) {
             markers += bare;
         }
         return filled >= 2 && markers * 10 >= filled * 7;
+    }
+
+    private static boolean rowsSpreadAcross(TableDetection.Found t, List<List<Word>> cellWords) {
+        int[] filled = new int[t.rows()];
+        int[] leaders = new int[t.rows()];
+        boolean[] numbered = new boolean[t.rows()];
+        for (int i = 0; i < t.cells().size(); i++) {
+            FoundCell c = t.cells().get(i);
+            if (cellWords.get(i).isEmpty() || c.row() >= t.rows()) {
+                continue;
+            }
+            List<Word> ws = cellWords.get(i);
+            if (c.col() == 0) {
+                numbered[c.row()] = ws.size() == 1 && BARE_NUMBER.matcher(ws.getFirst().text).matches();
+            } else if (ws.stream().anyMatch(w -> w.text.length() >= LEADER_RUN && LEADER.matcher(w.text).matches())) {
+                return false;
+            } else if (ws.stream().allMatch(w -> w.text.equals(".") || w.text.equals("·"))) {
+                if (++leaders[c.row()] >= LEADER_CELLS) {
+                    return false;
+                }
+            } else {
+                filled[c.row()]++;
+            }
+        }
+        int rows = 0;
+        int spread = 0;
+        for (int r = 0; r < t.rows(); r++) {
+            if (numbered[r]) {
+                rows++;
+                if (filled[r] >= 2) {
+                    spread++;
+                }
+            }
+        }
+        return rows > 0 && spread * 2 >= rows;
     }
 
     static TableDetection.Found trimToRules(TableDetection.Found t, List<stirling.software.officeconvert.extract.PageGraphics.Rule> rules,
@@ -209,25 +258,29 @@ final class TableShaper {
                 cells, t.left(), top - 0.5f, t.right(), bottom + 0.5f);
     }
 
-    static TableDetection.Found addFrameHeader(TableDetection.Found t, Box frame, List<Line> segments) {
-        List<Line> edgeAbove = FrameEdgeRows.above(frame, t.colEdges(), segments);
+    static TableDetection.Found addFrameHeader(TableDetection.Found found, Box frame, List<Line> segments) {
+        FrameEdgeRows.Columns columns = FrameEdgeRows.Columns.of(found, segments);
+        List<Line> edgeAbove = FrameEdgeRows.above(frame, columns, segments);
         List<Line> inside = new ArrayList<>();
         for (Line l : segments) {
             float cy = (l.top + l.bottom) / 2f;
-            if (cy > frame.top() && cy < t.top() - 0.5f && l.x >= frame.x() - 1 && l.right <= frame.right() + 1) {
+            if (cy > frame.top() && cy < found.top() - 0.5f && l.x >= frame.x() - 1 && l.right <= frame.right() + 1) {
                 inside.add(l);
             }
         }
-        List<Line> above = new ArrayList<>(FrameEdgeRows.headerAbove(inside, t.top(), t.colEdges()));
+        List<Line> above = new ArrayList<>(FrameEdgeRows.headerAbove(inside, found.top(), columns));
         if (above.size() == inside.size()) {
             above.addAll(edgeAbove);
         } else {
             edgeAbove = List.of();
         }
-        List<Line> below = FrameEdgeRows.below(frame, t.colEdges(), segments);
+        List<Line> below = FrameEdgeRows.below(frame, columns, segments);
         if (above.isEmpty() && below.isEmpty()) {
-            return t;
+            return found;
         }
+        List<Line> added = new ArrayList<>(above);
+        added.addAll(below);
+        TableDetection.Found t = withEdges(found, columns.widenedFor(added));
         List<Row> lead = rows(above);
         List<Row> trail = rows(below);
         int k = lead.size();
@@ -246,6 +299,152 @@ final class TableShaper {
         int header = lead.isEmpty() ? t.headerRows() : Math.max(k, t.headerRows() + k);
         return new TableDetection.Found(t.rows() + k + trail.size(), t.cols(), t.colEdges(), t.ruled(), header,
                 t.padding(), cells, Math.min(t.left(), frame.x()), top, Math.max(t.right(), frame.right()), bottom);
+    }
+
+    static TableDetection.Found addHeader(TableDetection.Found found, List<Line> segments, List<Box> claimed) {
+        FrameEdgeRows.Columns columns = FrameEdgeRows.Columns.of(found, segments);
+        List<Line> near = new ArrayList<>();
+        for (Line l : segments) {
+            float cy = (l.top + l.bottom) / 2f;
+            if (cy < found.top() && l.bottom > found.top() - HEADER_REACH * l.size && !l.words.isEmpty()
+                    && l.words.getFirst().x >= found.left() - l.size && l.words.getLast().right <= found.right() + l.size
+                    && !Regions.insideAny(l.centre(), l.baseline - 1, claimed, 1f)) {
+                near.add(l);
+            }
+        }
+        columns = columns.settledFor(near);
+        List<Line> above = FrameEdgeRows.headerAbove(near, found.top(), columns);
+        if (above.isEmpty()) {
+            return found;
+        }
+        TableDetection.Found t = withEdges(found, columns.widenedFor(above));
+        List<Row> lead = rows(above);
+        int k = lead.size();
+        List<FoundCell> cells = new ArrayList<>();
+        addRows(cells, lead, 0, t, new Box(t.left(), t.top(), t.right(), t.bottom()));
+        for (FoundCell c : t.cells()) {
+            cells.add(new FoundCell(c.row() + k, c.col(), c.rowSpan(), c.colSpan(), c.left(), c.top(), c.right(), c.bottom(),
+                    c.borderTop(), c.borderBottom(), c.borderLeft(), c.borderRight(), c.fill(), c.hAlign(), c.vAlign(), c.text()));
+        }
+        float left = Math.min(t.left(), above.stream().map(l -> l.x).min(Float::compare).orElseThrow());
+        float right = Math.max(t.right(), above.stream().map(l -> l.right).max(Float::compare).orElseThrow());
+        return new TableDetection.Found(t.rows() + k, t.cols(), t.colEdges(), t.ruled(), Math.max(k, t.headerRows() + k),
+                t.padding(), cells, left, lead.getFirst().top() - 1, right, t.bottom());
+    }
+
+    static TableDetection.Found settledUnder(TableDetection.Found t, List<Line> segments, List<Line> lines) {
+        List<Line> near = new ArrayList<>();
+        for (Line l : lines) {
+            if (l.bottom <= t.top() + 1 && l.bottom > t.top() - HEADER_REACH * l.size && !l.words.isEmpty()
+                    && l.words.getFirst().x >= t.left() - l.size && l.words.getLast().right <= t.right() + l.size) {
+                near.add(l);
+            }
+        }
+        if (near.isEmpty()) {
+            return t;
+        }
+        return withEdges(t, FrameEdgeRows.Columns.of(t, segments).settledFor(near).edges());
+    }
+
+    static TableDetection.Found foldHeaderColumns(TableDetection.Found t, List<Line> segments) {
+        if (t.rows() < 3 || t.cols() < 3) {
+            return t;
+        }
+        float[] rowTop = new float[t.rows()];
+        float[] rowBottom = new float[t.rows()];
+        Arrays.fill(rowTop, Float.NaN);
+        for (FoundCell c : t.cells()) {
+            if (c.colSpan() > 1 || c.rowSpan() > 1) {
+                return t;
+            }
+            rowTop[c.row()] = c.top();
+            rowBottom[c.row()] = c.bottom();
+        }
+        List<Set<Integer>> head = new ArrayList<>();
+        for (int c = 0; c < t.cols(); c++) {
+            head.add(new HashSet<>());
+        }
+        boolean[] body = new boolean[t.cols()];
+        for (Line l : segments) {
+            for (Word w : l.words) {
+                float cx = (w.x + w.right) / 2f;
+                float cy = (l.top + l.bottom) / 2f;
+                if (cx < t.left() || cx > t.right()) {
+                    continue;
+                }
+                int row = -1;
+                for (int r = 0; r < t.rows(); r++) {
+                    if (!Float.isNaN(rowTop[r]) && cy >= rowTop[r] && cy <= rowBottom[r]) {
+                        row = r;
+                        break;
+                    }
+                }
+                if (row < 0) {
+                    continue;
+                }
+                int col = FrameEdgeRows.columnOf(cx, t.colEdges());
+                if (row == 0) {
+                    head.get(col).add(Math.round(l.baseline));
+                } else {
+                    body[col] = true;
+                }
+            }
+        }
+        for (int c = 0; c < t.cols(); c++) {
+            if (head.get(c).isEmpty() || body[c]) {
+                continue;
+            }
+            int into = c + 1 < t.cols() && body[c + 1] && disjoint(head.get(c), head.get(c + 1)) ? c + 1
+                    : c > 0 && body[c - 1] && disjoint(head.get(c), head.get(c - 1)) ? c - 1 : -1;
+            if (into >= 0) {
+                return foldHeaderColumns(merged(t, Math.min(c, into)), segments);
+            }
+        }
+        return t;
+    }
+
+    private static boolean disjoint(Set<Integer> a, Set<Integer> b) {
+        return Collections.disjoint(a, b);
+    }
+
+    private static TableDetection.Found merged(TableDetection.Found t, int first) {
+        float[] old = t.colEdges();
+        float[] edges = new float[old.length - 1];
+        for (int i = 0, j = 0; i < old.length; i++) {
+            if (i != first + 1) {
+                edges[j++] = old[i];
+            }
+        }
+        List<FoundCell> cells = new ArrayList<>();
+        for (FoundCell c : t.cells()) {
+            if (c.col() == first + 1) {
+                continue;
+            }
+            int col = c.col() > first + 1 ? c.col() - 1 : c.col();
+            float right = c.col() == first ? edges[first + 1] : c.right();
+            cells.add(new FoundCell(c.row(), col, 1, 1, c.left(), c.top(), right, c.bottom(), c.borderTop(), c.borderBottom(),
+                    c.borderLeft(), c.borderRight(), c.fill(), c.hAlign(), c.vAlign(), c.text()));
+        }
+        return new TableDetection.Found(t.rows(), t.cols() - 1, edges, t.ruled(), t.headerRows(), t.padding(), cells, t.left(),
+                t.top(), t.right(), t.bottom());
+    }
+
+    private static TableDetection.Found withEdges(TableDetection.Found t, float[] edges) {
+        float[] old = t.colEdges();
+        if (Arrays.equals(old, edges)) {
+            return t;
+        }
+        List<FoundCell> cells = new ArrayList<>();
+        for (FoundCell c : t.cells()) {
+            float left = Math.abs(c.left() - old[c.col()]) < 0.01f ? edges[c.col()] : c.left();
+            int end = Math.min(c.col() + c.colSpan(), t.cols());
+            float right = Math.abs(c.right() - old[end]) < 0.01f ? edges[end] : c.right();
+            cells.add(new FoundCell(c.row(), c.col(), c.rowSpan(), c.colSpan(), left, c.top(), right, c.bottom(),
+                    c.borderTop(), c.borderBottom(), c.borderLeft(), c.borderRight(), c.fill(), c.hAlign(), c.vAlign(),
+                    c.text()));
+        }
+        return new TableDetection.Found(t.rows(), t.cols(), edges, t.ruled(), t.headerRows(), t.padding(), cells, t.left(),
+                t.top(), t.right(), t.bottom());
     }
 
     private record Row(List<Word> words, float top, float bottom) {}

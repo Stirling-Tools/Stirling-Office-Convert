@@ -57,7 +57,41 @@ final class RowGrouper {
                 bands++;
             }
         }
-        return bands >= 3 && lines.size() <= bands * 3;
+        return bands >= 3 && lines.size() <= bands * 3 && !stripedRows();
+    }
+
+    private boolean stripedRows() {
+        int typicalFill = typicalFill();
+        int tall = 0;
+        int striped = 0;
+        int start = 0;
+        for (int i = 1; i <= lines.size(); i++) {
+            if (i < lines.size() && !ruledBefore[i]) {
+                continue;
+            }
+            if (i - start > 1) {
+                tall++;
+                int whole = 0;
+                for (int k = start; k < i; k++) {
+                    whole += wholeRow(lines.get(k), typicalFill) ? 1 : 0;
+                }
+                striped += whole >= 2 ? 1 : 0;
+            }
+            start = i;
+        }
+        return tall > 0 && striped * 2 >= tall;
+    }
+
+    private boolean wholeRow(CellLine line, int typicalFill) {
+        if (line.filledCount() < 2 || line.filledCount() * 2 < typicalFill) {
+            return false;
+        }
+        for (int c = 0; c < line.columns(); c++) {
+            if (line.has(c) && columns.numeric()[c]) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private List<LineRange> bands() {

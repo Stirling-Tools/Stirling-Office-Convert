@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Base64;
 import java.util.concurrent.TimeUnit;
 import java.util.zip.GZIPOutputStream;
 
@@ -72,6 +73,57 @@ class SvgToPdfTest {
 
     private static int rgb(Drawn d, int x, int y) {
         return d.image().getRGB(x, y) & 0xFFFFFF;
+    }
+
+    @Test
+    void aPatternDrawnInsideAnotherIsDrawnWholeWhereItIsUsedAlone() throws IOException {
+        Drawn d = draw("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"200\" height=\"100\"><defs>"
+                + "<pattern id=\"p\" width=\"20\" height=\"20\" patternUnits=\"userSpaceOnUse\">"
+                + "<rect width=\"20\" height=\"20\" fill=\"#00ff00\"/><rect width=\"5\" height=\"5\" fill=\"url(#q)\"/>"
+                + "</pattern><pattern id=\"q\" width=\"20\" height=\"20\" patternUnits=\"userSpaceOnUse\">"
+                + "<rect width=\"10\" height=\"20\" fill=\"#0000ff\"/>"
+                + "<rect x=\"10\" width=\"10\" height=\"20\" fill=\"url(#p)\"/></pattern></defs>"
+                + "<rect width=\"100\" height=\"100\" fill=\"url(#p)\"/>"
+                + "<rect x=\"100\" width=\"100\" height=\"100\" fill=\"url(#q)\"/></svg>");
+        assertEquals(0x0000FF, rgb(d, 140, 40));
+        assertEquals(0x00FF00, rgb(d, 153, 40));
+    }
+
+    @Test
+    void aPatternCellDrawnInsideAFilterImageIsNotReusedOutsideIt() throws IOException {
+        Drawn d = draw("<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\""
+                + " width=\"200\" height=\"100\"><defs>"
+                + "<pattern id=\"p\" width=\"20\" height=\"20\" patternUnits=\"userSpaceOnUse\">"
+                + "<rect width=\"20\" height=\"20\" fill=\"#ff0000\" filter=\"url(#f)\"/></pattern>"
+                + "<filter id=\"f\" filterUnits=\"userSpaceOnUse\" x=\"0\" y=\"0\" width=\"200\" height=\"100\">"
+                + "<feImage xlink:href=\"#tile\"/></filter>"
+                + "<rect id=\"tile\" width=\"200\" height=\"100\" fill=\"url(#p)\"/></defs>"
+                + "<g opacity=\"0.99\"><g opacity=\"0.99\">"
+                + "<rect width=\"100\" height=\"100\" fill=\"url(#p)\"/></g></g>"
+                + "<rect x=\"100\" width=\"100\" height=\"100\" fill=\"#00ff00\" filter=\"url(#f)\"/></svg>");
+        assertEquals(0xFF0000, rgb(d, 50, 50));
+        assertEquals(0xFF0000, rgb(d, 150, 50));
+    }
+
+    @Test
+    @Timeout(value = 60, unit = TimeUnit.SECONDS)
+    void aNestedPatternIsDrawnFromOneCellPerLevel() throws IOException {
+        StringBuilder svg = new StringBuilder("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100\" height=\"100\">"
+                + "<defs><pattern id=\"p0\" width=\"1\" height=\"1\" patternUnits=\"userSpaceOnUse\">"
+                + "<rect width=\"1\" height=\"1\" fill=\"#ff0000\"/></pattern>");
+        for (int i = 1; i <= 10; i++) {
+            svg.append("<pattern id=\"p").append(i)
+                    .append("\" width=\"2\" height=\"2\" patternUnits=\"userSpaceOnUse\">");
+            for (int c = 0; c < 4; c++) {
+                svg.append("<rect x=\"").append(c % 2).append("\" y=\"").append(c / 2)
+                        .append("\" width=\"1\" height=\"1\" fill=\"url(#p").append(i - 1).append(")\"/>");
+            }
+            svg.append("</pattern>");
+        }
+        svg.append("</defs><rect width=\"100\" height=\"100\" fill=\"url(#p10)\"/></svg>");
+        Drawn d = draw(svg.toString());
+        assertEquals(0xFF0000, rgb(d, 66, 66));
+        assertTrue(Files.size(dir.resolve("in.svg.pdf")) < 200_000);
     }
 
     private static boolean near(int rgb, int want) {
@@ -219,6 +271,67 @@ class SvgToPdfTest {
         }
         Drawn d = draw(gz.toByteArray(), "in.svgz");
         assertTrue(near(rgb(d, 20, 20), 0xFF0000));
+    }
+
+    @Test
+    void aSmallSvgzPictureInADataUriIsDrawn() throws IOException {
+        byte[] inner = gzip("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\"><rect width=\"10\""
+                + " height=\"10\" fill=\"#ff0000\"/></svg>");
+        Drawn d = draw(withPicture(inner));
+        assertTrue(near(rgb(d, 50, 50), 0xFF0000));
+        assertFalse(d.result().truncated(), d.result().warnings().toString());
+    }
+
+    @Test
+    void svgzPicturesThatUnpackPastTheirAllowanceAreLeftOutAndReported() throws IOException {
+        int count = (int) (SvgDraw.MAX_NESTED_UNPACKED / 2);
+        byte[] inner = gzip("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\"><rect width=\"10\""
+                + " height=\"10\" fill=\"#ff0000\"/>" + "<g/>".repeat(count) + "</svg>");
+        Drawn d = draw(withPicture(inner));
+        assertTrue(near(rgb(d, 50, 50), 0xFFFFFF));
+        assertTrue(d.result().truncated());
+        assertTrue(d.result().warnings().stream().anyMatch(w -> w.contains("unpack to more than")),
+                d.result().warnings().toString());
+    }
+
+    @Test
+    @Timeout(value = 60, unit = TimeUnit.SECONDS)
+    void aDrawingCutShortByItsLimitsIsReported() throws IOException {
+        Drawn d = draw("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\">"
+                + "<rect width=\"1\" height=\"1\"/>".repeat(SvgDraw.MAX_ELEMENTS + 1) + "</svg>");
+        assertTrue(d.result().truncated());
+        assertTrue(d.result().warnings().stream().anyMatch(w -> w.contains("Only part of the SVG drawing")),
+                d.result().warnings().toString());
+    }
+
+    @Test
+    void shapesNestedPastTheDepthLimitAreReported() throws IOException {
+        int depth = SvgDraw.MAX_DEPTH + 1;
+        Drawn d = draw("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\">" + "<g>".repeat(depth)
+                + "<rect width=\"10\" height=\"10\"/>" + "</g>".repeat(depth) + "</svg>");
+        assertTrue(d.result().truncated());
+        assertTrue(d.result().warnings().stream().anyMatch(w -> w.contains("Only part of the SVG drawing")),
+                d.result().warnings().toString());
+    }
+
+    @Test
+    void aDrawingThatLinksOutsideItselfIsStillWhole() throws IOException {
+        Drawn d = draw("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\">"
+                + "<image href=\"http://127.0.0.1:9/x.png\" width=\"10\" height=\"10\"/></svg>");
+        assertFalse(d.result().truncated());
+    }
+
+    private static String withPicture(byte[] svgz) {
+        return "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100\" height=\"100\"><image href=\"data:image/svg+xml;base64,"
+                + Base64.getEncoder().encodeToString(svgz) + "\" width=\"100\" height=\"100\"/></svg>";
+    }
+
+    private static byte[] gzip(String text) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (GZIPOutputStream z = new GZIPOutputStream(out)) {
+            z.write(text.getBytes(StandardCharsets.UTF_8));
+        }
+        return out.toByteArray();
     }
 
     @Test
