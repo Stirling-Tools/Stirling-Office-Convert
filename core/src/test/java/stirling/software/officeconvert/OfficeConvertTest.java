@@ -16,6 +16,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -79,6 +80,26 @@ class OfficeConvertTest {
         String csv = Files.readString(out);
         assertFalse(csv.startsWith("PK"), "a workbook was written");
         assertTrue(csv.contains("Region"), csv);
+    }
+
+    @Test
+    void csvPerTableZipsTheTablesTheSingleCsvHolds() throws IOException {
+        Path pdf = SpreadsheetPdfs.report(dir, 0);
+        ByteArrayOutputStream single = new ByteArrayOutputStream();
+        ByteArrayOutputStream perTable = new ByteArrayOutputStream();
+        try (PDDocument doc = Loader.loadPDF(pdf.toFile())) {
+            OfficeConvert.convert(doc, single, OfficeConvert.Format.CSV, OfficeConvert.Settings.defaults());
+            OfficeConvert.convert(doc, perTable, OfficeConvert.Format.CSV,
+                    OfficeConvert.Settings.defaults().csvFiles(PdfToXlsx.CsvFiles.PER_TABLE));
+        }
+        Map<String, byte[]> entries = SpreadsheetPdfs.parts(perTable.toByteArray());
+        assertEquals(Set.of("table-1.csv"), entries.keySet());
+        assertEquals(single.toString(StandardCharsets.UTF_8), SpreadsheetPdfs.part(entries, "table-1.csv"));
+
+        Path zip = dir.resolve("tables.zip");
+        OfficeConvert.convert(pdf, zip, OfficeConvert.Format.CSV,
+                OfficeConvert.Settings.defaults().csvFiles(PdfToXlsx.CsvFiles.PER_TABLE));
+        assertEquals(entries.keySet(), SpreadsheetPdfs.parts(Files.readAllBytes(zip)).keySet());
     }
 
     @Test

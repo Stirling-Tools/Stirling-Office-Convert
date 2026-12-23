@@ -133,6 +133,10 @@ public final class SecureXml {
         return parse(new InputSource(XmlElements.dom(in, part)));
     }
 
+    public static Document parse(InputStream in, String part, long maxElements) throws IOException {
+        return parse(new InputSource(XmlElements.dom(in, part, maxElements)));
+    }
+
     public static Document parse(Reader in) throws IOException {
         return parse(new InputSource(new CountedReader(in, XmlElements.domElements())));
     }
