@@ -23,8 +23,8 @@ final class NumberReader {
     private static final Pattern INTEGER = Pattern.compile("[0-9]+");
     private static final Pattern US_GROUPED = Pattern.compile("[0-9]{1,3}(,[0-9]{3})+(\\.[0-9]+)?");
     private static final Pattern EU_GROUPED = Pattern.compile("[0-9]{1,3}(\\.[0-9]{3})+(,[0-9]+)?");
-    private static final Pattern SPACE_GROUPED = Pattern.compile("[0-9]{1,3}( [0-9]{3})+([.,][0-9]+)?");
-    private static final Pattern APOSTROPHE_GROUPED = Pattern.compile("[0-9]{1,3}(['’][0-9]{3})+(\\.[0-9]+)?");
+    static final Pattern SPACE_GROUPED = Pattern.compile("[0-9]{1,3}( [0-9]{3})+([.,][0-9]+)?");
+    static final Pattern APOSTROPHE_GROUPED = Pattern.compile("[0-9]{1,3}(['’][0-9]{3})+(\\.[0-9]+)?");
     private static final Pattern INDIAN_GROUPED = Pattern.compile("[0-9]{1,2}(,[0-9]{2})+,[0-9]{3}(\\.[0-9]+)?");
     private static final Pattern POINT_DECIMAL = Pattern.compile("[0-9]*\\.[0-9]+");
     private static final Pattern COMMA_DECIMAL = Pattern.compile("[0-9]*,[0-9]+");

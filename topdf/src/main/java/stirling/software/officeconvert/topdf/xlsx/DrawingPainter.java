@@ -267,6 +267,9 @@ final class DrawingPainter {
                     }
                     for (DmlShapes.Outline o : outlines) {
                         canvas.draw(o.shape(), o.filled() ? fill : null, o.stroked() ? stroke : null);
+                        if (o.stroked() && stroke != null && (item.head() != null || item.tail() != null)) {
+                            pathArrows(item, o.shape(), stroke);
+                        }
                     }
                 } finally {
                     canvas.restore();
@@ -303,6 +306,66 @@ final class DrawingPainter {
     }
 
     // A line end drawn at (tipX, tipY), pointing away from (fromX, fromY), sized from the line width like Excel's
+    private void pathArrows(Drawings.Item item, java.awt.Shape shape, Stroke stroke) throws IOException {
+        double[] c = new double[6];
+        double[] start = null;
+        double[] afterStart = null;
+        double[] end = null;
+        double[] beforeEnd = null;
+        double[] cursor = null;
+        boolean firstPath = true;
+        for (java.awt.geom.PathIterator it = shape.getPathIterator(null); !it.isDone(); it.next()) {
+            int type = it.currentSegment(c);
+            if (type == java.awt.geom.PathIterator.SEG_CLOSE) {
+                return;
+            }
+            if (type == java.awt.geom.PathIterator.SEG_MOVETO) {
+                cursor = new double[] {c[0], c[1]};
+                firstPath = start == null;
+                start = start == null ? cursor : start;
+                continue;
+            }
+            if (cursor == null) {
+                continue;
+            }
+            int count = type == java.awt.geom.PathIterator.SEG_CUBICTO ? 3
+                    : type == java.awt.geom.PathIterator.SEG_QUADTO ? 2 : 1;
+            double[][] pts = new double[count + 1][];
+            pts[0] = cursor;
+            for (int k = 0; k < count; k++) {
+                pts[k + 1] = new double[] {c[2 * k], c[2 * k + 1]};
+            }
+            for (int k = 1; firstPath && afterStart == null && k <= count; k++) {
+                afterStart = distinct(pts[k], start) ? pts[k] : null;
+            }
+            for (int k = count - 1; k >= 0; k--) {
+                if (distinct(pts[k], pts[count])) {
+                    end = pts[count];
+                    beforeEnd = pts[k];
+                    break;
+                }
+            }
+            cursor = pts[count];
+        }
+        if (start != null && afterStart != null) {
+            aimedArrow(item.head(), afterStart, start, stroke);
+        }
+        if (beforeEnd != null) {
+            aimedArrow(item.tail(), beforeEnd, end, stroke);
+        }
+    }
+
+    private void aimedArrow(String type, double[] from, double[] tip, Stroke stroke) throws IOException {
+        double dx = tip[0] - from[0];
+        double dy = tip[1] - from[1];
+        double len = Math.hypot(dx, dy);
+        arrow(type, (float) (tip[0] - dx / len), (float) (tip[1] - dy / len), (float) tip[0], (float) tip[1], stroke);
+    }
+
+    private static boolean distinct(double[] a, double[] b) {
+        return Math.abs(a[0] - b[0]) > 1e-6 || Math.abs(a[1] - b[1]) > 1e-6;
+    }
+
     private void arrow(String type, float fromX, float fromY, float tipX, float tipY, Stroke stroke)
             throws IOException {
         if (type == null) {

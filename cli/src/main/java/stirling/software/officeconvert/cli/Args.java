@@ -38,6 +38,7 @@ record Args(
         String password,
         Pictures pictures,
         PdfToXlsx.Sheets sheets,
+        PdfToXlsx.TableFilter tableFilter,
         EbookOptions ebook,
         OfficeToPdf.Options office,
         FontSet fonts,
@@ -85,6 +86,7 @@ record Args(
         List<Path> fontDirs = new ArrayList<>();
         FontSet.Builder fontSet = FontSet.builder();
         PdfToXlsx.Sheets sheets = PdfToXlsx.Sheets.PAGE;
+        PdfToXlsx.TableFilter tableFilter = PdfToXlsx.TableFilter.BALANCED;
         Pictures pictures = Pictures.COMPACT;
         EbookOptions ebook = EbookOptions.defaults();
         Set<Mode> rewrites = EnumSet.noneOf(Mode.class);
@@ -130,6 +132,7 @@ record Args(
                 }
                 case "--no-system-fonts" -> fontSet.systemFonts(false);
                 case "--sheets" -> sheets = sheets(value(args, ++i, a));
+                case "--table-filter" -> tableFilter = tableFilter(value(args, ++i, a));
                 case "--pdfa" -> {
                     pdfaLevel = level(value(args, ++i, a));
                     rewrites.add(Mode.PDFA);
@@ -221,7 +224,7 @@ record Args(
         FontSet fonts = fontSet.directories(fontDirs).build();
         office = office.fonts(fonts).password(password);
         return new Args(List.copyOf(inputs), List.copyOf(urls), output, format, formatGiven, first, last, pagesGiven, tables,
-                pictureFallback, dpi, password, pictures, sheets, ebook, office, fonts, web, localFiles, Set.copyOf(rewrites),
+                pictureFallback, dpi, password, pictures, sheets, tableFilter, ebook, office, fonts, web, localFiles, Set.copyOf(rewrites),
                 pdfaLevel, lineArt, lineArtTuned, effort, keepPrivateData, images, grayscale, quiet, overwrite);
     }
 
@@ -293,6 +296,14 @@ record Args(
             return PdfToXlsx.Sheets.valueOf(s.strip().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
             throw new Usage("--sheets is page, table or single, not '" + s + "'");
+        }
+    }
+
+    private static PdfToXlsx.TableFilter tableFilter(String s) throws Usage {
+        try {
+            return PdfToXlsx.TableFilter.valueOf(s.strip().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            throw new Usage("--table-filter is strict, balanced or lenient, not '" + s + "'");
         }
     }
 

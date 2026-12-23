@@ -66,7 +66,7 @@ final class PaintOrder extends PDFGraphicsStreamEngine {
     }
 
     record Mark(Kind kind, Box box, int order, float alpha, boolean opaque, Outline outline, float radius, int from,
-            boolean blended, int rgb, Path2D shape, LineShape line, Gradient gradient) {}
+            boolean blended, int rgb, Path2D shape, LineShape line, Gradient gradient, Box exact) {}
 
     record Slant(float x, float y, float angle, float advance, int order) {}
 
@@ -110,6 +110,11 @@ final class PaintOrder extends PDFGraphicsStreamEngine {
     private List<Path2D> clipPaths;
     private int clipPathCount = -1;
     private Rectangle2D cachedClipBounds;
+    private boolean cachedRectangularClips;
+    private boolean stroking;
+    private List<Path2D> ownClips;
+    private Rectangle2D ownClipBounds;
+    private boolean ownClipsRectangular;
 
     private PaintOrder(PDPage page, AffineTransform toDisplay, float width, float height) {
         super(page);
@@ -620,16 +625,39 @@ final class PaintOrder extends PDFGraphicsStreamEngine {
             Mark last = marks.getLast();
             if (last.kind() == Kind.TEXT && last.order() == order - 1 && sameLine(last.box(), b)) {
                 marks.set(marks.size() - 1, new Mark(Kind.TEXT, last.box().union(b), order++, alpha, opaque, outline,
-                        radius, last.from(), last.blended() || blended, -1, null, null, null));
+                        radius, last.from(), last.blended() || blended, -1, null, null, null, null));
                 return;
             }
         }
         int rgb = kind == Kind.FILL ? fillRgb() : -1;
         LineShape line = kind == Kind.STROKE && !blended ? straight() : null;
         Gradient fill = rgb < 0 && shape != null ? gradient : null;
+        Box exact = kind == Kind.FILL && !stroking && cachedRectangularClips ? exactly(painted) : null;
         marks.add(new Mark(kind, b, order, alpha, opaque, outline, radius, order, blended, rgb,
-                rgb >= 0 || fill != null ? shape : null, line, fill));
+                rgb >= 0 || fill != null ? shape : null, line, fill, exact));
         order++;
+    }
+
+    private Box exactly(Rectangle2D painted) {
+        List<Path2D> own = clips();
+        if (own != ownClips) {
+            ownClips = own;
+            ownClipBounds = null;
+            ownClipsRectangular = true;
+            for (Path2D c : own) {
+                if (segments(c) > MAX_CLIP_SEGMENTS || !new Area(c).isRectangular()) {
+                    ownClipsRectangular = false;
+                    break;
+                }
+                Rectangle2D cb = c.getBounds2D();
+                ownClipBounds = ownClipBounds == null ? cb : ownClipBounds.createIntersection(cb);
+            }
+        }
+        if (!ownClipsRectangular) {
+            return null;
+        }
+        Rectangle2D r = ownClipBounds == null ? painted : painted.createIntersection(ownClipBounds);
+        return r.getWidth() <= 0 || r.getHeight() <= 0 ? null : display(r);
     }
 
     private int fillRgb() {
@@ -768,13 +796,16 @@ final class PaintOrder extends PDFGraphicsStreamEngine {
             return cachedClipBounds;
         }
         Rectangle2D b = null;
+        boolean rectangular = true;
         for (Path2D p : paths) {
             Rectangle2D pb = p.getBounds2D();
             b = b == null ? pb : b.createIntersection(pb);
+            rectangular &= segments(p) <= MAX_CLIP_SEGMENTS && new Area(p).isRectangular();
         }
         clipPaths = paths;
         clipPathCount = paths.size();
         cachedClipBounds = b;
+        cachedRectangularClips = rectangular;
         return b;
     }
 
@@ -833,12 +864,15 @@ final class PaintOrder extends PDFGraphicsStreamEngine {
 
     @Override
     public void strokePath() {
-        Rectangle2D b = path.getBounds2D();
+        mark(Kind.STROKE, widened(path.getBounds2D()));
+        path.reset();
+    }
+
+    private Rectangle2D widened(Rectangle2D b) {
         Matrix ctm = getGraphicsState().getCurrentTransformationMatrix();
         double scale = Math.sqrt(Math.abs(ctm.getScaleX() * ctm.getScaleY() - ctm.getShearX() * ctm.getShearY()));
         double w = Math.max(getGraphicsState().getLineWidth() * scale, 1.0) / 2.0;
-        mark(Kind.STROKE, new Rectangle2D.Double(b.getX() - w, b.getY() - w, b.getWidth() + 2 * w, b.getHeight() + 2 * w));
-        path.reset();
+        return new Rectangle2D.Double(b.getX() - w, b.getY() - w, b.getWidth() + 2 * w, b.getHeight() + 2 * w);
     }
 
     @Override
@@ -887,7 +921,9 @@ final class PaintOrder extends PDFGraphicsStreamEngine {
             path.reset();
             return;
         }
-        mark(Kind.FILL, path.getBounds2D());
+        stroking = true;
+        mark(Kind.FILL, widened(path.getBounds2D()));
+        stroking = false;
         path.reset();
     }
 
