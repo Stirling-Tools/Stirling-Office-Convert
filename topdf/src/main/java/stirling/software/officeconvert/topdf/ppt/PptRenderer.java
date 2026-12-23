@@ -122,13 +122,31 @@ public final class PptRenderer {
             return;
         } finally {
             shadows(ppt);
+            guides(ppt);
             freeforms(ppt);
+            shadeTables(ppt);
+        }
+    }
+
+    private static void guides(HSLFSlideShow ppt) {
+        try {
+            GuideShapes.apply(ppt);
+        } catch (RuntimeException e) {
+            return;
         }
     }
 
     private static void shadows(HSLFSlideShow ppt) {
         try {
             ShapeShadows.apply(ppt);
+        } catch (RuntimeException e) {
+            return;
+        }
+    }
+
+    private static void shadeTables(HSLFSlideShow ppt) {
+        try {
+            ShadeTables.apply(ppt);
         } catch (RuntimeException e) {
             return;
         }
@@ -160,6 +178,16 @@ public final class PptRenderer {
 
     // A slide POI cannot draw whole is drawn again shape by shape, leaving out only what fails
     private static List<PDFormXObject> draw(RenderJob job, HSLFSlide slide, SlideFooters footers, SlideText text,
+            float w, float h) throws IOException {
+        SafeImageRenderer.pictureFilters(PictureLevels::filter);
+        try {
+            return drawSlide(job, slide, footers, text, w, h);
+        } finally {
+            SafeImageRenderer.pictureFilters(null);
+        }
+    }
+
+    private static List<PDFormXObject> drawSlide(RenderJob job, HSLFSlide slide, SlideFooters footers, SlideText text,
             float w, float h) throws IOException {
         List<HSLFTextShape> extra = footerShapes(slide, footers);
         try {

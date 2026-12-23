@@ -49,9 +49,6 @@ jlink --add-modules java.desktop,java.xml,java.management,jdk.charsets,jdk.local
 throws `IllegalStateException` naming it; a missing `jdk.charsets` or `jdk.localedata` is logged once and added to
 every Office-to-PDF result's warnings.
 
-The 0.2.0 changes are unreleased; the checkout's default version remains `0.1.0-SNAPSHOT`. Build from source to use
-the new modules.
-
 ## Build
 
 ```bash
@@ -85,6 +82,7 @@ input names retain their extensions in the output name. A failure, skipped input
 | `--fonts dir` | Add a font directory for Office-to-PDF or PDF/A |
 | `--pictures compact\|lossless` | PDF-to-Office picture storage |
 | `--sheets page\|table\|single` | PDF-to-spreadsheet layout |
+| `--table-filter strict\|balanced\|lenient` | How sure a grid must look to get its own sheet or CSV; default balanced |
 | `--overwrite` | Replace existing output files |
 | `-q` | Quiet |
 
