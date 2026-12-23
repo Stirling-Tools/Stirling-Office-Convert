@@ -327,6 +327,7 @@ def compare_cases():
     missing = run(base, side(("a", "ok", 0.90, 2, 2)), files=[("c", "pdf", "a"), ("c", "pdf", "b")])
     absent_both = run(base, side(("a", "ok", 0.90, 2, 2)), files=[("c", "pdf", "a"), ("c", "pdf", "z")])
     empty_base = compare.compare({}, side(("a", "ok", 0.90, 2, 2)), 0.02, [], [("c", "pdf", "a")])[2]
+    empty_files = compare.compare(base, side(("a", "ok", 0.90, 2, 2)), 0.02, [], [])[2]
     mixed = compare.compare(base, side(("a", "ok", 0.90, 2, 2), scorer="2"))[2]
     moved_ref = compare.compare(base, side(("a", "ok", 0.90, 2, 2), reference="16.2"))[2]
     moved_allowed = compare.compare(base, side(("a", "ok", 0.90, 2, 2), reference="16.2"), mixed=True)[2]
@@ -356,6 +357,7 @@ def compare_cases():
         ("missing expected file fails", missing == (1, {("b", "missing")})),
         ("expected file absent from both fails", absent_both == (1, {("z", "missing")})),
         ("baseline without expected files refused", empty_base == 2),
+        ("empty expected file list refused", empty_files == 2),
         ("mixed scorer versions refused", mixed == 2),
         ("different office references refused", moved_ref == 2 and moved_allowed == 0),
         ("exception without reason or change refused", refused),
@@ -386,7 +388,15 @@ def reference_list_cases():
                                           "priv\tq\tdoc\tpdf\tinternal\n")
         got = fidelity.reference_files(root, root / "corpora.tsv")
         only = fidelity.reference_files(root, root / "corpora.tsv", {"priv"})
+        (root / "word" / "pdf" / "pub").mkdir(parents=True)
+        (root / "word" / "pdf" / "pub" / "d1.pdf").write_bytes(b"%PDF")
+        (root / "tier.tsv").write_text("corpus\tconversion\tfile\twhy\npub\tpdf\tb.doc\tx\npub\tpdf\ta.doc\tx\n"
+                                       "pub\tpdf\tc.doc\tx\npub\tpdf\tz.pdf\tx\n")
+        sys.path.insert(0, str(HERE / "tiers"))
+        import check_refs
+        gaps = check_refs.missing(root / "tier.tsv", root)
     return [
+        ("tier files without an Office reference listed", gaps == ["pub/a.doc", "pub/c.doc"]),
         ("office references listed", got == ["corpus\tconversion\tfile", "priv\tpdf\td4", "pub\tpdf\ta.doc",
                                              "pub\tpdf\tb.doc"]),
         ("private references by digest", only == ["corpus\tconversion\tfile", "priv\tpdf\td4"]),
@@ -424,11 +434,15 @@ def public_report_cases():
         (target / "issues" / "office.tsv").write_text(digest)
         (target / "dropped-corpus.md").write_text(digest)
         (target / "issues" / "dropped-corpus.tsv").write_text(digest)
+        (target / report.MANIFEST).write_text("dropped-corpus.md\nissues/dropped-corpus.tsv\n")
+        (target / "notes.md").write_text("hand-written")
+        (target / "issues" / "triage.tsv").write_text("hand-written")
         args = argparse.Namespace(label="t", target=target, fidelity=None, baseline=None, baseline_fidelity=None,
                                   overlay=[], allow_mixed_versions=False, public=True, results=res)
         report.write(args)
         text = "\n".join(p.read_text() for p in target.rglob("*") if p.is_file())
         readme = (target / "README.md").read_text()
+        kept = all((target / n).read_text() == "hand-written" for n in ("notes.md", "issues/triage.tsv"))
         internal = pathlib.Path(folder) / "internal"
         (internal / "issues").mkdir(parents=True)
         (internal / "README.md").write_text("published")
@@ -445,6 +459,7 @@ def public_report_cases():
              if s in text]
     return [("public report leaks nothing private", not leaks),
             ("public run without public rows refused", refused and untouched),
+            ("public cleanup keeps hand-written files", kept),
             ("public report keeps public rows", "(pdfjs.md)" in readme),
             ("frames rows explained", "writer_pdf_import" in readme and "0.0% ¹" in readme)]
 

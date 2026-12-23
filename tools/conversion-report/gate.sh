@@ -16,6 +16,7 @@ case "$tier" in
   full) python3 "$here/tiers/build.py" full --refs "$refs" > "$out/tier.tsv" || exit 3 ;;
   *) cp "$tier" "$out/tier.tsv" || exit 3 ;;
 esac
+python3 "$here/tiers/check_refs.py" "$out/tier.tsv" "$refs" || exit 3
 echo "gate: $(($(wc -l < "$out/tier.tsv") - 1)) files into $out"
 FILES="$out/tier.tsv" JAR="$jar" LABEL=${LABEL:-gate} OUT="$out" sh "$here/run.sh" --engine=office-convert --conversions=pdf --keep=pdf \
   > "$out/run.log" 2>&1 || { echo "run failed, see $out/run.log" >&2; exit 3; }

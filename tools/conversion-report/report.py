@@ -963,13 +963,34 @@ def public_only(info, items):
     return [r for r in items if is_public(info, r["corpus"])]
 
 
-def clean_public_target(target):
+MANIFEST = ".report-files"
+
+
+def report_owned(target, corpora_names):
+    owned = [target / n for n in ("README.md", "causes.md", "examples.md")]
+    owned += [target / "issues" / n for n in ("all.tsv", "waived.tsv", "changes.tsv")]
+    for c in corpora_names:
+        owned += [target / f"{c}.md", target / "issues" / f"{c}.tsv"]
+    return owned
+
+
+def clean_public_target(target, corpora_names):
     """Remove every page and worklist a report writes, so none from an earlier or internal run survives.
 
-    Leaves examples/ alone: photos.sh owns it."""
-    for f in sorted(target.glob("*.md")) + sorted(target.glob("issues/*.tsv")):
+    Only files a report wrote (its manifest) or could write go, so hand-written notes stay. Leaves examples/ alone:
+    photos.sh owns it."""
+    owned = report_owned(target, corpora_names)
+    manifest = target / MANIFEST
+    if manifest.is_file():
+        owned += [target / n for n in manifest.read_text().splitlines() if n and ".." not in pathlib.PurePosixPath(n).parts]
+    for f in owned:
         if f.is_file():
             f.unlink()
+
+
+def write_manifest(target, corpora_names):
+    names = sorted(p.relative_to(target).as_posix() for p in report_owned(target, corpora_names) if p.is_file())
+    (target / MANIFEST).write_text("".join(n + "\n" for n in names))
 
 
 def run_keys(run):
@@ -1058,7 +1079,7 @@ def write(args):
     issues_dir = target / "issues"
     issues_dir.mkdir(exist_ok=True)
     if args.public:
-        clean_public_target(target)
+        clean_public_target(target, info)
     (issues_dir / "all.tsv").write_text(issues_tsv(found))
     (issues_dir / "waived.tsv").write_text(issues_tsv(waived, ISSUE_COLUMNS + ("reasons",)))
     if changes is not None:
@@ -1079,6 +1100,7 @@ def write(args):
         (target / "examples.md").write_text(examples_page(examples, args.label))
     (target / "README.md").write_text(index_page(machines, rows, scores, engines, info, args.label, fid, counts, cs,
                                                  strong, changes, args.baseline, bool(features), examples))
+    write_manifest(target, per_corpus)
 
 
 def features_version():

@@ -128,6 +128,8 @@ def reference_moved(b, c):
 
 def compare(base, cand, threshold=0.02, allow=(), files=None, mixed=False):
     keys = sorted(set(files) if files is not None else cand)
+    if files is not None and not keys:
+        return ["the expected file list is empty"], [], 2
     if files is not None and keys and not any(k in base for k in keys):
         return ["baseline holds none of the expected files"], [], 2
     vb, vc = versions(base, keys), versions(cand, keys)
