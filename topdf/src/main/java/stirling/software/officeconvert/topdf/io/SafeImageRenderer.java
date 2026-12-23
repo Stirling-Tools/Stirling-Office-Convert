@@ -26,6 +26,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.WeakHashMap;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.UnaryOperator;
 
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.graphics.form.PDFormXObject;
@@ -39,11 +41,13 @@ import org.apache.poi.hslf.usermodel.HSLFPictureData;
 import org.apache.poi.hslf.usermodel.HSLFSimpleShape;
 import org.apache.poi.hslf.usermodel.HSLFSlideShow;
 import org.apache.poi.hwmf.draw.HwmfImageRenderer;
+import org.apache.poi.hwmf.usermodel.HwmfPicture;
 import org.apache.poi.sl.draw.BitmapImageRenderer;
 import org.apache.poi.sl.draw.DrawConnectorShape;
 import org.apache.poi.sl.draw.DrawFactory;
 import org.apache.poi.sl.draw.DrawFreeformShape;
 import org.apache.poi.sl.draw.DrawPaint;
+import org.apache.poi.sl.draw.DrawPictureShape;
 import org.apache.poi.sl.draw.DrawShape;
 import org.apache.poi.sl.draw.DrawTextBox;
 import org.apache.poi.sl.draw.DrawTextShape;
@@ -57,6 +61,7 @@ import org.apache.poi.sl.draw.geom.PathIf;
 import org.apache.poi.sl.usermodel.ConnectorShape;
 import org.apache.poi.sl.usermodel.FreeformShape;
 import org.apache.poi.sl.usermodel.PaintStyle;
+import org.apache.poi.sl.usermodel.PictureShape;
 import org.apache.poi.sl.usermodel.PlaceableShape;
 import org.apache.poi.sl.usermodel.Shape;
 import org.apache.poi.sl.usermodel.Sheet;
@@ -79,6 +84,11 @@ public final class SafeImageRenderer implements ImageRenderer {
 
     private static final ThreadLocal<int[]> NESTING = ThreadLocal.withInitial(() -> new int[1]);
 
+    private static final ThreadLocal<Function<PictureShape<?, ?>, UnaryOperator<BufferedImage>>> FILTERS =
+            new ThreadLocal<>();
+
+    private static final ThreadLocal<UnaryOperator<BufferedImage>> FILTER = new ThreadLocal<>();
+
     private ImageRenderer delegate = new Nothing();
 
     private PictureDecoder.Kind kind = PictureDecoder.Kind.UNKNOWN;
@@ -86,6 +96,14 @@ public final class SafeImageRenderer implements ImageRenderer {
     private double alpha;
 
     private BufferedImage drawn;
+
+    public static void pictureFilters(Function<PictureShape<?, ?>, UnaryOperator<BufferedImage>> filters) {
+        if (filters == null) {
+            FILTERS.remove();
+        } else {
+            FILTERS.set(filters);
+        }
+    }
 
     public static void install(Graphics2D g) {
         Objects.requireNonNull(g, "graphics").setRenderingHint(Drawable.IMAGE_RENDERER, new SafeImageRenderer());
@@ -165,7 +183,9 @@ public final class SafeImageRenderer implements ImageRenderer {
         switch (k) {
             case PNG, JPEG, GIF, BMP, TIFF -> {
                 BufferedImage image = PictureDecoder.readRaster(bytes, PictureDecoder.DECODE_PIXELS);
-                next = new Decoded(k == PictureDecoder.Kind.JPEG ? JpegRaster.of(image, bytes) : image);
+                UnaryOperator<BufferedImage> filter = FILTER.get();
+                next = filter != null ? new Decoded(filter.apply(image))
+                        : new Decoded(k == PictureDecoder.Kind.JPEG ? JpegRaster.of(image, bytes) : image);
             }
             case EMF, WMF -> {
                 if (bytes.length > PictureDecoder.MAX_METAFILE_BYTES) {
@@ -173,7 +193,7 @@ public final class SafeImageRenderer implements ImageRenderer {
                 }
                 MetafileGuard.check(bytes, k == PictureDecoder.Kind.EMF, PictureDecoder.DECODE_PIXELS,
                         2 * PictureDecoder.DECODE_PIXELS);
-                next = k == PictureDecoder.Kind.EMF ? new HemfImageRenderer() : new HwmfImageRenderer();
+                next = k == PictureDecoder.Kind.EMF ? new HemfImageRenderer() : new MaskedWmfRenderer();
                 next.loadImage(bytes, contentType);
             }
             case PICT -> {
@@ -415,6 +435,39 @@ public final class SafeImageRenderer implements ImageRenderer {
         }
     }
 
+    private static final class MaskedWmfRenderer extends HwmfImageRenderer {
+
+        private HwmfPicture masked;
+
+        @Override
+        public void loadImage(byte[] data, String contentType) throws IOException {
+            super.loadImage(data, contentType);
+            masked = getGenericRecord() instanceof HwmfPicture p && Metafiles.hasMaskedBitmaps(p) ? p : null;
+        }
+
+        @Override
+        public boolean drawImage(Graphics2D graphics, Rectangle2D anchor) {
+            return drawImage(graphics, anchor, null);
+        }
+
+        @Override
+        public boolean drawImage(Graphics2D graphics, Rectangle2D anchor, Insets clip) {
+            if (masked == null) {
+                return super.drawImage(graphics, anchor, clip);
+            }
+            java.awt.Shape old = graphics.getClip();
+            if (clip != null) {
+                graphics.clip(anchor);
+            }
+            try {
+                Metafiles.drawWmf(masked, graphics, getOuterBounds(anchor, clip == null ? new Insets(0, 0, 0, 0) : clip));
+            } finally {
+                graphics.setClip(old);
+            }
+            return true;
+        }
+    }
+
     private static final class LiteralShapes extends DrawFactory {
 
         private static final LiteralShapes INSTANCE = new LiteralShapes();
@@ -462,6 +515,27 @@ public final class SafeImageRenderer implements ImageRenderer {
                 @Override
                 protected Collection<Outline> computeOutlines(Graphics2D graphics) {
                     return outlines(getShape(), graphics);
+                }
+            };
+        }
+
+        @Override
+        public DrawPictureShape getDrawable(PictureShape<?, ?> shape) {
+            return new DrawPictureShape(shape) {
+                @Override
+                public void drawContent(Graphics2D graphics) {
+                    Function<PictureShape<?, ?>, UnaryOperator<BufferedImage>> filters = FILTERS.get();
+                    UnaryOperator<BufferedImage> filter = filters == null ? null : filters.apply(getShape());
+                    if (filter == null) {
+                        super.drawContent(graphics);
+                        return;
+                    }
+                    FILTER.set(filter);
+                    try {
+                        super.drawContent(graphics);
+                    } finally {
+                        FILTER.remove();
+                    }
                 }
             };
         }
