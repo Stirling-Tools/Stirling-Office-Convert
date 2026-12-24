@@ -5,6 +5,8 @@ import java.io.IOException;
 
 import javax.xml.namespace.QName;
 
+import org.apache.poi.xslf.usermodel.XSLFGroupShape;
+import org.apache.poi.xslf.usermodel.XSLFShape;
 import org.apache.poi.xslf.usermodel.XSLFSheet;
 import org.apache.poi.xslf.usermodel.XSLFSimpleShape;
 import org.apache.xmlbeans.XmlException;
@@ -13,6 +15,9 @@ import org.apache.xmlbeans.XmlOptions;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTBlipFillProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTShapeProperties;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTApplicationNonVisualDrawingProps;
+import org.openxmlformats.schemas.presentationml.x2006.main.CTGraphicalObjectFrame;
+import org.openxmlformats.schemas.presentationml.x2006.main.CTGroupShape;
+import org.openxmlformats.schemas.presentationml.x2006.main.CTGroupShapeNonVisual;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTPicture;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTShape;
 import org.w3c.dom.Element;
@@ -79,10 +84,32 @@ final class Fallbacks {
                         CTApplicationNonVisualDrawingProps nv = sp.getNvSpPr() == null ? null : sp.getNvSpPr().getNvPr();
                         shapes.pictures().paint(spPr, fill, space, placeholder(shapes.sheet(), nv));
                     }
+                } else if ("graphicFrame".equals(e.getLocalName())) {
+                    frame(shapes, CTGraphicalObjectFrame.Factory.parse(e, fragment), space);
                 }
             } catch (XmlException | RuntimeException ex) {
                 deck.job().warn("A fallback picture could not be drawn: " + ex.getMessage());
             }
+        }
+    }
+
+    private static void frame(ShapePainter shapes, CTGraphicalObjectFrame frame, Space space) throws IOException {
+        CTGroupShape g = CTGroupShape.Factory.newInstance();
+        g.addNewGrpSpPr();
+        CTGroupShapeNonVisual nv = g.addNewNvGrpSpPr();
+        nv.addNewCNvPr().setName("Fallback");
+        nv.addNewCNvGrpSpPr();
+        nv.addNewNvPr();
+        g.addNewGraphicFrame().set(frame);
+        for (XSLFShape shape : new Holder(g, shapes.sheet()).getShapes()) {
+            shapes.paint(shape, space, true);
+        }
+    }
+
+    private static final class Holder extends XSLFGroupShape {
+
+        Holder(CTGroupShape shape, XSLFSheet sheet) {
+            super(shape, sheet);
         }
     }
 }

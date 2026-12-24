@@ -1,6 +1,7 @@
 package stirling.software.officeconvert.topdf.pptx;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Color;
 import java.awt.geom.Rectangle2D;
@@ -49,6 +50,43 @@ class PptxFallbackTest {
         assertEquals(Color.RED.getRGB(), img.getRGB((int) r.getCenterX(), (int) r.getCenterY()));
         assertEquals(Color.RED.getRGB(), img.getRGB((int) r.getX() + 3, (int) r.getY() + 3));
         assertEquals(Color.WHITE.getRGB(), img.getRGB((int) r.getX() - 3, (int) r.getY() - 3));
+    }
+
+    @Test
+    void aTableInsideAlternateContentIsDrawnFromItsFallback() throws IOException {
+        String frame = "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"5\" name=\"Table 4\"/><p:cNvGraphicFramePr/>"
+                + "<p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"914400\" y=\"914400\"/><a:ext cx=\"2743200\""
+                + " cy=\"914400\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml"
+                + "/2006/table\"><a:tbl><a:tblGrid><a:gridCol w=\"2743200\"/></a:tblGrid><a:tr h=\"914400\"><a:tc>"
+                + "<a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang=\"en-GB\"/></a:p></a:txBody><a:tcPr>"
+                + "<a:solidFill><a:srgbClr val=\"FF0000\"/></a:solidFill></a:tcPr></a:tc></a:tr></a:tbl></a:graphicData>"
+                + "</a:graphic></p:graphicFrame>";
+        String alt = "<mc:AlternateContent xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" "
+                + Decks.NS + "><mc:Choice xmlns:a14=\"http://schemas.microsoft.com/office/drawing/2010/main\""
+                + " Requires=\"a14\">" + frame + "</mc:Choice><mc:Fallback>" + frame + "</mc:Fallback>"
+                + "</mc:AlternateContent>";
+        BufferedImage img = Decks.convert(dir, "altframe.pptx", Decks.slideXml(alt)).render(0, 72);
+        assertEquals(Color.RED.getRGB(), img.getRGB(144, 108));
+    }
+
+    @Test
+    void anUnreadableChartInAFallbackDoesNotStopTheConversion() throws IOException {
+        String frame = "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"5\" name=\"Chart 4\"/><p:cNvGraphicFramePr/>"
+                + "<p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"914400\" y=\"914400\"/><a:ext cx=\"2743200\""
+                + " cy=\"914400\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml"
+                + "/2006/chart\"><c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\""
+                + " r:id=\"rIdCh\"/></a:graphicData></a:graphic></p:graphicFrame>";
+        String alt = "<mc:AlternateContent xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" "
+                + Decks.NS + "><mc:Choice xmlns:z=\"urn:unknown\" Requires=\"z\"><z:x/></mc:Choice><mc:Fallback>" + frame
+                + "</mc:Fallback></mc:AlternateContent>";
+        Fixtures.Zip z = Fixtures.edit(Decks.slideXml(alt + Decks.textBox(10, 914400, 2743200, 6096000, 914400,
+                "<a:bodyPr/>", "<a:p>" + Decks.run("Still here", "") + "</a:p>")));
+        z.put("ppt/charts/chart1.xml", "<c:chartSpace xmlns:c=\"urn:c\"><c:chart>");
+        z.relationship("/ppt/slides/slide1.xml", "rIdCh", Fixtures.REL + "chart", "../charts/chart1.xml", false);
+        Decks.Converted c = Decks.convert(dir, "altchart.pptx", z.bytes());
+        assertTrue(c.text().contains("Still here"), c.text());
+        assertTrue(c.result().warnings().stream().anyMatch(w -> w.contains("chart") || w.contains("fallback")),
+                c.result().warnings().toString());
     }
 
     @Test
