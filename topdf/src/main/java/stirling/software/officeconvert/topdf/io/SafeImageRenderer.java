@@ -22,7 +22,10 @@ import java.util.function.UnaryOperator;
 
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.graphics.form.PDFormXObject;
+import org.apache.poi.ddf.EscherPropertyTypes;
+import org.apache.poi.ddf.EscherSimpleProperty;
 import org.apache.poi.hemf.draw.HemfImageRenderer;
+import org.apache.poi.hslf.usermodel.HSLFShape;
 import org.apache.poi.hwmf.draw.HwmfImageRenderer;
 import org.apache.poi.hwmf.usermodel.HwmfPicture;
 import org.apache.poi.sl.draw.BitmapImageRenderer;
@@ -41,13 +44,11 @@ import org.apache.poi.sl.draw.geom.IAdjustableShape;
 import org.apache.poi.sl.draw.geom.Outline;
 import org.apache.poi.sl.draw.geom.Path;
 import org.apache.poi.sl.draw.geom.PathIf;
-import org.apache.poi.sl.usermodel.AutoShape;
 import org.apache.poi.sl.usermodel.ConnectorShape;
 import org.apache.poi.sl.usermodel.FreeformShape;
 import org.apache.poi.sl.usermodel.PaintStyle.PaintModifier;
 import org.apache.poi.sl.usermodel.PictureShape;
 import org.apache.poi.sl.usermodel.Shape;
-import org.apache.poi.sl.usermodel.ShapeType;
 import org.apache.poi.sl.usermodel.Sheet;
 import org.apache.poi.sl.usermodel.SimpleShape;
 import org.apache.poi.sl.usermodel.TextBox;
@@ -452,6 +453,21 @@ public final class SafeImageRenderer implements ImageRenderer {
         }
     }
 
+    /** The path type of a converted PowerPoint 97 arc; its class tells {@link LiteralShapes} to split the path. */
+    private static final class WedgeAndCurve extends EscherSimpleProperty {
+
+        private static final int COMPLEX_PATH = 4;
+
+        WedgeAndCurve() {
+            super(EscherPropertyTypes.GEOMETRY__SHAPEPATH, COMPLEX_PATH);
+        }
+    }
+
+    /** Marks a shape whose path is a filled wedge followed by its open curve. */
+    public static EscherSimpleProperty wedgeAndCurvePath() {
+        return new WedgeAndCurve();
+    }
+
     private static final class LiteralShapes extends DrawFactory {
 
         private static final LiteralShapes INSTANCE = new LiteralShapes();
@@ -559,8 +575,7 @@ public final class SafeImageRenderer implements ImageRenderer {
                 AffineTransform at = new AffineTransform();
                 at.translate(anchor.getX(), anchor.getY());
                 at.scale(sx, sy);
-                List<Path2D.Double> parts = paths == 1 && shape instanceof AutoShape<?, ?>
-                        && shape.getShapeType() == ShapeType.ARC ? wedgeAndCurve(path) : null;
+                List<Path2D.Double> parts = paths == 1 && convertedArc(shape) ? wedgeAndCurve(path) : null;
                 if (parts == null) {
                     out.add(new Outline(at.createTransformedShape(path), p));
                     continue;
@@ -575,6 +590,11 @@ public final class SafeImageRenderer implements ImageRenderer {
                 out.add(new Outline(at.createTransformedShape(parts.get(1)), curve));
             }
             return out;
+        }
+
+        private static boolean convertedArc(SimpleShape<?, ?> shape) {
+            return (Object) shape instanceof HSLFShape s && s.getEscherOptRecord() != null
+                    && s.getEscherOptRecord().lookup(EscherPropertyTypes.GEOMETRY__SHAPEPATH) instanceof WedgeAndCurve;
         }
 
         /**

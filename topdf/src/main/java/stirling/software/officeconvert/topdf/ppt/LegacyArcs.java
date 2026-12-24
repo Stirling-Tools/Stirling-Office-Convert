@@ -15,6 +15,8 @@ import org.apache.poi.hslf.usermodel.HSLFSimpleShape;
 import org.apache.poi.hslf.usermodel.HSLFSlideShow;
 import org.apache.poi.util.LittleEndian;
 
+import stirling.software.officeconvert.topdf.io.SafeImageRenderer;
+
 final class LegacyArcs {
 
     private static final int ARC = 19;
@@ -85,7 +87,7 @@ final class LegacyArcs {
             return;
         }
         boolean filled = filled(shape, 0);
-        List<int[]> points = new ArrayList<>();
+        List<long[]> points = new ArrayList<>();
         List<Integer> segments = new ArrayList<>();
         // SafeImageRenderer splits this back into an unstroked wedge and an unfilled curve, so the
         // wedge must come first and be closed.
@@ -97,11 +99,19 @@ final class LegacyArcs {
         }
         arc(p[4], p[5], p[6], p[7], points, segments);
         segments.add(0x8000);
-        for (int[] q : points) {
+        long width = (long) right - left;
+        long height = (long) bottom - top;
+        if (width > Integer.MAX_VALUE || height > Integer.MAX_VALUE) {
+            return;
+        }
+        for (long[] q : points) {
             q[0] -= left;
             q[1] -= top;
+            if (q[0] != (int) q[0] || q[1] != (int) q[1]) {
+                return;
+            }
         }
-        write(opt, points, segments, right - left, bottom - top);
+        write(opt, points, segments, (int) width, (int) height);
     }
 
     private static boolean filled(HSLFShape shape, int depth) {
@@ -125,7 +135,7 @@ final class LegacyArcs {
         return false;
     }
 
-    private static void arc(double[] a, double[] b, double[] from, double[] to, List<int[]> points,
+    private static void arc(double[] a, double[] b, double[] from, double[] to, List<long[]> points,
             List<Integer> segments) {
         double cx = (a[0] + b[0]) / 2;
         double cy = (a[1] + b[1]) / 2;
@@ -148,11 +158,11 @@ final class LegacyArcs {
         }
     }
 
-    private static void add(double[] p, List<int[]> points) {
-        points.add(new int[] {(int) Math.round(p[0]), (int) Math.round(p[1])});
+    private static void add(double[] p, List<long[]> points) {
+        points.add(new long[] {Math.round(p[0]), Math.round(p[1])});
     }
 
-    private static void write(AbstractEscherOptRecord opt, List<int[]> points, List<Integer> segments, int width,
+    private static void write(AbstractEscherOptRecord opt, List<long[]> points, List<Integer> segments, int width,
             int height) {
         EscherArrayProperty v = new EscherArrayProperty(EscherPropertyTypes.GEOMETRY__VERTICES, false, 0);
         v.setNumberOfElementsInArray(points.size());
@@ -160,8 +170,8 @@ final class LegacyArcs {
         v.setSizeOfElements(8);
         for (int i = 0; i < points.size(); i++) {
             byte[] e = new byte[8];
-            LittleEndian.putInt(e, 0, points.get(i)[0]);
-            LittleEndian.putInt(e, 4, points.get(i)[1]);
+            LittleEndian.putInt(e, 0, (int) points.get(i)[0]);
+            LittleEndian.putInt(e, 4, (int) points.get(i)[1]);
             v.setElement(i, e);
         }
         EscherArrayProperty s = new EscherArrayProperty(EscherPropertyTypes.GEOMETRY__SEGMENTINFO, false, 0);
@@ -180,7 +190,8 @@ final class LegacyArcs {
         set(opt, EscherPropertyTypes.GEOMETRY__TOP, 0);
         set(opt, EscherPropertyTypes.GEOMETRY__RIGHT, width);
         set(opt, EscherPropertyTypes.GEOMETRY__BOTTOM, height);
-        set(opt, EscherPropertyTypes.GEOMETRY__SHAPEPATH, 4);
+        opt.removeEscherProperty(EscherPropertyTypes.GEOMETRY__SHAPEPATH);
+        opt.addEscherProperty(SafeImageRenderer.wedgeAndCurvePath());
         opt.sortProperties();
     }
 
