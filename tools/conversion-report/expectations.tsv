@@ -1,0 +1,7 @@
+engine	corpus	conversion	match	problem	reason
+*	*	*	*	status:password	The source needs a password to open, so refusing it is correct.
+*	*	*	tag:no-text-layer	text	No OCR: the source has no text layer, so there is no text to keep.
+*	*	*	tag:no-text-layer	recall	No OCR: the source has no text layer, so there is no text to keep.
+*	*	*	tag:no-text-layer	olmocr:*	No OCR: the source has no text layer, so every text test fails.
+*	pdfjs	*	file:test/pdfs/bug1020226.pdf	status:refused	A 184-byte fixture with no trailer or page tree; poppler, qpdf and LibreOffice cannot open it either.
+*	pdfjs	*	file:test/pdfs/issue15590.pdf	status:refused	A 191-byte fixture whose page tree has no pages; there is nothing to convert.
