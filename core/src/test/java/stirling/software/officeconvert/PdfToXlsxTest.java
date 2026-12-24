@@ -183,6 +183,80 @@ class PdfToXlsxTest {
         assertFalse(csv.contains("Commentary"), csv);
     }
 
+    private static String continuedTableCsv(String name, String[]... firstRows) throws IOException {
+        Path file = dir.resolve(name + ".pdf");
+        try (PDDocument doc = new PDDocument()) {
+            for (int p = 0; p < 2; p++) {
+                PDPage page = new PDPage(PDRectangle.A4);
+                doc.addPage(page);
+                float[] cols = {60, 180, 300, 420};
+                int rows = 28;
+                try (PDPageContentStream cs = new PDPageContentStream(doc, page)) {
+                    if (firstRows.length > 1) {
+                        // Level with page 1, two like rows would pass for a running header.
+                        cs.transform(org.apache.pdfbox.util.Matrix.getTranslateInstance(0, -60 * p));
+                    }
+                    for (int r = 0; r <= rows; r++) {
+                        cs.moveTo(cols[0], 800 - r * 25);
+                        cs.lineTo(cols[3], 800 - r * 25);
+                    }
+                    for (float x : cols) {
+                        cs.moveTo(x, 800);
+                        cs.lineTo(x, 800 - rows * 25);
+                    }
+                    cs.stroke();
+                    for (int r = 0; r < rows; r++) {
+                        for (int c = 0; c < 3; c++) {
+                            boolean first = r < firstRows.length;
+                            String text = first ? firstRows[r][c] : (p * 100 + r) + "." + c + "5";
+                            SpreadsheetPdfs.text(cs, first && firstRows.length > 1 ? SpreadsheetPdfs.BOLD
+                                    : SpreadsheetPdfs.REGULAR, 10, cols[c] + 4, 784 - r * 25, text);
+                        }
+                    }
+                }
+            }
+            doc.save(file.toFile());
+        }
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (PDDocument doc = Loader.loadPDF(file.toFile())) {
+            PdfToXlsx.convert(doc, out, PdfToXlsx.Options.defaults().withFormat(PdfToXlsx.Format.CSV)
+                    .withSheets(PdfToXlsx.Sheets.SINGLE));
+        }
+        return out.toString(java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void aDataRowThatStartsTwoPagesIsKeptOnBoth() throws IOException {
+        String csv = continuedTableCsv("same-figures", new String[] {"31.90", "0.01", "0.40"});
+        assertEquals(2, csv.split("31\\.90?,", -1).length - 1, csv);
+    }
+
+    @Test
+    void anEntryThatStartsWithATimeOrDateIsKeptOnBothPages() throws IOException {
+        String times = continuedTableCsv("same-times", new String[] {"07:45 - 08:15", "Arrival", "Hall"});
+        assertEquals(2, times.split("Arrival", -1).length - 1, times);
+        String dates = continuedTableCsv("same-dates", new String[] {"2024-03-01", "Arrival", "Hall"});
+        assertEquals(2, dates.split("Arrival", -1).length - 1, dates);
+        String headed = continuedTableCsv("headed-dates", new String[] {"Arrival", "31/12/2023", "31/12/2022"});
+        assertEquals(1, headed.split("Arrival", -1).length - 1, headed);
+    }
+
+    @Test
+    void aRepeatedHeadingIsDroppedWithoutTheEntryUnderIt() throws IOException {
+        String csv = continuedTableCsv("headed-entry", new String[] {"When", "What", "Where"},
+                new String[] {"2024-03-01", "Arrival", "Hall"});
+        assertEquals(1, csv.split("When", -1).length - 1, csv);
+        assertEquals(2, csv.split("Arrival", -1).length - 1, csv);
+    }
+
+    @Test
+    void aHeadingRepeatedOnTheNextPageIsWrittenOnce() throws IOException {
+        String words = continuedTableCsv("headed", new String[] {"Region", "Units", "Share"});
+        assertEquals(1, words.split("Region", -1).length - 1, words);
+        String years = continuedTableCsv("headed-years", new String[] {"Region", "2023", "2024"});
+        assertEquals(1, years.split("Region", -1).length - 1, years);
+    }
+
     @Test
     void theFormatFollowsTheFileName() throws IOException {
         assertEquals(PdfToXlsx.Format.ODS, PdfToXlsx.Format.of(Path.of("out.ODS")));
