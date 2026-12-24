@@ -147,6 +147,19 @@ final class DrawingPainter {
         Crop crop = crop(item.crop());
         canvas.image(pic, (float) r[0], (float) r[1], (float) r[2], (float) r[3], crop, (float) item.rotation(),
                 item.flipH(), item.flipV(), 1);
+        if (item.line() == null) {
+            return;
+        }
+        canvas.save();
+        try {
+            if (item.rotation() != 0) {
+                canvas.rotate((float) item.rotation(), (float) (r[0] + r[2] / 2), (float) (r[1] + r[3] / 2));
+            }
+            canvas.rect((float) r[0], (float) r[1], (float) r[2], (float) r[3], null,
+                    Stroke.solid((float) Math.max(0.25, item.lineWidth()), item.line()));
+        } finally {
+            canvas.restore();
+        }
     }
 
     // A form control as Excel prints it: its box, button or frame, then its label

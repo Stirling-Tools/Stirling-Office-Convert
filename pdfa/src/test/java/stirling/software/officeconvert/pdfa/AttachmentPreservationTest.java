@@ -111,6 +111,21 @@ class AttachmentPreservationTest {
     }
 
     @Test
+    void directFileSpecificationsInTheNameTreeAreAssociated() throws Exception {
+        Path input = Samples.write(dir, "s21_tagged");
+        try (PDDocument doc = Loader.loadPDF(Files.readAllBytes(input))) {
+            PDComplexFileSpecification fs = spec(doc, "clip.bin", BINARY);
+            fs.getCOSObject().setDirect(true);
+            tree(doc, Map.of("clip.bin", fs));
+            doc.save(input.toFile());
+        }
+        Path output = dir.resolve("direct.pdf");
+        PdfToPdfA.convert(input, output, PdfToPdfA.Options.defaults().level(PdfALevel.A3B));
+        VeraPdf.assertCompliant(output, PdfALevel.A3B);
+        assertArrayEquals(BINARY, files(output).get("clip.bin"));
+    }
+
+    @Test
     void allDistinctPlatformPayloadsAndDuplicateFilenamesSurvive() throws Exception {
         Path input = Samples.write(dir, "s21_tagged");
         try (PDDocument doc = Loader.loadPDF(Files.readAllBytes(input))) {

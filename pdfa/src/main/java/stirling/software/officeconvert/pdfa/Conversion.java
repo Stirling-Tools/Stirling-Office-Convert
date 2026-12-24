@@ -132,15 +132,19 @@ final class Conversion {
         }
     }
 
+    private static final int MAX_ID = 32767;
+
     private static void save(PDDocument doc, OutputStream out, PdfALevel level) throws IOException {
         doc.setVersion(level.pdfVersion());
         doc.getDocumentCatalog().getCOSObject().removeItem(COSName.VERSION);
         COSArray id = doc.getDocument().getDocumentID();
-        if (id == null || id.size() != 2 || !(id.getObject(0) instanceof COSString)
-                || !(id.getObject(1) instanceof COSString)) {
+        COSString first = id != null && id.size() == 2 && id.getObject(0) instanceof COSString f
+                && f.getBytes().length > 0 && f.getBytes().length <= MAX_ID ? f : null;
+        if (first == null || !(id.getObject(1) instanceof COSString second) || second.getBytes().length == 0
+                || second.getBytes().length > MAX_ID) {
             byte[] h = digest(doc);
             COSArray a = new COSArray();
-            a.add(new COSString(h));
+            a.add(first != null ? first : new COSString(h));
             a.add(new COSString(h));
             doc.getDocument().setDocumentID(a);
         }

@@ -277,6 +277,7 @@ final class EmbeddedFiles {
                 return true;
             }
             if (seen.add(fs)) {
+                fs.setDirect(false);
                 associated.add(fs);
             }
         }

@@ -95,6 +95,16 @@ final class Columns {
         return false;
     }
 
+    int lastStyled(IntPredicate test) {
+        int last = -1;
+        for (Span s : spans.values()) {
+            if (s.style >= 0 && !s.hidden && s.last != 255 && s.last < MAX - 1 && test.test(s.style)) {
+                last = Math.max(last, s.last);
+            }
+        }
+        return last;
+    }
+
     private Span span(int col) {
         return col >= 0 && col < byColumn.length ? byColumn[col] : null;
     }

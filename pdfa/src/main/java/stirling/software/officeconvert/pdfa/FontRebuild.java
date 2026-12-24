@@ -4,10 +4,12 @@ import java.awt.geom.AffineTransform;
 import java.awt.geom.GeneralPath;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 
+import org.apache.fontbox.cff.CFFCIDFont;
 import org.apache.fontbox.ttf.TrueTypeFont;
 import org.apache.pdfbox.cos.COSArray;
 import org.apache.pdfbox.cos.COSDictionary;
@@ -17,12 +19,14 @@ import org.apache.pdfbox.cos.COSName;
 import org.apache.pdfbox.cos.COSStream;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.font.PDCIDFont;
+import org.apache.pdfbox.pdmodel.font.PDCIDFontType0;
 import org.apache.pdfbox.pdmodel.font.PDCIDFontType2;
 import org.apache.pdfbox.pdmodel.font.PDFont;
 import org.apache.pdfbox.pdmodel.font.PDFontDescriptor;
 import org.apache.pdfbox.pdmodel.font.PDSimpleFont;
 import org.apache.pdfbox.pdmodel.font.PDTrueTypeFont;
 import org.apache.pdfbox.pdmodel.font.PDType0Font;
+import org.apache.pdfbox.pdmodel.font.PDType1CFont;
 import org.apache.pdfbox.pdmodel.font.PDVectorFont;
 
 import stirling.software.officeconvert.extract.CidLookup;
@@ -138,7 +142,7 @@ final class FontRebuild {
                 GeneralPath p = gid > 0 && gid < type1.count() ? type1.path(gid, type1Em) : null;
                 slot = p == null ? w.addEmpty(advance) : w.addOutline(p, advance);
             } else {
-                GeneralPath p = font instanceof PDVectorFont v ? v.getNormalizedPath(code) : null;
+                GeneralPath p = cffOutline(font, code);
                 slot = p == null ? w.addEmpty(advance) : w.addOutline(p, advance);
             }
             slots.put(key, slot);
@@ -203,6 +207,64 @@ final class FontRebuild {
             PdfFiles.stopIfInterrupted();
             return null;
         }
+    }
+
+    private static GeneralPath cffOutline(PDFont font, int code) throws IOException {
+        GeneralPath p = font instanceof PDVectorFont v ? v.getNormalizedPath(code) : null;
+        AffineTransform t = null;
+        if (p != null && font instanceof PDType0Font t0 && t0.getDescendantFont() instanceof PDCIDFontType0 c0
+                && c0.getCFFFont() != null) {
+            t = matrix(c0.getCFFFont().getFontMatrix());
+            if (t != null && c0.getCFFFont() instanceof CFFCIDFont cid && !perFd(t, cid, c0.codeToGID(code))) {
+                return p;
+            }
+        } else if (p != null && font instanceof PDType1CFont c && c.getCFFType1Font() != null) {
+            t = matrix(c.getCFFType1Font().getFontMatrix());
+        }
+        if (t == null || (float) t.getScaleX() == 0.001f && (float) t.getScaleY() == 0.001f && t.getShearX() == 0
+                && t.getShearY() == 0 && t.getTranslateX() == 0 && t.getTranslateY() == 0) {
+            return p;
+        }
+        AffineTransform units = AffineTransform.getScaleInstance(1000, 1000);
+        units.concatenate(t);
+        GeneralPath scaled = new GeneralPath(p);
+        scaled.transform(units);
+        return scaled;
+    }
+
+    private static boolean perFd(AffineTransform t, CFFCIDFont cid, int gid) {
+        int fd = cid.getFdSelect() == null ? 0 : cid.getFdSelect().getFDIndex(gid);
+        List<Map<String, Object>> dicts = cid.getFontDicts();
+        if (fd <= 0 || fd >= dicts.size()) {
+            return true;
+        }
+        AffineTransform first = matrix(dicts.get(0).get("FontMatrix"));
+        AffineTransform own = matrix(dicts.get(fd).get("FontMatrix"));
+        try {
+            if (first != null) {
+                t.concatenate(first.createInverse());
+            }
+        } catch (java.awt.geom.NoninvertibleTransformException e) {
+            return false;
+        }
+        if (own != null) {
+            t.concatenate(own);
+        }
+        return true;
+    }
+
+    private static AffineTransform matrix(Object o) {
+        if (!(o instanceof List<?> m) || m.size() < 6) {
+            return null;
+        }
+        double[] v = new double[6];
+        for (int i = 0; i < 6; i++) {
+            if (!(m.get(i) instanceof Number n)) {
+                return null;
+            }
+            v[i] = n.doubleValue();
+        }
+        return new AffineTransform(v);
     }
 
     private static AffineTransform unitsOf(FontProgram program, int unitsPerEm) {
