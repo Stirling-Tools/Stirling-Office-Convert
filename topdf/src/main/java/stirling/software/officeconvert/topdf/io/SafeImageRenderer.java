@@ -7,6 +7,7 @@ import java.awt.RenderingHints;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Dimension2D;
 import java.awt.geom.Path2D;
+import java.awt.geom.PathIterator;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
@@ -21,7 +22,10 @@ import java.util.function.UnaryOperator;
 
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.graphics.form.PDFormXObject;
+import org.apache.poi.ddf.EscherPropertyTypes;
+import org.apache.poi.ddf.EscherSimpleProperty;
 import org.apache.poi.hemf.draw.HemfImageRenderer;
+import org.apache.poi.hslf.usermodel.HSLFShape;
 import org.apache.poi.hwmf.draw.HwmfImageRenderer;
 import org.apache.poi.hwmf.usermodel.HwmfPicture;
 import org.apache.poi.sl.draw.BitmapImageRenderer;
@@ -38,9 +42,11 @@ import org.apache.poi.sl.draw.geom.Context;
 import org.apache.poi.sl.draw.geom.CustomGeometry;
 import org.apache.poi.sl.draw.geom.IAdjustableShape;
 import org.apache.poi.sl.draw.geom.Outline;
+import org.apache.poi.sl.draw.geom.Path;
 import org.apache.poi.sl.draw.geom.PathIf;
 import org.apache.poi.sl.usermodel.ConnectorShape;
 import org.apache.poi.sl.usermodel.FreeformShape;
+import org.apache.poi.sl.usermodel.PaintStyle.PaintModifier;
 import org.apache.poi.sl.usermodel.PictureShape;
 import org.apache.poi.sl.usermodel.Shape;
 import org.apache.poi.sl.usermodel.Sheet;
@@ -447,6 +453,21 @@ public final class SafeImageRenderer implements ImageRenderer {
         }
     }
 
+    /** The path type of a converted PowerPoint 97 arc; its class tells {@link LiteralShapes} to split the path. */
+    private static final class WedgeAndCurve extends EscherSimpleProperty {
+
+        private static final int COMPLEX_PATH = 4;
+
+        WedgeAndCurve() {
+            super(EscherPropertyTypes.GEOMETRY__SHAPEPATH, COMPLEX_PATH);
+        }
+    }
+
+    /** Marks a shape whose path is a filled wedge followed by its open curve. */
+    public static EscherSimpleProperty wedgeAndCurvePath() {
+        return new WedgeAndCurve();
+    }
+
     private static final class LiteralShapes extends DrawFactory {
 
         private static final LiteralShapes INSTANCE = new LiteralShapes();
@@ -524,6 +545,10 @@ public final class SafeImageRenderer implements ImageRenderer {
             if (anchor == null) {
                 return out;
             }
+            int paths = 0;
+            for (PathIf ignored : geom) {
+                paths++;
+            }
             for (PathIf p : geom) {
                 double w = p.getW();
                 double h = p.getH();
@@ -550,9 +575,57 @@ public final class SafeImageRenderer implements ImageRenderer {
                 AffineTransform at = new AffineTransform();
                 at.translate(anchor.getX(), anchor.getY());
                 at.scale(sx, sy);
-                out.add(new Outline(at.createTransformedShape(path), p));
+                List<Path2D.Double> parts = paths == 1 && convertedArc(shape) ? wedgeAndCurve(path) : null;
+                if (parts == null) {
+                    out.add(new Outline(at.createTransformedShape(path), p));
+                    continue;
+                }
+                Path wedge = new Path();
+                wedge.setFill(p.getFill());
+                wedge.setStroke(false);
+                Path curve = new Path();
+                curve.setFill(PaintModifier.NONE);
+                curve.setStroke(p.isStroked());
+                out.add(new Outline(at.createTransformedShape(parts.get(0)), wedge));
+                out.add(new Outline(at.createTransformedShape(parts.get(1)), curve));
             }
             return out;
+        }
+
+        private static boolean convertedArc(SimpleShape<?, ?> shape) {
+            return (Object) shape instanceof HSLFShape s && s.getEscherOptRecord() != null
+                    && s.getEscherOptRecord().lookup(EscherPropertyTypes.GEOMETRY__SHAPEPATH) instanceof WedgeAndCurve;
+        }
+
+        /**
+         * The filled wedge and the open curve of a PowerPoint 97 arc that {@code LegacyArcs} wrote as one
+         * path, or null for any other path. Office fills only the wedge and strokes only the curve, but POI
+         * drops the Escher no-fill and no-line escapes that say so and would stroke the radii.
+         */
+        private static List<Path2D.Double> wedgeAndCurve(Path2D path) {
+            List<Path2D.Double> parts = new ArrayList<>();
+            boolean wedgeClosed = false;
+            double[] c = new double[6];
+            for (PathIterator it = path.getPathIterator(null); !it.isDone(); it.next()) {
+                int type = it.currentSegment(c);
+                if (type == PathIterator.SEG_MOVETO) {
+                    parts.add(new Path2D.Double());
+                } else if (parts.isEmpty()) {
+                    return null;
+                }
+                Path2D.Double part = parts.get(parts.size() - 1);
+                switch (type) {
+                    case PathIterator.SEG_MOVETO -> part.moveTo(c[0], c[1]);
+                    case PathIterator.SEG_LINETO -> part.lineTo(c[0], c[1]);
+                    case PathIterator.SEG_QUADTO -> part.quadTo(c[0], c[1], c[2], c[3]);
+                    case PathIterator.SEG_CUBICTO -> part.curveTo(c[0], c[1], c[2], c[3], c[4], c[5]);
+                    default -> {
+                        part.closePath();
+                        wedgeClosed |= parts.size() == 1;
+                    }
+                }
+            }
+            return parts.size() == 2 && wedgeClosed ? parts : null;
         }
     }
 }
