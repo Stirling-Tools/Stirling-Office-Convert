@@ -19,7 +19,7 @@ import java.io.InputStream;
 import java.io.InterruptedIOException;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -596,6 +596,20 @@ public final class SafeImageRenderer implements ImageRenderer {
 
         private static final double PATTERN_PIXEL = 0.75;
 
+        private static final int MAX_PATTERN_PAINTS = 64;
+
+        // A deck can give every line its own colours, so only the last ones used are kept.
+        static Map<Long, Paint> recentPaints() {
+            return new LinkedHashMap<>(16, 0.75f, true) {
+                private static final long serialVersionUID = 1L;
+
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<Long, Paint> eldest) {
+                    return size() > MAX_PATTERN_PAINTS;
+                }
+            };
+        }
+
         // Failures are cached too, so a broken or oversized blip is decoded once rather than on every line draw.
         private static final Map<HSLFPictureData, Optional<PatternMask>> PATTERNS = new WeakHashMap<>();
 
@@ -661,7 +675,7 @@ public final class SafeImageRenderer implements ImageRenderer {
                         foreground[y * w + x] = (bits.getRGB(x, y) & 0xFFFFFF) != 0;
                     }
                 }
-                return Optional.of(new PatternMask(w, h, foreground, new HashMap<>()));
+                return Optional.of(new PatternMask(w, h, foreground, recentPaints()));
             } catch (InterruptedIOException e) {
                 throw e;
             } catch (IOException | RuntimeException e) {

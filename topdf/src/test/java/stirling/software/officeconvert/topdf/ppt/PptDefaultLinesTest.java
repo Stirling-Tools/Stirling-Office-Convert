@@ -30,6 +30,17 @@ class PptDefaultLinesTest {
 
     @Test
     void aShapeWithoutItsOwnLineSettingTakesTheDocumentDefaultLine() throws IOException {
+        int dark = topEdge(9525);
+        assertTrue(dark > 200 && dark < 600, "the top edge is drawn: " + dark);
+    }
+
+    @Test
+    void theDocumentDefaultLineKeepsItsWidth() throws IOException {
+        int dark = topEdge(76200);
+        assertTrue(dark > 1000, "the top edge is 6pt thick: " + dark);
+    }
+
+    private int topEdge(int width) throws IOException {
         byte[] ppt;
         try (HSLFSlideShow show = new HSLFSlideShow(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             for (EscherRecord r : show.getDocumentRecord().getPPDrawingGroup().getDggContainer()) {
@@ -38,6 +49,8 @@ class PptDefaultLinesTest {
                     o.removeEscherProperty(EscherPropertyTypes.LINESTYLE__COLOR);
                     o.addEscherProperty(new EscherSimpleProperty(EscherPropertyTypes.LINESTYLE__NOLINEDRAWDASH, 0x80008));
                     o.addEscherProperty(new EscherSimpleProperty(EscherPropertyTypes.LINESTYLE__COLOR, 0));
+                    o.removeEscherProperty(EscherPropertyTypes.LINESTYLE__LINEWIDTH);
+                    o.addEscherProperty(new EscherSimpleProperty(EscherPropertyTypes.LINESTYLE__LINEWIDTH, width));
                     o.sortProperties();
                 }
             }
@@ -46,6 +59,7 @@ class PptDefaultLinesTest {
             box.setAnchor(new Rectangle2D.Double(100, 100, 300, 100));
             box.getEscherOptRecord().removeEscherProperty(EscherPropertyTypes.LINESTYLE__NOLINEDRAWDASH);
             box.getEscherOptRecord().removeEscherProperty(EscherPropertyTypes.LINESTYLE__COLOR);
+            box.getEscherOptRecord().removeEscherProperty(EscherPropertyTypes.LINESTYLE__LINEWIDTH);
             show.write(out);
             ppt = out.toByteArray();
         }
@@ -61,7 +75,7 @@ class PptDefaultLinesTest {
                     dark += (img.getRGB(x, y) & 0xFF) < 128 ? 1 : 0;
                 }
             }
-            assertTrue(dark > 200, "the top edge is drawn: " + dark);
+            return dark;
         }
     }
 }
