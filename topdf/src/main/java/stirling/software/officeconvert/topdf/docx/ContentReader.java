@@ -1,10 +1,12 @@
 package stirling.software.officeconvert.topdf.docx;
 
+import java.io.InterruptedIOException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 import stirling.software.officeconvert.topdf.field.EqField;
 import stirling.software.officeconvert.topdf.io.ActiveContent;
@@ -116,7 +118,7 @@ final class ContentReader {
                 }
             }
             case "w:sdt" -> {
-                XEl content = e.child("w:sdtContent");
+                XEl content = bound(e, e.child("w:sdtContent"), true);
                 if (content != null) {
                     for (XEl k : content.kids) {
                         block(k, out, layer);
@@ -249,7 +251,7 @@ final class ContentReader {
                 case "w:ins", "w:moveTo", "w:customXml", "w:smartTag", "w:dir", "w:bdo" ->
                         inline(k.kids, out, paraRun, link);
                 case "w:sdt" -> {
-                    XEl content = k.child("w:sdtContent");
+                    XEl content = bound(k, k.child("w:sdtContent"), false);
                     if (content != null) {
                         inline(content.kids, out, paraRun, link);
                     }
@@ -814,6 +816,131 @@ final class ContentReader {
             default -> {
             }
         }
+    }
+
+    private XEl bound(XEl sdt, XEl content, boolean block) {
+        XEl pr = sdt.child("w:sdtPr");
+        XEl binding = pr == null ? null : pr.child("w:dataBinding");
+        if (content == null || binding == null || !plainBinding(pr, content) || pkg == null) {
+            return content;
+        }
+        String value;
+        try {
+            value = pkg.bindings().value(binding);
+        } catch (InterruptedIOException e) {
+            Thread.currentThread().interrupt();
+            return content;
+        }
+        if (value == null || value.isEmpty() && pr.child("w:showingPlcHdr") != null) {
+            return content;
+        }
+        XEl docPart = pr.child("w:placeholder") == null ? null : pr.child("w:placeholder").child("w:docPart");
+        if (value.isEmpty() && docPart != null && docPart.attr("val") != null) {
+            try {
+                String shown = pkg.bindings().placeholder(docPart.attr("val"));
+                value = shown == null ? value : shown;
+            } catch (InterruptedIOException e) {
+                Thread.currentThread().interrupt();
+                return content;
+            }
+        }
+        boolean multiLine = pr.child("w:text") != null && Ooxml.flag(pr.child("w:text").attr("multiLine"), false);
+        XEl rPr = firstRunProps(content, 0);
+        List<XEl> run = new ArrayList<>();
+        if (rPr != null || pr.child("w:rPr") != null) {
+            run.add(rPr != null ? rPr : pr.child("w:rPr"));
+        }
+        StringBuilder piece = new StringBuilder();
+        for (int i = 0; i <= value.length(); i++) {
+            char ch = i < value.length() ? value.charAt(i) : '\n';
+            if (ch == '\r' && i + 1 < value.length() && value.charAt(i + 1) == '\n') {
+                continue;
+            }
+            if ((ch == '\n' || ch == '\r') && !multiLine && i < value.length()) {
+                piece.append(' ');
+                continue;
+            }
+            if (ch != '\t' && ch != '\n' && ch != '\r') {
+                piece.append(ch);
+                continue;
+            }
+            if (piece.length() > 0) {
+                run.add(new XEl("w:t", new String[] {"xml:space", "preserve"}, List.of(), piece.toString()));
+                piece.setLength(0);
+            }
+            if (ch == '\t') {
+                run.add(new XEl("w:tab", new String[0], List.of(), null));
+            } else if ((ch == '\n' || ch == '\r') && multiLine && i < value.length()) {
+                run.add(new XEl("w:br", new String[0], List.of(), null));
+            }
+        }
+        List<XEl> runs = value.isEmpty() ? List.of() : List.of(new XEl("w:r", new String[0], run, null));
+        if (!block) {
+            return new XEl("w:sdtContent", new String[0], runs, null);
+        }
+        if (content.children("w:p").size() != 1) {
+            return content;
+        }
+        List<XEl> kids = new ArrayList<>();
+        for (XEl k : content.kids) {
+            if (!k.is("w:p")) {
+                kids.add(k);
+                continue;
+            }
+            List<XEl> para = new ArrayList<>();
+            if (k.child("w:pPr") != null) {
+                para.add(k.child("w:pPr"));
+            }
+            para.addAll(runs);
+            kids.add(new XEl("w:p", new String[0], para, null));
+        }
+        return new XEl("w:sdtContent", new String[0], kids, null);
+    }
+
+    private static boolean plainBinding(XEl pr, XEl content) {
+        if (pr.child("w:text") != null) {
+            return true;
+        }
+        for (String other : new String[] {"w:date", "w:dropDownList", "w:comboBox", "w:picture", "w:richText",
+            "w:docPartObj", "w:docPartList", "w:group", "w:citation", "w:bibliography", "w:equation"}) {
+            if (pr.child(other) != null) {
+                return false;
+            }
+        }
+        for (XEl k : pr.kids) {
+            if (k.name.startsWith("w14:") || k.name.startsWith("w15:")) {
+                return false;
+            }
+        }
+        return textOnly(content, 0);
+    }
+
+    // What a plain text value can stand in for; anything else, such as a note reference, would be lost.
+    private static final Set<String> PLAIN_TEXT = Set.of("w:pPr", "w:rPr", "w:t", "w:tab", "w:br", "w:cr",
+            "w:noBreakHyphen", "w:softHyphen", "w:lastRenderedPageBreak", "w:proofErr", "w:bookmarkStart",
+            "w:bookmarkEnd");
+
+    private static boolean textOnly(XEl e, int depth) {
+        for (XEl k : e.kids) {
+            boolean holder = k.is("w:p") || k.is("w:r");
+            if (depth >= 8 || !holder && !PLAIN_TEXT.contains(k.name) || holder && !textOnly(k, depth + 1)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static XEl firstRunProps(XEl e, int depth) {
+        for (XEl k : e.kids) {
+            if (k.is("w:r")) {
+                return k.child("w:rPr");
+            }
+            XEl inner = depth < 8 && !k.is("w:pPr") && !k.is("w:sdtPr") ? firstRunProps(k, depth + 1) : null;
+            if (inner != null) {
+                return inner;
+            }
+        }
+        return null;
     }
 
     private static String preserve(XEl t) {

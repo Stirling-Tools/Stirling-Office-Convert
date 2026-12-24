@@ -57,6 +57,8 @@ final class DocxPackage {
 
     private FieldValues fieldValues;
 
+    private DataBindings bindings;
+
     DocxPackage(OfficeZip zip, RenderJob job) throws IOException {
         this.zip = zip;
         this.job = job;
@@ -68,6 +70,13 @@ final class DocxPackage {
             return null;
         }
         return new Para.Heading(outlineLvl + 1, headings++);
+    }
+
+    DataBindings bindings() {
+        if (bindings == null) {
+            bindings = new DataBindings(zip);
+        }
+        return bindings;
     }
 
     FieldValues fieldValues() {
