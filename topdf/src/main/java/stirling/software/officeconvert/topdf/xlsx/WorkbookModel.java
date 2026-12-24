@@ -233,7 +233,11 @@ final class WorkbookModel {
             if (close < 0 || !ALTERNATE_END.matcher(text).region(close, text.length()).lookingAt()) {
                 break;
             }
-            String kept = fallback(text.substring(gt + 1, close), text.substring(open.end(), gt));
+            String kept = fallback(text.substring(gt + 1, close), text.substring(open.end(), gt),
+                    text.length() + MAX_ADDED - out.length());
+            if (kept == null) {
+                return xml;
+            }
             out.append(text, done, at).append(kept);
             done = tagEnd(text, close) + 1;
         }
@@ -241,7 +245,11 @@ final class WorkbookModel {
         return out.toString().getBytes(StandardCharsets.ISO_8859_1);
     }
 
-    private static String fallback(String body, String outer) {
+    /** Room for repeated namespace declarations; past it the part is read as stored. */
+    private static final int MAX_ADDED = 8 << 20;
+
+    /** The Fallback's content with its namespaces declared, or null when that takes more than {@code room} characters. */
+    private static String fallback(String body, String outer, int room) {
         Matcher open = FALLBACK.matcher(body);
         int depth = 0;
         int from = 0;
@@ -261,7 +269,8 @@ final class WorkbookModel {
                 if (end < 0 || !FALLBACK_END.matcher(body).region(end, body.length()).lookingAt()) {
                     return "";
                 }
-                return bound(body.substring(gt + 1, end), " " + body.substring(open.end(), gt) + " " + outer);
+                return bound(body.substring(gt + 1, end), " " + body.substring(open.end(), gt) + " " + outer,
+                        room);
             }
             depth += close ? -1 : empty ? 0 : 1;
             from = gt + 1;
@@ -360,7 +369,7 @@ final class WorkbookModel {
                 || !first && (c >= '0' && c <= '9' || c == '.' || c == ':' || c == '-');
     }
 
-    private static String bound(String kept, String declaring) {
+    private static String bound(String kept, String declaring, int room) {
         if (!declaring.contains("xmlns")) {
             return kept;
         }
@@ -369,6 +378,9 @@ final class WorkbookModel {
         int i = 0;
         int depth = 0;
         while (i < n) {
+            if (out.length() > room) {
+                return null;
+            }
             int lt = kept.indexOf('<', i);
             if (lt < 0) {
                 break;

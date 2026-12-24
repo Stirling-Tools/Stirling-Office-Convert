@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.IntToDoubleFunction;
 
 import org.w3c.dom.Document;
@@ -132,6 +133,24 @@ final class Drawings {
         }
     }
 
+    private static final Set<String> UNDERSTOOD = Set.of(
+            "http://schemas.openxmlformats.org/spreadsheetml/2006/main",
+            "http://purl.oclc.org/ooxml/spreadsheetml/main",
+            "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing",
+            "http://purl.oclc.org/ooxml/drawingml/spreadsheetDrawing",
+            "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main");
+
+    // Excel always writes x14 here, sometimes without declaring it in the part
+    private static boolean understood(Element choice) {
+        for (String prefix : choice.getAttribute("Requires").trim().split("\\s+")) {
+            String uri = prefix.isEmpty() ? null : choice.lookupNamespaceURI(prefix);
+            if (uri == null ? !"x14".equals(prefix) : !UNDERSTOOD.contains(uri)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private static void previews(Element e, List<Element> found, int depth) {
         if (depth > 8 || found.size() >= 2000) {
             return;
@@ -140,8 +159,9 @@ final class Drawings {
             if ("objectPr".equals(k.getLocalName())) {
                 found.add(k);
             } else if ("AlternateContent".equals(k.getLocalName())) {
-                Element branch = Dom.kid(k, "Choice");
-                branch = branch != null ? branch : Dom.kid(k, "Fallback");
+                Element branch = Dom.kids(k).stream()
+                        .filter(c -> "Choice".equals(c.getLocalName()) && understood(c)).findFirst()
+                        .orElseGet(() -> Dom.kid(k, "Fallback"));
                 if (branch != null) {
                     previews(branch, found, depth + 1);
                 }

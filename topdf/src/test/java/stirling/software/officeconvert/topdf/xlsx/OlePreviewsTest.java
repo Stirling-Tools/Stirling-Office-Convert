@@ -51,6 +51,15 @@ class OlePreviewsTest {
     }
 
     @Test
+    void anAlternativeThatNeedsAnUnknownNamespaceIsPassedOver() throws Exception {
+        String fallback = "<oleObject progId=\"Package\" shapeId=\"1025\" r:id=\"rIdO\">" + objectPr("", "rIdB")
+                + "</oleObject>";
+        BufferedImage page = page("unknown", "", fallback, false, "xmlns:z=\"urn:unknown\" Requires=\"z\"");
+        assertFalse(has(page, 0xFF0000), "the alternative that needs urn:unknown is not used");
+        assertTrue(has(page, 0x0000FF), "the fallback preview is drawn");
+    }
+
+    @Test
     void aWorksheetSavedAsUtf16KeepsItsPreview() throws Exception {
         assertTrue(has(page("wide", "", PLAIN_FALLBACK, true), 0xFF0000), "the preview picture is drawn");
     }
@@ -74,9 +83,14 @@ class OlePreviewsTest {
     }
 
     private BufferedImage page(String name, String print, String fallback, boolean utf16) throws Exception {
+        return page(name, print, fallback, utf16, "Requires=\"x14\"");
+    }
+
+    private BufferedImage page(String name, String print, String fallback, boolean utf16, String requires)
+            throws Exception {
         String sheet = "<sheetData><row r=\"1\">" + RawXlsx.inline("A1", "Object") + "</row></sheetData>"
                 + "<oleObjects><mc:AlternateContent xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\">"
-                + "<mc:Choice Requires=\"x14\"><oleObject progId=\"Package\" shapeId=\"1025\" r:id=\"rIdO\">"
+                + "<mc:Choice " + requires + "><oleObject progId=\"Package\" shapeId=\"1025\" r:id=\"rIdO\">"
                 + objectPr(print, "rIdP") + "</oleObject></mc:Choice><mc:Fallback>" + fallback
                 + "</mc:Fallback></mc:AlternateContent></oleObjects>";
         byte[] xlsx = new RawXlsx().sheet("S", sheet).binary("xl/media/image1.png", "png", "image/png", png(0xFF0000))

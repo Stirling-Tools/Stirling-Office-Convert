@@ -2,6 +2,7 @@ package stirling.software.officeconvert.topdf.xlsx;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 
 import java.awt.image.BufferedImage;
 import java.nio.charset.Charset;
@@ -83,6 +84,14 @@ class AlternateContentStylesTest {
                 StandardCharsets.ISO_8859_1);
         assertEquals("<x:styleSheet xmlns:x=\"S\"><numFmt numFmtId=\"164\" formatCode=\"[>100]0;0\" xmlns=\"S\""
                 + " xmlns:mc=\"M\"/></x:styleSheet>", out);
+    }
+
+    @Test
+    void aFallbackThatWouldRepeatAHugeNamespaceIsLeftAsStored() {
+        byte[] xml = ("<styleSheet xmlns=\"S\"><mc:AlternateContent xmlns:mc=\"M\"><mc:Fallback xmlns:big=\""
+                + "u".repeat(65_536) + "\">" + "<border/>".repeat(20_000)
+                + "</mc:Fallback></mc:AlternateContent></styleSheet>").getBytes(StandardCharsets.ISO_8859_1);
+        assertSame(xml, WorkbookModel.withoutAlternateContent(xml));
     }
 
     private static String strip(String xml) {
