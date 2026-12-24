@@ -604,12 +604,14 @@ final class SmartArtLayout {
         Stroke link = Stroke.solid(1, shade(scheme(STSchemeColorVal.ACCENT_1), 0.6f));
         for (Point p : points) {
             Box b = placed.get(p);
+            // A side line to the farther of several assistants would run through the nearer one's box.
+            boolean besideTrunk = !sideways && p.children.stream().filter(c -> c.assistant).count() == 1;
             for (Point c : p.children) {
                 Box k = placed.get(c);
                 if (k == null) {
                     continue;
                 }
-                if (c.assistant && !sideways) {
+                if (c.assistant && besideTrunk) {
                     canvas.line(b.x() + b.w() / 2, b.y() + b.h(), b.x() + b.w() / 2, k.y() + k.h() / 2, link);
                     canvas.line(b.x() + b.w() / 2, k.y() + k.h() / 2, k.x() + k.w(), k.y() + k.h() / 2, link);
                 } else if (sideways) {

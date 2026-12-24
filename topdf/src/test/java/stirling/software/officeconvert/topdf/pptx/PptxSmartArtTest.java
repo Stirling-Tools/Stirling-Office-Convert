@@ -234,6 +234,25 @@ class PptxSmartArtTest {
     }
 
     @Test
+    void theLineToASecondAssistantRunsAboveTheFirstOne() throws IOException {
+        Fixtures.Zip z = Fixtures.edit(smartArt("", true, "drawing1.xml"));
+        z.put("ppt/diagrams/layout1.xml", "<dgm:layoutDef xmlns:dgm=\"" + DGM + "\" xmlns:a=\"" + Decks.A + "\" "
+                + "uniqueId=\"urn:microsoft.com/office/officeart/2005/8/layout/orgChart1\"><dgm:layoutNode name=\"x\"/>"
+                + "</dgm:layoutDef>");
+        String helpers = (node(5, "Helper") + node(6, "Second")).replace("<dgm:pt modelId=",
+                "<dgm:pt type=\"asst\" modelId=");
+        z.put("ppt/diagrams/data1.xml", "<dgm:dataModel xmlns:dgm=\"" + DGM + "\" xmlns:a=\"" + Decks.A + "\"><dgm:ptLst>"
+                + "<dgm:pt modelId=\"{00000000-0000-0000-0000-000000000001}\" type=\"doc\"><dgm:prSet/><dgm:spPr/></dgm:pt>"
+                + node(2, "Chief") + node(3, "Left") + node(4, "Right") + helpers + "</dgm:ptLst><dgm:cxnLst>"
+                + link(1, 2, 0) + link(2, 3, 0) + link(2, 4, 1) + link(2, 5, 2) + link(2, 6, 3)
+                + "</dgm:cxnLst></dgm:dataModel>");
+        java.awt.image.BufferedImage img = Decks.convert(dir, "assistants.pptx", z.bytes()).render(0, 72);
+        assertTrue(ink(img, 110, 190, 190, 240) > 2000, "the second assistant sits on the far left");
+        assertEquals(0, ink(img, 197, 205, 210, 228), "no line joins the two assistants side to side");
+        assertTrue(ink(img, 197, 168, 210, 180) > 0, "the shared line runs above them");
+    }
+
+    @Test
     void anAssistantTakesItsOwnColumnBesideANeighbouringSubtree() {
         SmartArtLayout.Point root = new SmartArtLayout.Point("r");
         SmartArtLayout.Point a = new SmartArtLayout.Point("a");
