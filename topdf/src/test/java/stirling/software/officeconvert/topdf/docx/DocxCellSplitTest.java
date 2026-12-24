@@ -1,6 +1,7 @@
 package stirling.software.officeconvert.topdf.docx;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -127,6 +128,15 @@ class DocxCellSplitTest {
                 + DocxDoc.p("After"));
         assertEquals(11.5, a.word("After").y() - a.word("Cell").y(), 0.1, "the empty closing paragraph is ignored");
         assertEquals(23, b.word("After").y() - b.word("Cell").y(), 0.1);
+    }
+
+    @Test
+    void aFloatingTableThatEndsTheDocumentIsLaidOutInline() throws IOException {
+        String table = "<w:tbl><w:tblPr><w:tblpPr w:vertAnchor=\"page\" w:horzAnchor=\"margin\" w:tblpY=\"10261\"/>"
+                + "</w:tblPr><w:tblGrid><w:gridCol w:w=\"4500\"/></w:tblGrid><w:tr><w:tc>" + DocxDoc.p("Inside")
+                + "</w:tc></w:tr></w:tbl>";
+        DocxDoc.Rendered r = render("tblend", DocxDoc.p("Caption") + table);
+        assertTrue(r.word("Inside").y() - r.word("Caption").y() < 30, "right under the caption");
     }
 
     @Test

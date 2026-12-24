@@ -32,6 +32,7 @@ final class ScreenDigits {
                 + "35+1 37+1 39+1 41-1 43-1 51+1 52+1 54+1 56+1 58+1 60+1 62-1 64-1 72+1 73+1 75+1 "
                 + "79+1 84+1 91-1 92+1 96+1");
         hinted("Courier New", 1229, "");
+        hinted("Courier", 1229, "");
         hinted("Franklin Gothic Book", 1201, "52+1");
         hinted("Garamond", 960, "");
         hinted("Georgia", 1257, "11+1 12+1 13+1");

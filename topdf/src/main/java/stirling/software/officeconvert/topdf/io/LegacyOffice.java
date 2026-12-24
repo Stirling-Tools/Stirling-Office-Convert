@@ -10,7 +10,9 @@ import java.util.Objects;
 import java.util.zip.DataFormatException;
 import java.util.zip.Inflater;
 
+import org.apache.poi.hslf.blip.EMF;
 import org.apache.poi.hslf.blip.PICT;
+import org.apache.poi.hslf.blip.WMF;
 import org.apache.poi.hslf.exceptions.EncryptedPowerPointFileException;
 import org.apache.poi.hslf.exceptions.OldPowerPointFormatException;
 import org.apache.poi.hslf.usermodel.HSLFPictureData;
@@ -33,6 +35,10 @@ public final class LegacyOffice {
     private static final int METAFILE_HEADER = 16 + 34;
 
     private static final int PICT_TWO_IDS = 0x5430;
+
+    private static final int WMF_TWO_IDS = 0x2170;
+
+    private static final int EMF_TWO_IDS = 0x3D50;
 
     private static final byte[] EMPTY_DEFLATE = {0x78, (byte) 0x9C, 0x03, 0x00, 0x00, 0x00, 0x00, 0x01};
 
@@ -130,11 +136,13 @@ public final class LegacyOffice {
             return true;
         }
         byte[] raw = picture.getRawData();
-        int ids = picture instanceof PICT p && p.getSignature() == PICT_TWO_IDS ? 2 : 1;
+        int signature = picture instanceof PICT p ? p.getSignature() : picture instanceof WMF w ? w.getSignature()
+                : picture instanceof EMF e ? e.getSignature() : 0;
+        int ids = signature == PICT_TWO_IDS || signature == WMF_TWO_IDS || signature == EMF_TWO_IDS ? 2 : 1;
         if (raw != null && inflatesWithin(raw, METAFILE_HEADER + 16 * (ids - 1), maxBytes)) {
             return true;
         }
-        picture.setRawData(neutral(raw, type == PictureType.PICT ? 2 : 1));
+        picture.setRawData(neutral(raw, type == PictureType.PICT || ids == 2 ? 2 : 1));
         return false;
     }
 

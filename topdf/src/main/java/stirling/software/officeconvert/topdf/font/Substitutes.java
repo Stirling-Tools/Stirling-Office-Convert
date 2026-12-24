@@ -71,9 +71,10 @@ final class Substitutes {
         put(List.of("Liberation Serif", "Tinos", "Times New Roman", "Times", "Nimbus Roman", "TeX Gyre Termes",
                 "Nimbus Roman No9 L", "FreeSerif"), "Times New Roman", "Times", "Times Roman", "TimesNewRoman",
                 "MS Serif", "Roman", "Liberation Serif", "Nimbus Roman", "Tinos");
+        put(List.of("Nimbus Mono PS", "TeX Gyre Cursor", "Nimbus Mono L", "FreeMono", "Courier New", "Courier",
+                "Liberation Mono", "Cousine"), "Courier New", "Courier", "Courier 10 Pitch", "Nimbus Mono PS");
         put(List.of("Liberation Mono", "Cousine", "Courier New", "Courier", "Nimbus Mono PS", "TeX Gyre Cursor",
-                "Nimbus Mono L", "FreeMono"), "Courier New", "Courier", "Courier 10 Pitch", "Andale Mono", "Menlo",
-                "Monaco", "SF Mono", "Liberation Mono", "Nimbus Mono PS", "Cousine");
+                "Nimbus Mono L", "FreeMono"), "Andale Mono", "Menlo", "Monaco", "SF Mono", "Liberation Mono", "Cousine");
         put(List.of("Inconsolata", "Source Code Pro", "Fira Mono", "DejaVu Sans Mono", "Liberation Mono", "Cousine",
                 "Courier New"), "Consolas");
         put(List.of("DejaVu Sans Mono", "Bitstream Vera Sans Mono", "Liberation Mono", "Courier New"),

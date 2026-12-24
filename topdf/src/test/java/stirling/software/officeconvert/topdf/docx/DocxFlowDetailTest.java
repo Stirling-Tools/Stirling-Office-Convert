@@ -219,6 +219,18 @@ class DocxFlowDetailTest {
     }
 
     @Test
+    void aRightToLeftGutterGoesOnTheRightOfThePage() throws IOException {
+        String sect = "<w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"360\""
+                + " w:bottom=\"1440\" w:left=\"360\" w:header=\"720\" w:footer=\"720\" w:gutter=\"1080\"/><w:rtlGutter/>"
+                + "</w:sectPr>";
+        String right = "<w:p><w:pPr><w:jc w:val=\"right\"/></w:pPr><w:r><w:t>Right</w:t></w:r></w:p>";
+        DocxDoc.Rendered r = DocxDoc.render(dir, "rtlgutter", new DocxDoc().body(DocxDoc.p("Left") + right)
+                .section(sect).bytes());
+        assertEquals(18, r.word("Left").x(), 1, "no gutter on the left");
+        assertTrue(r.word("Right").x() < 540 && r.word("Right").x() > 500, "the gutter on the right: " + r.word("Right"));
+    }
+
+    @Test
     void aNumberedParagraphThatOnlyCarriesTheBreakIsLeftOutWhenColumnsBalance() throws IOException {
         String two = "<w:sectPr><w:type w:val=\"continuous\"/><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar"
                 + " w:top=\"1440\" w:right=\"1440\" w:bottom=\"1440\" w:left=\"1440\" w:header=\"720\""

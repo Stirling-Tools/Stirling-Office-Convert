@@ -271,6 +271,18 @@ class DocxPaginationTest {
     }
 
     @Test
+    void mirroredPagesMoveARightToLeftGutterToTheLeft() throws IOException {
+        String sect = "<w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"360\""
+                + " w:bottom=\"1440\" w:left=\"360\" w:header=\"720\" w:footer=\"720\" w:gutter=\"1080\"/><w:rtlGutter/>"
+                + "</w:sectPr>";
+        DocxDoc doc = new DocxDoc().body(DocxDoc.p("pageone") + BREAK + DocxDoc.p("pagetwo")).section(sect);
+        doc.part("settings.xml", "settings", SETTINGS, "<w:settings " + DocxDoc.NS + "><w:mirrorMargins/></w:settings>");
+        DocxDoc.Rendered r = DocxDoc.render(dir, "mirrortl", doc.bytes());
+        assertEquals(18, r.word("pageone").x(), 0.5f);
+        assertEquals(72, r.word("pagetwo").x(), 0.5f);
+    }
+
+    @Test
     void theBlankPageOfAnOddPageBreakIsNotTheSectionsFirstPage() throws IOException {
         String first = "<w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1440\""
                 + " w:bottom=\"1440\" w:left=\"1440\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/></w:sectPr>";
