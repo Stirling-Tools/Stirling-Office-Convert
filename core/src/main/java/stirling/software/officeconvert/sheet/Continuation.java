@@ -1,8 +1,14 @@
 package stirling.software.officeconvert.sheet;
 
+import java.util.regex.Pattern;
+
+import stirling.software.officeconvert.table.NumericValue;
+
 final class Continuation {
 
     private static final float PAGE_EDGE_SHARE = 0.45f;
+
+    private static final Pattern YEAR = Pattern.compile("(19|20)\\d{2}");
 
     private Continuation() {}
 
@@ -27,11 +33,17 @@ final class Continuation {
             return 0;
         }
         for (int r = 0; r < n; r++) {
-            if (!rowText(prev, r).equals(rowText(next, r))) {
+            if (!rowText(prev, r).equals(rowText(next, r)) || holdsData(next, r)) {
                 return 0;
             }
         }
         return rowText(next, 0).isBlank() ? 0 : n;
+    }
+
+    /** A figure other than a year: rows of data can start two pages alike, and must not be dropped as headings. */
+    private static boolean holdsData(TableGrid g, int r) {
+        return g.anchors.stream().filter(a -> a.row() == r).map(a -> a.value().text().strip())
+                .anyMatch(text -> !YEAR.matcher(text).matches() && NumericValue.parse(text).isPresent());
     }
 
     private static String rowText(TableGrid g, int r) {
