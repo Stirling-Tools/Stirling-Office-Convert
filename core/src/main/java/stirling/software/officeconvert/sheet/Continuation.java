@@ -36,11 +36,23 @@ final class Continuation {
             return 0;
         }
         for (int r = 0; r < n; r++) {
-            if (!rowText(prev, r).equals(rowText(next, r)) || holdsData(next, r)) {
+            if (!rowText(prev, r).equals(rowText(next, r))) {
                 return 0;
             }
         }
-        return rowText(next, 0).isBlank() ? 0 : n;
+        if (rowText(next, 0).isBlank()) {
+            return 0;
+        }
+        int headings = 0;
+        while (headings < n && !holdsData(next, headings)) {
+            headings++;
+        }
+        return headings < n && spansInto(next, headings) ? 0 : headings;
+    }
+
+    /** True when a cell from an earlier row reaches into row {@code r}, so the rows cannot be parted there. */
+    private static boolean spansInto(TableGrid g, int r) {
+        return g.anchors.stream().anyMatch(a -> a.row() < r && a.row() + a.rowSpan() > r);
     }
 
     /** A figure other than a year: rows of data can start two pages alike, and must not be dropped as headings. */

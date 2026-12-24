@@ -183,7 +183,7 @@ class PdfToXlsxTest {
         assertFalse(csv.contains("Commentary"), csv);
     }
 
-    private static String continuedTableCsv(String name, String[] firstRow) throws IOException {
+    private static String continuedTableCsv(String name, String[]... firstRows) throws IOException {
         Path file = dir.resolve(name + ".pdf");
         try (PDDocument doc = new PDDocument()) {
             for (int p = 0; p < 2; p++) {
@@ -192,6 +192,10 @@ class PdfToXlsxTest {
                 float[] cols = {60, 180, 300, 420};
                 int rows = 28;
                 try (PDPageContentStream cs = new PDPageContentStream(doc, page)) {
+                    if (firstRows.length > 1) {
+                        // Level with page 1, two like rows would pass for a running header.
+                        cs.transform(org.apache.pdfbox.util.Matrix.getTranslateInstance(0, -60 * p));
+                    }
                     for (int r = 0; r <= rows; r++) {
                         cs.moveTo(cols[0], 800 - r * 25);
                         cs.lineTo(cols[3], 800 - r * 25);
@@ -203,8 +207,10 @@ class PdfToXlsxTest {
                     cs.stroke();
                     for (int r = 0; r < rows; r++) {
                         for (int c = 0; c < 3; c++) {
-                            String text = r == 0 ? firstRow[c] : (p * 100 + r) + "." + c + "5";
-                            SpreadsheetPdfs.text(cs, SpreadsheetPdfs.REGULAR, 10, cols[c] + 4, 784 - r * 25, text);
+                            boolean first = r < firstRows.length;
+                            String text = first ? firstRows[r][c] : (p * 100 + r) + "." + c + "5";
+                            SpreadsheetPdfs.text(cs, first && firstRows.length > 1 ? SpreadsheetPdfs.BOLD
+                                    : SpreadsheetPdfs.REGULAR, 10, cols[c] + 4, 784 - r * 25, text);
                         }
                     }
                 }
@@ -233,6 +239,14 @@ class PdfToXlsxTest {
         assertEquals(2, dates.split("Arrival", -1).length - 1, dates);
         String headed = continuedTableCsv("headed-dates", new String[] {"Arrival", "31/12/2023", "31/12/2022"});
         assertEquals(1, headed.split("Arrival", -1).length - 1, headed);
+    }
+
+    @Test
+    void aRepeatedHeadingIsDroppedWithoutTheEntryUnderIt() throws IOException {
+        String csv = continuedTableCsv("headed-entry", new String[] {"When", "What", "Where"},
+                new String[] {"2024-03-01", "Arrival", "Hall"});
+        assertEquals(1, csv.split("When", -1).length - 1, csv);
+        assertEquals(2, csv.split("Arrival", -1).length - 1, csv);
     }
 
     @Test
