@@ -19,6 +19,8 @@ import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.rendering.PDFRenderer;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.apache.pdfbox.text.TextPosition;
+import org.apache.poi.common.usermodel.fonts.FontGroup;
+import org.apache.poi.hslf.usermodel.HSLFFontInfo;
 import org.apache.poi.hslf.usermodel.HSLFSlideShow;
 import org.apache.poi.hslf.usermodel.HSLFTextBox;
 import org.apache.poi.hslf.usermodel.HSLFTextParagraph;
@@ -113,6 +115,45 @@ class PptTabStopsTest {
     @Timeout(60)
     void manyTabsToAFarStopStillDrawTheTextInTheBox() throws IOException {
         Path pdf = convert(1, p -> p.addTabStops(4000, TabStop.TabStopType.LEFT), "\t".repeat(3000) + "X");
+        List<Float> xs = xOfX(pdf);
+        assertEquals(1, xs.size(), "xs=" + xs);
+        assertTrue(xs.get(0) >= 50 && xs.get(0) < 650, "xs=" + xs);
+    }
+
+    @Test
+    void aTabAfterAWordWiderThanTheBoxIsMeasuredFromTheWordsLastLine() throws IOException {
+        // 40 Ws of 18.9pt: 29 fit the indented first line, so the last ends at 208pt, before the 300pt stop.
+        List<Float> xs = xOfX(convert(20, p -> p.addTabStops(300, TabStop.TabStopType.LEFT), "W".repeat(40), "\tX"));
+        assertEquals(1, xs.size(), "xs=" + xs);
+        assertEquals(50 + 300, xs.get(0), 8, "xs=" + xs);
+    }
+
+    @Test
+    void eastAsianTextBeforeATabIsMeasuredInItsOwnFont() throws IOException {
+        // Box-drawing characters are East Asian to POI: 132pt in the mono font, 156pt in the Latin one.
+        List<Float> xs = xOfX(convert(20, PptTabStopsTest::monoEastAsian, "\u2500".repeat(11), "\tX"));
+        assertEquals(1, xs.size(), "xs=" + xs);
+        assertEquals(50 + 144, xs.get(0), 8, "xs=" + xs);
+    }
+
+    @Test
+    void aTabInsideAnEastAsianRunIsFilledWithThatFontsSpaces() throws IOException {
+        // Same text in one run: the 12pt mono spaces after it must fill the gap, not the 5.6pt Latin ones.
+        List<Float> xs = xOfX(convert(20, PptTabStopsTest::monoEastAsian, "\u2500".repeat(3) + "\tX"));
+        assertEquals(1, xs.size(), "xs=" + xs);
+        assertEquals(50 + 72, xs.get(0), 8, "xs=" + xs);
+    }
+
+    private static void monoEastAsian(HSLFTextParagraph p) {
+        HSLFTextRun first = p.getTextRuns().get(0);
+        // POI's setter also changes the Latin font, so set that one last.
+        first.setFontInfo(new HSLFFontInfo("Liberation Mono"), FontGroup.EAST_ASIAN);
+        first.setFontInfo(new HSLFFontInfo("Liberation Sans"), FontGroup.LATIN);
+        assertEquals("Liberation Mono", first.getFontFamily(FontGroup.EAST_ASIAN));
+        assertEquals("Liberation Sans", first.getFontFamily(FontGroup.LATIN));
+    }
+
+    private static List<Float> xOfX(Path pdf) throws IOException {
         List<Float> xs = new ArrayList<>();
         try (PDDocument d = Loader.loadPDF(pdf.toFile())) {
             new PDFTextStripper() {
@@ -122,7 +163,6 @@ class PptTabStopsTest {
                 }
             }.getText(d);
         }
-        assertEquals(1, xs.size(), "xs=" + xs);
-        assertTrue(xs.get(0) >= 50 && xs.get(0) < 650, "xs=" + xs);
+        return xs;
     }
 }

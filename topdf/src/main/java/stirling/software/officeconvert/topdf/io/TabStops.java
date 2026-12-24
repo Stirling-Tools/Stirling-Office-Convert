@@ -3,13 +3,20 @@ package stirling.software.officeconvert.topdf.io;
 import java.awt.Font;
 import java.awt.Graphics2D;
 import java.awt.font.FontRenderContext;
+import java.awt.geom.AffineTransform;
 import java.io.InterruptedIOException;
 import java.io.UncheckedIOException;
+import java.text.BreakIterator;
 import java.util.Arrays;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.DoubleSupplier;
 
+import org.apache.poi.common.usermodel.fonts.FontGroup;
+import org.apache.poi.common.usermodel.fonts.FontInfo;
 import org.apache.poi.hslf.usermodel.HSLFTextParagraph;
+import org.apache.poi.sl.draw.DrawFontManager;
 import org.apache.poi.sl.draw.DrawTextParagraph;
 import org.apache.poi.sl.usermodel.TabStop;
 import org.apache.poi.sl.usermodel.TextParagraph;
@@ -84,6 +91,8 @@ final class TabStops {
 
             private double limit;
 
+            private double laterLimit;
+
             private double lag;
 
             private int[] budget;
@@ -102,38 +111,65 @@ final class TabStops {
                 int[] shared = SHAPE_BUDGET.get();
                 budget = shared != null ? shared : new int[] {MAX_SPACES};
                 stops = null;
-                double wrap = getWrappingWidth(false, graphics);
-                limit = wrap > 0 ? start + wrap : Double.MAX_VALUE;
+                limit = lineLimit(true, graphics);
+                laterLimit = lineLimit(false, graphics);
                 return super.getAttributedString(graphics, text);
             }
 
-            private double advance(double from, String s, Font font, FontRenderContext frc) {
+            /** The right end of a line; POI gives the first line its own width and every line a point of slack. */
+            private double lineLimit(boolean first, Graphics2D graphics) {
+                double wrap = getWrappingWidth(first, graphics);
+                return wrap > 0 ? start + wrap + 1 : Double.MAX_VALUE;
+            }
+
+            private double newLine() {
+                lag = 0;
+                limit = laterLimit;
+                return start;
+            }
+
+            private double advance(double from, String s, RunFonts fonts) {
                 double at = from;
                 int i = 0;
                 for (int b = s.length() - 1; b >= 0; b--) {
                     if (lineBreak(s.charAt(b))) {
-                        at = start;
-                        lag = 0;
+                        at = newLine();
                         i = b + 1;
                         break;
                     }
                 }
-                while (i < s.length()) {
-                    int j = i;
-                    while (j < s.length() && s.charAt(j) != ' ') {
-                        j++;
+                String line = s.substring(i);
+                BreakIterator breaks = BreakIterator.getLineInstance();
+                breaks.setText(line);
+                int begin = 0;
+                for (int to = breaks.next(); to != BreakIterator.DONE; to = breaks.next()) {
+                    int end = to;
+                    while (end > begin && Character.isWhitespace(line.charAt(end - 1))) {
+                        end--;
                     }
-                    int k = j;
-                    while (k < s.length() && s.charAt(k) == ' ') {
-                        k++;
+                    String word = line.substring(begin, end);
+                    double width = fonts.width(word);
+                    if (at + width > limit && at > start + 0.01) {
+                        at = newLine();
                     }
-                    double word = width(font, frc, s.substring(i, j));
-                    if (at + word > limit && at > start + 0.01) {
-                        at = start;
-                        lag = 0;
+                    at = start + width > limit ? split(at, word, fonts) : at + width;
+                    at += fonts.width(line.substring(end, to));
+                    begin = to;
+                }
+                return at;
+            }
+
+            /** The end of a word wider than the line, which POI breaks between characters. */
+            private double split(double from, String word, RunFonts fonts) {
+                double at = from;
+                for (int i = 0; i < word.length();) {
+                    int next = word.offsetByCodePoints(i, 1);
+                    double w = fonts.width(word.substring(i, next));
+                    if (at + w > limit && at > start + 0.01) {
+                        at = newLine();
                     }
-                    at += word + width(font, frc, s.substring(j, k));
-                    i = k;
+                    at += w;
+                    i = next;
                 }
                 return at;
             }
@@ -150,19 +186,18 @@ final class TabStops {
             protected String getRenderableText(Graphics2D graphics, TextRun run) {
                 String text = super.getRenderableText(graphics, run);
                 String raw = run.getRawText();
-                Font font = SafeImageRenderer.layoutFont(graphics, run);
+                RunFonts font = RunFonts.of(graphics, run, paragraph);
                 if (raw == null || run.getFieldType() != null || font == null) {
                     return text;
                 }
-                FontRenderContext frc = graphics.getFontRenderContext();
                 int tabs = (int) raw.chars().filter(c -> c == '\t').count();
                 if (tabs == 0) {
-                    x = advance(x, text, font, frc);
+                    x = advance(x, text, font);
                     return text;
                 }
                 int extra = text.length() - (raw.length() - tabs);
-                double space = width(font, frc, " ");
-                if (extra < 0 || extra % tabs != 0 || space <= 0) {
+                double latinSpace = font.width(" ");
+                if (extra < 0 || extra % tabs != 0 || latinSpace <= 0) {
                     return text;
                 }
                 int per = extra / tabs;
@@ -175,15 +210,16 @@ final class TabStops {
                         if (Thread.currentThread().isInterrupted()) {
                             throw new UncheckedIOException(new InterruptedIOException("Conversion interrupted"));
                         }
-                        x = advance(x, segment.toString(), font, frc);
+                        x = advance(x, segment.toString(), font);
                         out.append(segment);
                         segment.setLength(0);
+                        double space = Math.max(0.01, font.width(" "));
                         double stop = budget[0] > 0 ? stopAfter(x + lag) : x;
                         double n = Math.max(1, Math.round((stop - x) / space));
                         if (n > budget[0]) {
                             String own = text.substring(Math.min(at, text.length()), Math.min(at + per, text.length()));
                             out.append(own);
-                            x = advance(x, own, font, frc);
+                            x = advance(x, own, font);
                             lag = 0;
                             budget[0] = 0;
                             at += per;
@@ -193,8 +229,7 @@ final class TabStops {
                         out.append(" ".repeat((int) n));
                         lag = stop - x - n * space;
                         if (x + n * space > limit) {
-                            x = start;
-                            lag = 0;
+                            x = newLine();
                         } else {
                             x += n * space;
                         }
@@ -205,12 +240,11 @@ final class TabStops {
                         if (lineBreak(t)) {
                             out.append(segment);
                             segment.setLength(0);
-                            x = start;
-                            lag = 0;
+                            x = newLine();
                         }
                     }
                 }
-                x = advance(x, segment.toString(), font, frc);
+                x = advance(x, segment.toString(), font);
                 out.append(segment);
                 if (at < text.length()) {
                     out.append(text, at, text.length());
@@ -233,7 +267,96 @@ final class TabStops {
         return c == '\n' || c == '\r' || c == '\u000B' || c == ' ';
     }
 
-    private static double width(Font font, FontRenderContext frc, String s) {
-        return s.isEmpty() ? 0 : font.getStringBounds(s, frc).getWidth();
+    private record Family(String name) implements FontInfo {
+
+        @Override
+        public String getTypeface() {
+            return name;
+        }
+    }
+
+    /** Measures a run with the fonts POI's processGlyphs draws it in: one per font group, plus a fallback. */
+    private static final class RunFonts {
+
+        private final Graphics2D graphics;
+
+        private final DrawFontManager manager;
+
+        private final TextRun run;
+
+        private final String defaultFamily;
+
+        private final double size;
+
+        private final Map<FontGroup, Font[]> fonts = new EnumMap<>(FontGroup.class);
+
+        private FontGroup group;
+
+        private RunFonts(Graphics2D graphics, DrawFontManager manager, TextRun run, String defaultFamily, double size) {
+            this.graphics = graphics;
+            this.manager = manager;
+            this.run = run;
+            this.defaultFamily = defaultFamily;
+            this.size = size;
+        }
+
+        static RunFonts of(Graphics2D graphics, TextRun run, TextParagraph<?, ?, ?> paragraph) {
+            try {
+                DrawFontManager manager = SafeImageRenderer.fontManager(graphics);
+                Double size = run.getFontSize() != null ? run.getFontSize() : paragraph.getDefaultFontSize();
+                if (manager == null || size == null || !(size > 0)) {
+                    return null;
+                }
+                RunFonts out = new RunFonts(graphics, manager, run, paragraph.getDefaultFontFamily(), size);
+                out.fonts(FontGroup.LATIN);
+                return out;
+            } catch (RuntimeException e) {
+                return null;
+            }
+        }
+
+        private Font[] fonts(FontGroup g) {
+            return fonts.computeIfAbsent(g, key -> {
+                FontInfo info = run.getFontInfo(key);
+                if (info == null) {
+                    info = run.getFontInfo(FontGroup.LATIN);
+                }
+                FontInfo fallback = manager.getFallbackFont(graphics, info);
+                FontInfo mapped = manager.getMappedFont(graphics, info);
+                if (mapped == null) {
+                    mapped = manager.getMappedFont(graphics, new Family(defaultFamily));
+                }
+                return new Font[] {font(mapped == null ? fallback : mapped), font(fallback)};
+            });
+        }
+
+        private Font font(FontInfo info) {
+            Font f = manager.createAWTFont(graphics, info, size, run.isBold(), run.isItalic());
+            return run.isSubscript() || run.isSuperscript()
+                    ? f.deriveFont(AffineTransform.getScaleInstance(2 / 3d, 2 / 3d)) : f;
+        }
+
+        /** The width of the run's next piece; a space keeps the font group of the text before it, as in POI. */
+        double width(String s) {
+            FontRenderContext frc = graphics.getFontRenderContext();
+            double sum = 0;
+            Font font = null;
+            int begin = 0;
+            for (int i = 0; i < s.length();) {
+                int cp = s.codePointAt(i);
+                if (group == null || cp != ' ' && cp != '\n' && cp != '\r') {
+                    group = FontGroup.getFontGroupFirst(Character.toString(cp));
+                }
+                Font[] choice = fonts(group);
+                Font f = choice[0].canDisplay(cp) ? choice[0] : choice[1];
+                if (font != null && f != font) {
+                    sum += font.getStringBounds(s, begin, i, frc).getWidth();
+                    begin = i;
+                }
+                font = f;
+                i += Character.charCount(cp);
+            }
+            return font == null ? sum : sum + font.getStringBounds(s, begin, s.length(), frc).getWidth();
+        }
     }
 }

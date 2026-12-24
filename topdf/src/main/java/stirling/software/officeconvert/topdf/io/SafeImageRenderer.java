@@ -1,7 +1,6 @@
 package stirling.software.officeconvert.topdf.io;
 
 import java.awt.Dimension;
-import java.awt.Font;
 import java.awt.Graphics2D;
 import java.awt.Insets;
 import java.awt.RenderingHints;
@@ -22,8 +21,6 @@ import java.util.function.UnaryOperator;
 
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.graphics.form.PDFormXObject;
-import org.apache.poi.common.usermodel.fonts.FontGroup;
-import org.apache.poi.common.usermodel.fonts.FontInfo;
 import org.apache.poi.hemf.draw.HemfImageRenderer;
 import org.apache.poi.hslf.usermodel.HSLFTextParagraph;
 import org.apache.poi.hwmf.draw.HwmfImageRenderer;
@@ -53,7 +50,6 @@ import org.apache.poi.sl.usermodel.Sheet;
 import org.apache.poi.sl.usermodel.SimpleShape;
 import org.apache.poi.sl.usermodel.TextBox;
 import org.apache.poi.sl.usermodel.TextParagraph;
-import org.apache.poi.sl.usermodel.TextRun;
 import org.apache.poi.sl.usermodel.TextShape;
 import org.apache.poi.util.Units;
 
@@ -422,22 +418,8 @@ public final class SafeImageRenderer implements ImageRenderer {
         }
     }
 
-    static Font layoutFont(Graphics2D graphics, TextRun run) {
-        try {
-            DrawFontManager fonts = DrawFactory.getInstance(graphics).getFontManager(graphics);
-            FontInfo info = run.getFontInfo(FontGroup.LATIN);
-            Double size = run.getFontSize();
-            if (fonts == null || info == null || size == null || !(size > 0)) {
-                return null;
-            }
-            FontInfo mapped = fonts.getMappedFont(graphics, info);
-            Font font = fonts.createAWTFont(graphics, mapped == null ? info : mapped, size, run.isBold(),
-                    run.isItalic());
-            return font != null && (run.isSubscript() || run.isSuperscript())
-                    ? font.deriveFont(AffineTransform.getScaleInstance(2 / 3d, 2 / 3d)) : font;
-        } catch (RuntimeException e) {
-            return null;
-        }
+    static DrawFontManager fontManager(Graphics2D graphics) {
+        return DrawFactory.getInstance(graphics).getFontManager(graphics);
     }
 
     private static final class MaskedWmfRenderer extends HwmfImageRenderer {
