@@ -241,7 +241,8 @@ final class TabStops {
             }
 
             /** The start of the text that a tab moves: what follows it up to the next tab or line break. */
-            private double alignedStart(Graphics2D graphics, TextRun run, String rest, double stop) {
+            private double alignedStart(Graphics2D graphics, TextRun run, RunFonts current, String rest,
+                    double stop) {
                 List<String> texts = new ArrayList<>();
                 List<RunFonts> fonts = new ArrayList<>();
                 boolean after = false;
@@ -250,8 +251,9 @@ final class TabStops {
                         continue;
                     }
                     String t = after ? r.getRawText() : rest;
+                    // Spaces right after the tab keep the font group of the text before it
+                    RunFonts f = after ? RunFonts.of(graphics, r, paragraph) : current.copy();
                     after = true;
-                    RunFonts f = RunFonts.of(graphics, r, paragraph);
                     if (t == null || f == null || r.getFieldType() != null) {
                         break;
                     }
@@ -303,7 +305,7 @@ final class TabStops {
                         double space = Math.max(0.01, font.width(" "));
                         double stop = budget[0] > 0 ? stopAfter(x + lag) : x;
                         if (budget[0] > 0 && !leftStop(stop)) {
-                            stop = Math.max(x, alignedStart(graphics, run, rest(raw, text, i, at + per), stop));
+                            stop = Math.max(x, alignedStart(graphics, run, font, rest(raw, text, i, at + per), stop));
                         }
                         openAt = Double.NaN;
                         double n = Math.max(1, Math.round((stop - x) / space));
@@ -423,6 +425,13 @@ final class TabStops {
             } catch (RuntimeException e) {
                 return null;
             }
+        }
+
+        RunFonts copy() {
+            RunFonts out = new RunFonts(graphics, manager, run, defaultFamily, size);
+            out.fonts.putAll(fonts);
+            out.group = group;
+            return out;
         }
 
         private Font[] fonts(FontGroup g) {

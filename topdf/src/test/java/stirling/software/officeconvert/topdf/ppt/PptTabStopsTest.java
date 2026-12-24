@@ -162,6 +162,17 @@ class PptTabStopsTest {
         assertEquals(50 + 300 - 13.3f, stopped(TabStop.TabStopType.DECIMAL, "\tWX"), 4);
     }
 
+    @Test
+    void spacesAfterATabInAnEastAsianRunCountTowardsARightStop() throws IOException {
+        // Three 12pt mono spaces; as Latin spaces they would be 19pt narrower.
+        List<Float> xs = xOfX(convert(20, p -> {
+            monoEastAsian(p);
+            p.addTabStops(300, TabStop.TabStopType.RIGHT);
+        }, "\u2500".repeat(3) + "\t   X"));
+        assertEquals(1, xs.size(), "xs=" + xs);
+        assertEquals(50 + 300 - 13.3f, xs.get(0), 7, "xs=" + xs);
+    }
+
     private float stopped(TabStop.TabStopType type, String... runs) throws IOException {
         List<Float> xs = xOfX(convert(20, p -> p.addTabStops(300, type), runs));
         assertEquals(1, xs.size(), "xs=" + xs);
