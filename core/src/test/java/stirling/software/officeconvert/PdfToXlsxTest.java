@@ -226,6 +226,16 @@ class PdfToXlsxTest {
     }
 
     @Test
+    void anEntryThatStartsWithATimeOrDateIsKeptOnBothPages() throws IOException {
+        String times = continuedTableCsv("same-times", new String[] {"07:45 - 08:15", "Arrival", "Hall"});
+        assertEquals(2, times.split("Arrival", -1).length - 1, times);
+        String dates = continuedTableCsv("same-dates", new String[] {"2024-03-01", "Arrival", "Hall"});
+        assertEquals(2, dates.split("Arrival", -1).length - 1, dates);
+        String headed = continuedTableCsv("headed-dates", new String[] {"Arrival", "31/12/2023", "31/12/2022"});
+        assertEquals(1, headed.split("Arrival", -1).length - 1, headed);
+    }
+
+    @Test
     void aHeadingRepeatedOnTheNextPageIsWrittenOnce() throws IOException {
         String words = continuedTableCsv("headed", new String[] {"Region", "Units", "Share"});
         assertEquals(1, words.split("Region", -1).length - 1, words);

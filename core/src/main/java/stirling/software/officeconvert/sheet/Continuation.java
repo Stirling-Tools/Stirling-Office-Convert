@@ -10,6 +10,9 @@ final class Continuation {
 
     private static final Pattern YEAR = Pattern.compile("(19|20)\\d{2}");
 
+    /** A date, time, range or code: a row that starts with one is an entry, while headings hold them further along. */
+    private static final Pattern ENTRY = Pattern.compile("\\d[\\d\\s:./\u2013\u2212-]*\\d");
+
     private Continuation() {}
 
     static boolean carriesOn(TableGrid prev, float prevPageHeight, TableGrid next, float pageHeight) {
@@ -42,8 +45,11 @@ final class Continuation {
 
     /** A figure other than a year: rows of data can start two pages alike, and must not be dropped as headings. */
     private static boolean holdsData(TableGrid g, int r) {
-        return g.anchors.stream().filter(a -> a.row() == r).map(a -> a.value().text().strip())
-                .anyMatch(text -> !YEAR.matcher(text).matches() && NumericValue.parse(text).isPresent());
+        return g.anchors.stream().filter(a -> a.row() == r).anyMatch(a -> {
+            String text = a.value().text().strip();
+            return !YEAR.matcher(text).matches() && (NumericValue.parse(text).isPresent()
+                    || a.col() == 0 && ENTRY.matcher(text).matches());
+        });
     }
 
     private static String rowText(TableGrid g, int r) {
