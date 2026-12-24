@@ -107,6 +107,8 @@ class DocxRendererTest {
                 + " xmlns:ns1='http://purl.org/dc/elements/1.1/'\" w:storeItemID=\"{6C3C8BC8-F283-45AE-878A-BAB7291924A1}\"";
         String[][] controls = {
             {"/ns0:coreProperties[1]/ns1:subject[1]", "", "Untyped kept</w:t></w:r><w:r><w:pict/></w:r><w:r><w:t>"},
+            {"/ns0:coreProperties[1]/ns1:subject[1]", "",
+                "Noted kept</w:t></w:r><w:r><w:footnoteReference w:id=\"2\"/></w:r><w:r><w:t>"},
             {"/ns0:coreProperties[1]/ns1:subject[1]", "", "Untyped text"},
             {"/ns0:coreProperties[1]//ns1:subject[1]", "<w:text/>", "Descendant kept"},
             {"/ns0:coreProperties[1]/ns1:subject[2147483648]", "<w:text/>", "Huge index kept"},
@@ -123,8 +125,8 @@ class DocxRendererTest {
                 + " xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:subject>Fresh subject</dc:subject>"
                 + "</cp:coreProperties>");
         String text = DocxDoc.render(dir, "unbound", doc.bytes()).text().replaceAll("\s+", " ");
-        assertTrue(text.contains("Untyped kept") && text.contains("Descendant kept") && text.contains("Huge index kept"),
-                text);
+        assertTrue(text.contains("Untyped kept") && text.contains("Noted kept")
+                && text.contains("Descendant kept") && text.contains("Huge index kept"), text);
         assertTrue(text.contains("Fresh subject") && !text.contains("Stale") && !text.contains("Untyped text"), text);
     }
 

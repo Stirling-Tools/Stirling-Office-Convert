@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 import stirling.software.officeconvert.topdf.field.EqField;
 import stirling.software.officeconvert.topdf.io.ActiveContent;
@@ -914,11 +915,15 @@ final class ContentReader {
         return textOnly(content, 0);
     }
 
+    // What a plain text value can stand in for; anything else, such as a note reference, would be lost.
+    private static final Set<String> PLAIN_TEXT = Set.of("w:pPr", "w:rPr", "w:t", "w:tab", "w:br", "w:cr",
+            "w:noBreakHyphen", "w:softHyphen", "w:lastRenderedPageBreak", "w:proofErr", "w:bookmarkStart",
+            "w:bookmarkEnd");
+
     private static boolean textOnly(XEl e, int depth) {
         for (XEl k : e.kids) {
-            if (k.is("w:drawing") || k.is("w:pict") || k.is("w:object") || k.is("mc:AlternateContent")
-                    || k.is("m:oMath") || k.is("m:oMathPara") || k.is("w:tbl") || depth >= 8
-                    || !k.is("w:rPr") && !k.is("w:pPr") && !textOnly(k, depth + 1)) {
+            boolean holder = k.is("w:p") || k.is("w:r");
+            if (depth >= 8 || !holder && !PLAIN_TEXT.contains(k.name) || holder && !textOnly(k, depth + 1)) {
                 return false;
             }
         }
