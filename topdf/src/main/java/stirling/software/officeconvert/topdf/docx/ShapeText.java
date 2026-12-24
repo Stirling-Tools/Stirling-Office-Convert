@@ -59,7 +59,7 @@ final class ShapeText {
                 for (int g = 0; g < run.size(); g++) {
                     Shape glyph = run.glyph(g) > 0 ? f.glyphOutline(run.glyph(g)) : null;
                     if (glyph != null) {
-                        out.append(new AffineTransform(scale, 0, -skew, scale, pen + run.x(g) * scale,
+                        out.append(new AffineTransform(scale * run.stretch(), 0, -skew, scale, pen + run.x(g) * scale,
                                 run.y(g) * scale).createTransformedShape(glyph), false);
                     }
                 }

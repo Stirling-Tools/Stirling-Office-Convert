@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.awt.Color;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 
 import org.apache.pdfbox.cos.COSName;
@@ -17,6 +18,8 @@ import org.apache.pdfbox.rendering.PDFRenderer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import stirling.software.officeconvert.topdf.OfficeToPdf;
+import stirling.software.officeconvert.topdf.font.FontSet;
 import stirling.software.officeconvert.topdf.testing.Fixtures;
 
 class DocxGraphicsTest {
@@ -107,12 +110,26 @@ class DocxGraphicsTest {
 
     @Test
     void rightToLeftWordArtIsOutlinedWhereItsFillIsDrawn() throws IOException {
+        assertOutlineOnFill("wordart-rtl", "Liberation Sans", "\u0645\u0631\u062d\u0628\u0627",
+                OfficeToPdf.Options.defaults());
+    }
+
+    @Test
+    void hebrewWordArtInANarrowedStandInIsOutlinedWhereItsFillIsDrawn() throws IOException {
+        Path none = Files.createDirectories(dir.resolve("no-fonts"));
+        assertOutlineOnFill("wordart-hebrew", "Arial", "\u05e9\u05dc\u05d5\u05dd",
+                OfficeToPdf.Options.defaults()
+                        .fonts(FontSet.builder().directory(none).systemFonts(false).build()));
+    }
+
+    private void assertOutlineOnFill(String name, String font, String text, OfficeToPdf.Options options)
+            throws IOException {
         String art = "<w:p><w:r><w:pict><v:shape id=\"wr\" type=\"#_x0000_t136\" style=\"position:absolute;"
                 + "margin-left:100pt;margin-top:200pt;width:400pt;height:150pt;z-index:-1;"
                 + "mso-position-horizontal-relative:page;mso-position-vertical-relative:page\" fillcolor=\"red\""
-                + " strokecolor=\"black\" strokeweight=\"1pt\"><v:textpath style=\"font-family:&quot;Liberation"
-                + " Sans&quot;;font-size:1pt\" string=\"\u0645\u0631\u062d\u0628\u0627\"/></v:shape></w:pict></w:r></w:p>";
-        DocxDoc.Rendered r = DocxDoc.render(dir, "wordart-rtl", doc().body(art + DocxDoc.p("Body")).bytes());
+                + " strokecolor=\"black\" strokeweight=\"1pt\"><v:textpath style=\"font-family:&quot;" + font
+                + "&quot;;font-size:1pt\" string=\"" + text + "\"/></v:shape></w:pict></w:r></w:p>";
+        DocxDoc.Rendered r = DocxDoc.render(dir, name, doc().body(art + DocxDoc.p("Body")).bytes(), options);
         BufferedImage page;
         try (PDDocument d = r.open()) {
             page = new PDFRenderer(d).renderImage(0, 2);
