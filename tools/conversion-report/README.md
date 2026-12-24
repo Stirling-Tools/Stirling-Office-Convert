@@ -21,7 +21,7 @@ sh score.sh score_icdar.py <icdar dir> results/m5pro/<engine>/benchmarks-0/icdar
 LIMIT=30 sh fid-chain.sh m5pro-fid <engine> <shard>...   # sampled fidelity run, outputs kept and scored
 REFS=1 sh fid-chain.sh m5pro-ref <engine> <shard>...     # every file with an Office reference, for the regression gate
 sh features.sh m5pro                                 # describe every source file once (cached)
-sh photos.sh ../../docs/conversion-results m5pro,<lanes with --keep=pdf>   # side-by-side first pages
+sh photos.sh ../../docs/conversion-results m5pro,<lanes with --keep=pdf>   # side-by-side first pages, never committed
 python3 report.py m5pro ../../docs/conversion-results --public   # public corpora only, for publication
 python3 report.py m5pro <dir>                        # full internal worklist
 ```

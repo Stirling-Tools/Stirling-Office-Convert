@@ -1,4 +1,5 @@
 import argparse
+import fcntl
 import hashlib
 import json
 import os
@@ -9,6 +10,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 
@@ -247,6 +249,16 @@ def windows_backend():
     return sys.platform.startswith("linux") and pathlib.Path(POWERSHELL).exists()
 
 
+def only_run(app):
+    """One export per application at a time: they all share its work folder, so two could swap results."""
+    lock = open(pathlib.Path(tempfile.gettempdir()) / f"oc-ref-{app}.lock", "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        raise SystemExit(f"another {app} export is running")
+    return lock
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("app", choices=sorted(set(APPS) | set(WINDOWS_APPS)))
@@ -258,6 +270,7 @@ def main():
     ap.add_argument("--timeout", type=int, default=180)
     ap.add_argument("--restart-every", type=int, default=50)
     args = ap.parse_args()
+    lock = only_run(args.app)
     if windows_backend():
         office = WindowsOffice(args.app, args.restart_every)
         version, extensions = office.version(), WINDOWS_APPS[args.app]["extensions"]
@@ -276,7 +289,8 @@ def main():
     if index.exists():
         for line in index.read_text().splitlines():
             row = json.loads(line)
-            if row["status"] != "failed":
+            kept = out / "pdf" / row["corpus"] / f"{row['digest']}.pdf"
+            if row["status"] != "failed" and (row["status"] != "ok" or kept.is_file()):
                 done.add((row["corpus"], row["digest"], row["version"]))
     wanted = {c for c in args.only.split(",") if c}
     jobs = []
@@ -301,12 +315,13 @@ def main():
                     status, pdf, ms, note = do_render(src)
                 row = {"corpus": corpus, "file": str(src.relative_to(folder)) if public else digest, "digest": digest,
                        "app": args.app, "version": version, "status": status, "ms": ms}
+                target = out / "pdf" / corpus / f"{digest}.pdf"
                 if pdf is not None:
-                    target = out / "pdf" / corpus / f"{digest}.pdf"
+                    row["pages"] = page_count(pdf)
+                    row["bytes"] = pdf.stat().st_size
+                    # Gone before its row changes: a stop here leaves no PDF, which the next run exports again.
                     target.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.move(str(pdf), target)
-                    row["pages"] = page_count(target)
-                    row["bytes"] = target.stat().st_size
+                    target.unlink(missing_ok=True)
                 if first:
                     row["firstStatus"] = first
                 if note:
@@ -314,10 +329,13 @@ def main():
                     row["note"] = note[:200] if public else (f"error {code.group(1)}" if code else "no detail recorded")
                 log.write(json.dumps(row) + "\n")
                 log.flush()
+                if pdf is not None:
+                    shutil.move(str(pdf), target)
                 print(f"{n}/{len(jobs)} {status}", flush=True)
     finally:
         if windows_backend():
             office.stop()
+        lock.close()
         for old in work.iterdir():
             if old.name != "worker.ps1":
                 try:

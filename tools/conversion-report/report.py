@@ -989,8 +989,12 @@ def clean_public_target(target, corpora_names):
 
 
 def write_manifest(target, corpora_names):
-    names = sorted(p.relative_to(target).as_posix() for p in report_owned(target, corpora_names) if p.is_file())
-    (target / MANIFEST).write_text("".join(n + "\n" for n in names))
+    """List the report's files, with any still there from earlier runs, so a public run can clear them all."""
+    manifest = target / MANIFEST
+    prior = manifest.read_text().splitlines() if manifest.is_file() else []
+    names = sorted({p.relative_to(target).as_posix() for p in report_owned(target, corpora_names) if p.is_file()}
+                   | {n for n in prior if n and ".." not in pathlib.PurePosixPath(n).parts and (target / n).is_file()})
+    manifest.write_text("".join(n + "\n" for n in names))
 
 
 def run_keys(run):

@@ -455,11 +455,20 @@ def public_report_cases():
         except SystemExit:
             refused = True
         untouched = (internal / "README.md").read_text() == "published"
+        for engine in ("office-convert", "libreoffice"):
+            (res / "i" / engine / "s" / "machine.json").write_text(json.dumps(machine))
+        page = internal / "unlisted-corpus.md"
+        report.write(argparse.Namespace(**{**vars(args), "target": internal, "public": False}))
+        written = page.exists()
+        report.write(argparse.Namespace(**{**vars(args), "label": "i", "target": internal, "public": False}))
+        report.write(argparse.Namespace(**{**vars(args), "target": internal}))
+        cleared = written and not page.exists()
     leaks = [s for s in (digest, "(office.md)", "issues/office.tsv", "| office |", "unlisted-corpus", "secret.doc")
              if s in text]
     return [("public report leaks nothing private", not leaks),
             ("public run without public rows refused", refused and untouched),
             ("public cleanup keeps hand-written files", kept),
+            ("public cleanup clears pages of older runs", cleared),
             ("public report keeps public rows", "(pdfjs.md)" in readme),
             ("frames rows explained", "writer_pdf_import" in readme and "0.0% ¹" in readme)]
 
@@ -741,6 +750,21 @@ def script_cases():
         out.append(("photos render without office references", rc == 0 and mounted(call, results / "m", "/results/m")
                     and not any("office-ref" in a for a in call)
                     and not (root / "site" / "examples" / "old.png").exists()))
+        ignored = root / "site" / "examples" / ".gitignore"
+        out.append(("photos keep examples out of git", ignored.is_file() and ignored.read_text() == "*\n"))
+
+        shard = root / "shards"
+        done = shard / "results" / "lab" / "office-convert" / "s1"
+        done.mkdir(parents=True)
+        (done / "machine.json").write_text('{"finished": "2026-01-01T00:00:00Z"}')
+        shutil.copy(HERE / "run-shard.sh", shard / "run-shard.sh")
+        (shard / "shards.txt").write_text("s1|c|\n")
+        (shard / "run.sh").write_text("exit 1\n")
+        (sh.bin / "sleep").write_text("#!/bin/sh\nexit 0\n")
+        (sh.bin / "sleep").chmod(0o755)
+        rc, text, _ = sh.run("run-shard.sh", "lab", "office-convert", "s1", here=shard, MAX_ATTEMPTS="1")
+        out.append(("shard ignores an earlier run's finished mark", rc == 1 and "gave up" in text))
+        (sh.bin / "sleep").unlink()
 
         (root / "shard" / "keep").mkdir(parents=True)
         rc, _, _ = sh.run("svg_chromium.sh", root / "shard", FONTS=root / "cache" / "fonts", STUB_DOCKER_RC="1")

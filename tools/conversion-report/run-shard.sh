@@ -16,6 +16,8 @@ attempt=0
 while :; do
   attempt=$((attempt + 1))
   docker rm -f "$name" >/dev/null 2>&1
+  # Its "finished" mark must come from this attempt, not one that ran here before.
+  rm -f "$out/machine.json"
   started=$(date +%s)
   LABEL="$label" OUT="$out" CONTAINER_NAME="$name" sh "$here/run.sh" --engine="$engine" --limit=0 --only="$corpora" $extra ${EXTRA:-} >> "$out.log" 2>&1 &
   pid=$!

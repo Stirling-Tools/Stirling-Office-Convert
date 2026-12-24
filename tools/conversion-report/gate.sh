@@ -22,6 +22,11 @@ FILES="$out/tier.tsv" JAR="$jar" LABEL=${LABEL:-gate} OUT="$out" sh "$here/run.s
   > "$out/run.log" 2>&1 || { echo "run failed, see $out/run.log" >&2; exit 3; }
 OFFICE_REF="$refs" sh "$here/fidelity.sh" "$out" "$out/fidelity.jsonl" --workers="${WORKERS:-3}" > "$out/fidelity.log" 2>&1 \
   || { echo "scoring failed, see $out/fidelity.log" >&2; exit 3; }
-[ $# -gt 0 ] || { echo "no baseline given: $out is ready to serve as one"; exit 0; }
+if [ $# -eq 0 ]; then
+  # Compared with itself, a run fails only on tier files it has no rows for.
+  python3 "$here/compare.py" --baseline "$out" --candidate "$out" --files "$out/tier.tsv" > "$out/coverage.log" 2>&1 \
+    || { echo "the run does not cover the tier, see $out/coverage.log" >&2; exit 3; }
+  echo "no baseline given: $out is ready to serve as one"; exit 0
+fi
 python3 "$here/compare.py" --baseline "$@" --candidate "$out" --files "$out/tier.tsv" --threshold "${THRESHOLD:-0.02}" \
   --tsv "$out/gate.tsv" ${ALLOW:+--allow "$ALLOW"}

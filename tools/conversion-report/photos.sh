@@ -8,6 +8,8 @@ image=${IMAGE:-stirlingtools/stirling-pdf:3.5.0}
 corpus=${CORPUS:-$HOME/corpus}
 rm -rf "$target/examples.new"
 mkdir -p "$target/examples.new"
+# The images show pages of third-party files, so they stay on this machine.
+printf '*\n' > "$target/examples.new/.gitignore"
 examples=$(cd "$target/examples.new" && pwd -P)
 picks=$(mktemp)
 python3 -I "$here/photos.py" select --results="$results" --lanes="$lanes" > "$picks"
