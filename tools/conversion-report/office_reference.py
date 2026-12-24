@@ -259,6 +259,14 @@ def only_run(app):
     return lock
 
 
+def publish(pdf, target):
+    """Move a PDF into place whole: the work folder can be on another disk, where a stopped move leaves half a file."""
+    part = target.with_suffix(".part")
+    shutil.copyfile(pdf, part)
+    os.replace(part, target)
+    pdf.unlink()
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("app", choices=sorted(set(APPS) | set(WINDOWS_APPS)))
@@ -330,18 +338,20 @@ def main():
                 log.write(json.dumps(row) + "\n")
                 log.flush()
                 if pdf is not None:
-                    shutil.move(str(pdf), target)
+                    publish(pdf, target)
                 print(f"{n}/{len(jobs)} {status}", flush=True)
     finally:
         if windows_backend():
             office.stop()
-        lock.close()
-        for old in work.iterdir():
-            if old.name != "worker.ps1":
-                try:
-                    old.unlink()
-                except OSError:
-                    pass
+        try:
+            for old in work.iterdir():
+                if old.name != "worker.ps1":
+                    try:
+                        old.unlink()
+                    except OSError:
+                        pass
+        finally:
+            lock.close()
 
 
 if __name__ == "__main__":

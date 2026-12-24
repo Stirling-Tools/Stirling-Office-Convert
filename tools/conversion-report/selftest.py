@@ -405,6 +405,32 @@ def reference_list_cases():
     ]
 
 
+def exporter_cases():
+    import office_reference
+    with tempfile.TemporaryDirectory() as folder:
+        root = pathlib.Path(folder)
+        pdf, target = root / "out.pdf", root / "kept" / "d.pdf"
+        target.parent.mkdir()
+        pdf.write_bytes(b"%PDF")
+        real = shutil.copyfile
+
+        def stopped(src, dst):
+            pathlib.Path(dst).write_bytes(b"%P")
+            raise OSError("disk full")
+
+        shutil.copyfile = stopped
+        try:
+            office_reference.publish(pdf, target)
+            partial = True
+        except OSError:
+            partial = target.exists()
+        finally:
+            shutil.copyfile = real
+        office_reference.publish(pdf, target)
+        whole = target.read_bytes() == b"%PDF" and not pdf.exists() and len(list(target.parent.iterdir())) == 1
+    return [("stopped copy leaves no reference PDF", not partial), ("reference PDF published whole", whole)]
+
+
 def write_jsonl(path, rows):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("".join(json.dumps(r) + "\n" for r in rows))
@@ -806,7 +832,8 @@ def main():
         print(f"olmocr   {name:32s} {'PASS' if got == want else 'FAIL'}")
     for group, cases in (("analysis", analysis_cases()), ("measure", printed_text_cases()),
                          ("report", version_cases()), ("compare", compare_cases()),
-                         ("fidelity", reference_list_cases()), ("report", public_report_cases()), ("report", overlay_cases()),
+                         ("fidelity", reference_list_cases()), ("exporter", exporter_cases()),
+                         ("report", public_report_cases()), ("report", overlay_cases()),
                          ("report", scenario_cases()), ("photos", photo_cases()),
                          ("fetch", fetch_cases()), ("photos", pgm_cases()), ("triage", triage_cases()),
                          ("features", features_cases()), ("fidelity", resume_cases()),
