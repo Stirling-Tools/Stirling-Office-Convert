@@ -144,6 +144,30 @@ class PptTabStopsTest {
         assertEquals(50 + 72, xs.get(0), 8, "xs=" + xs);
     }
 
+    @Test
+    void aWordOverTwoRunsWrapsAsOneWordBeforeATab() throws IOException {
+        List<Float> xs = xOfX(convert(20, p -> p.addTabStops(300, TabStop.TabStopType.LEFT), "W".repeat(20),
+                "W".repeat(20), "\tX"));
+        assertEquals(1, xs.size(), "xs=" + xs);
+        assertEquals(50 + 300, xs.get(0), 8, "xs=" + xs);
+    }
+
+    @Test
+    void theOtherStopTypesPlaceTheTextTheyMove() throws IOException {
+        // X is 13.3pt wide and W 18.9pt; spaces of 5.6pt fill the gap, so each lands within half of one.
+        assertEquals(50 + 300 - 13.3f, stopped(TabStop.TabStopType.RIGHT, "\tWWX"), 4);
+        assertEquals(50 + 300 - 13.3f, stopped(TabStop.TabStopType.RIGHT, "\t", "WW", "X"), 4);
+        assertEquals(50 + 300 - 6.7f, stopped(TabStop.TabStopType.CENTER, "\tWXW"), 4);
+        assertEquals(50 + 300 - 13.3f, stopped(TabStop.TabStopType.DECIMAL, "\tWX.55"), 4);
+        assertEquals(50 + 300 - 13.3f, stopped(TabStop.TabStopType.DECIMAL, "\tWX"), 4);
+    }
+
+    private float stopped(TabStop.TabStopType type, String... runs) throws IOException {
+        List<Float> xs = xOfX(convert(20, p -> p.addTabStops(300, type), runs));
+        assertEquals(1, xs.size(), "xs=" + xs);
+        return xs.get(0);
+    }
+
     private static void monoEastAsian(HSLFTextParagraph p) {
         HSLFTextRun first = p.getTextRuns().get(0);
         // POI's setter also changes the Latin font, so set that one last.

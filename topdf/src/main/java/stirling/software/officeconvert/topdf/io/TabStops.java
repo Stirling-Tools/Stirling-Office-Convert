@@ -7,9 +7,12 @@ import java.awt.geom.AffineTransform;
 import java.io.InterruptedIOException;
 import java.io.UncheckedIOException;
 import java.text.BreakIterator;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.DoubleSupplier;
 
@@ -52,19 +55,7 @@ final class TabStops {
         }
     }
 
-    private static double[] positions(List<? extends TabStop> stops) {
-        if (stops == null) {
-            return new double[0];
-        }
-        double[] out = new double[stops.size()];
-        for (int i = 0; i < out.length; i++) {
-            out[i] = stops.get(i).getPositionInPoints();
-        }
-        Arrays.sort(out);
-        return out;
-    }
-
-    /** The next stop after {@code x}; {@code sorted} ascending, as {@link #positions} returns it. */
+    /** The next stop after {@code x}; {@code sorted} ascending. */
     static double next(double x, double[] sorted, Double defaultTab) {
         int lo = 0;
         int hi = sorted.length;
@@ -99,6 +90,13 @@ final class TabStops {
 
             private double[] stops;
 
+            private TabStop.TabStopType[] types;
+
+            // Where the word still open at the end of the text so far began on its line, and its last characters
+            private double openAt = Double.NaN;
+
+            private String openTail = "";
+
             private Double defaultSize;
 
             @Override
@@ -108,6 +106,7 @@ final class TabStops {
                 start = Math.max(0, left != null ? left : Units.toPoints(347663L * paragraph.getIndentLevel()));
                 x = start;
                 lag = 0;
+                openAt = Double.NaN;
                 int[] shared = SHAPE_BUDGET.get();
                 budget = shared != null ? shared : new int[] {MAX_SPACES};
                 stops = null;
@@ -134,6 +133,7 @@ final class TabStops {
                 for (int b = s.length() - 1; b >= 0; b--) {
                     if (lineBreak(s.charAt(b))) {
                         at = newLine();
+                        openAt = Double.NaN;
                         i = b + 1;
                         break;
                     }
@@ -149,11 +149,25 @@ final class TabStops {
                     }
                     String word = line.substring(begin, end);
                     double width = fonts.width(word);
-                    if (at + width > limit && at > start + 0.01) {
-                        at = newLine();
+                    boolean joined = begin == 0 && !word.isEmpty() && !Double.isNaN(openAt) && !breaks(openTail, word);
+                    if (!joined) {
+                        openAt = at;
                     }
-                    at = start + width > limit ? split(at, word, fonts) : at + width;
-                    at += fonts.width(line.substring(end, to));
+                    if (at + width > limit && openAt > start + 0.01) {
+                        at = newLine() + at - openAt;
+                        openAt = start;
+                    }
+                    if (at + width > limit) {
+                        at = split(at, word, fonts);
+                        openAt = start;
+                    } else {
+                        at += width;
+                    }
+                    if (end < to) {
+                        at += fonts.width(line.substring(end, to));
+                        openAt = Double.NaN;
+                    }
+                    openTail = word.substring(Math.max(0, word.length() - 8));
                     begin = to;
                 }
                 return at;
@@ -162,24 +176,97 @@ final class TabStops {
             /** The end of a word wider than the line, which POI breaks between characters. */
             private double split(double from, String word, RunFonts fonts) {
                 double at = from;
-                for (int i = 0; i < word.length();) {
-                    int next = word.offsetByCodePoints(i, 1);
-                    double w = fonts.width(word.substring(i, next));
-                    if (at + w > limit && at > start + 0.01) {
-                        at = newLine();
+                int i = 0;
+                while (true) {
+                    int fits = i;
+                    int over = word.length() + 1;
+                    // Measured as whole pieces, since joined letters are narrower or wider alone
+                    for (int step = 1; fits < word.length() && over - fits > 1;) {
+                        int end = Math.min(word.length(), Math.min(over - 1, fits + step));
+                        if (at + fonts.width(word.substring(i, end)) <= limit) {
+                            fits = end;
+                            step *= 2;
+                        } else {
+                            over = end;
+                            step = Math.max(1, (over - fits) / 2);
+                        }
                     }
-                    at += w;
-                    i = next;
+                    if (fits < word.length() && fits > i && Character.isLowSurrogate(word.charAt(fits))) {
+                        fits--;
+                    }
+                    if (fits == i && at <= start + 0.01) {
+                        fits = word.offsetByCodePoints(i, 1);
+                    }
+                    if (fits == word.length()) {
+                        return at + fonts.width(word.substring(i));
+                    }
+                    at = newLine();
+                    i = fits;
                 }
-                return at;
             }
 
             private double stopAfter(double from) {
                 if (stops == null) {
-                    stops = positions(paragraph.getTabStops());
+                    List<TabStop> sorted = new ArrayList<>();
+                    if (paragraph.getTabStops() != null) {
+                        sorted.addAll(paragraph.getTabStops());
+                    }
+                    sorted.sort(Comparator.comparingDouble(TabStop::getPositionInPoints));
+                    stops = sorted.stream().mapToDouble(TabStop::getPositionInPoints).toArray();
+                    types = sorted.stream().map(TabStop::getType).toArray(TabStop.TabStopType[]::new);
                     defaultSize = defaultTab(paragraph);
                 }
                 return next(from, stops, defaultSize);
+            }
+
+            /** Where the text after a tab starts so that it ends, centres or has its decimal point at the stop. */
+            private double aligned(double stop, List<String> texts, List<RunFonts> fonts) {
+                int at = Arrays.binarySearch(stops, stop);
+                TabStop.TabStopType type = at < 0 ? TabStop.TabStopType.LEFT : types[at];
+                double width = 0;
+                for (int i = 0; i < texts.size(); i++) {
+                    String t = texts.get(i);
+                    int point = type == TabStop.TabStopType.DECIMAL ? t.indexOf('.') : -1;
+                    width += fonts.get(i).width(point < 0 ? t : t.substring(0, point));
+                    if (point >= 0) {
+                        break;
+                    }
+                }
+                return type == TabStop.TabStopType.CENTER ? stop - width / 2 : stop - width;
+            }
+
+            private boolean leftStop(double stop) {
+                int at = Arrays.binarySearch(stops, stop);
+                return at < 0 || types[at] == null || types[at] == TabStop.TabStopType.LEFT;
+            }
+
+            /** The start of the text that a tab moves: what follows it up to the next tab or line break. */
+            private double alignedStart(Graphics2D graphics, TextRun run, String rest, double stop) {
+                List<String> texts = new ArrayList<>();
+                List<RunFonts> fonts = new ArrayList<>();
+                boolean after = false;
+                for (TextRun r : paragraph) {
+                    if (r != run && !after) {
+                        continue;
+                    }
+                    String t = after ? r.getRawText() : rest;
+                    after = true;
+                    RunFonts f = RunFonts.of(graphics, r, paragraph);
+                    if (t == null || f == null || r.getFieldType() != null) {
+                        break;
+                    }
+                    int end = 0;
+                    while (end < t.length() && t.charAt(end) != '\t' && !lineBreak(t.charAt(end))) {
+                        end++;
+                    }
+                    String part = t.substring(0, end);
+                    texts.add(r != run && r.getTextCap() == TextRun.TextCap.ALL ? part.toUpperCase(Locale.ROOT) : part);
+                    fonts.add(f);
+                    if (end < t.length()) {
+                        break;
+                    }
+                }
+                return aligned(stop, texts, fonts);
             }
 
             @Override
@@ -215,6 +302,10 @@ final class TabStops {
                         segment.setLength(0);
                         double space = Math.max(0.01, font.width(" "));
                         double stop = budget[0] > 0 ? stopAfter(x + lag) : x;
+                        if (budget[0] > 0 && !leftStop(stop)) {
+                            stop = Math.max(x, alignedStart(graphics, run, rest(raw, text, i, at + per), stop));
+                        }
+                        openAt = Double.NaN;
                         double n = Math.max(1, Math.round((stop - x) / space));
                         if (n > budget[0]) {
                             String own = text.substring(Math.min(at, text.length()), Math.min(at + per, text.length()));
@@ -227,7 +318,7 @@ final class TabStops {
                         }
                         budget[0] -= (int) n;
                         out.append(" ".repeat((int) n));
-                        lag = stop - x - n * space;
+                        lag = stop > x ? stop - x - n * space : 0;
                         if (x + n * space > limit) {
                             x = newLine();
                         } else {
@@ -241,6 +332,7 @@ final class TabStops {
                             out.append(segment);
                             segment.setLength(0);
                             x = newLine();
+                            openAt = Double.NaN;
                         }
                     }
                 }
@@ -252,6 +344,24 @@ final class TabStops {
                 return out.toString();
             }
         };
+    }
+
+    /** The rendered text of a run after the tab at {@code tab}, up to its next tab or line break. */
+    private static String rest(String raw, String text, int tab, int from) {
+        int end = tab + 1;
+        while (end < raw.length() && raw.charAt(end) != '\t' && !lineBreak(raw.charAt(end))) {
+            end++;
+        }
+        int begin = Math.min(from, text.length());
+        String part = text.substring(begin, Math.min(text.length(), begin + end - tab - 1));
+        return end < raw.length() ? part + raw.charAt(end) : part;
+    }
+
+    /** True when a line may break between two pieces of text that meet at a run boundary. */
+    private static boolean breaks(String before, String after) {
+        BreakIterator lines = BreakIterator.getLineInstance();
+        lines.setText(before + after);
+        return lines.isBoundary(before.length());
     }
 
     static Double defaultTab(TextParagraph<?, ?, ?> p) {
