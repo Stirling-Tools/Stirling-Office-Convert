@@ -625,8 +625,8 @@ class PptSlideFixesTest {
             Color top = new Color(img.getRGB(300, 102));
             Color bottom = new Color(img.getRGB(300, 297));
             Color quarter = new Color(img.getRGB(300, 150));
-            assertTrue(quarter.getRed() > 170 && quarter.getRed() < 215 && quarter.getBlue() > 40
-                    && quarter.getBlue() < 85, "a quarter of the way down " + quarter);
+            assertTrue(Math.abs(quarter.getRed() - 191) < 8 && Math.abs(quarter.getBlue() - 64) < 8,
+                    "a quarter of the way down " + quarter);
             assertTrue(top.getRed() > 230 && top.getBlue() < 30, "top " + top);
             assertTrue(bottom.getBlue() > 230 && bottom.getRed() < 30, "bottom " + bottom);
         }
