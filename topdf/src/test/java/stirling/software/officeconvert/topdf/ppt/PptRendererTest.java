@@ -337,6 +337,8 @@ class PptRendererTest {
 
     @Test
     void aWideRunOfSymbolsIsNotClippedAtItsMeasuredWidth() throws IOException {
+        org.junit.jupiter.api.Assumptions.assumeTrue(stirling.software.officeconvert.topdf.font.FontLibrary.system()
+                .find("Wingdings 3", false, false).symbolStandIn(), "Wingdings 3 is not installed");
         Converted c = convert("symbols.ppt", deck(p -> {
             HSLFTextRun run = text(p.createSlide(), "pppppppppppp", 20, 100, 690, 120).getTextParagraphs().get(0)
                     .getTextRuns().get(0);

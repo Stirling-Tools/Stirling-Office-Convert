@@ -92,6 +92,19 @@ class PptLineBreaksTest {
         assertTrue(ink(space, true) > ink(space, false) + 4);
     }
 
+    @Test
+    void aLineOfOneTypedNoBreakSpaceKeepsItsUnderline() throws IOException {
+        String space = LINE_BREAKS.charAt(0) + "\u00A0" + LINE_BREAKS.charAt(0);
+        assertTrue(ink(space, true) > ink(space, false) + 4);
+    }
+
+    @Test
+    void blankLinesAroundATypedNoBreakSpaceStayPlain() throws IOException {
+        String mixed = LINE_BREAKS + "\u00A0" + LINE_BREAKS;
+        String single = LINE_BREAKS.charAt(0) + "\u00A0" + LINE_BREAKS.charAt(0);
+        assertEquals(ink(single, true) - ink(single, false), ink(mixed, true) - ink(mixed, false), 4);
+    }
+
     private int ink(String middle, boolean decorated) throws IOException {
         byte[] ppt;
         try (HSLFSlideShow show = new HSLFSlideShow(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {

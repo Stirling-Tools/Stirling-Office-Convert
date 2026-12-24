@@ -266,7 +266,9 @@ class PptSlideFixesTest {
         });
         float first = Float.NaN;
         float last = Float.NaN;
-        for (TextPosition t : positions(convert("trebuchet.ppt", ppt))) {
+        List<TextPosition> glyphs = positions(convert("trebuchet.ppt", ppt));
+        assertTrue(glyphs.size() > 20, "the sentence was extracted: " + glyphs);
+        for (TextPosition t : glyphs) {
             if (Float.isNaN(first)) {
                 first = t.getYDirAdj();
             }
