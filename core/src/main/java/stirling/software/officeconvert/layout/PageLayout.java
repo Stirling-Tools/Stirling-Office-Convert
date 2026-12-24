@@ -29,7 +29,12 @@ public record PageLayout(
 
     public record Note(int id, String marker, List<ParaDraft> paras) {}
 
-    public record Decoration(Box box, int rgb, int lineRgb, float lineWidth, boolean rounded, boolean ellipse, int order) {
+    public record Decoration(Box box, int rgb, int lineRgb, float lineWidth, boolean rounded, boolean ellipse, int order,
+            boolean overTable) {
+
+        public Decoration(Box box, int rgb, int lineRgb, float lineWidth, boolean rounded, boolean ellipse, int order) {
+            this(box, rgb, lineRgb, lineWidth, rounded, ellipse, order, false);
+        }
 
         public Decoration(Box box, int rgb) {
             this(box, rgb, -1, 0, false, false, Integer.MAX_VALUE);

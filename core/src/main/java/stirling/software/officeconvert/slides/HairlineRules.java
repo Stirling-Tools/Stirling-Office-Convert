@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 
 import stirling.software.officeconvert.extract.Glyph;
 import stirling.software.officeconvert.layout.Box;
@@ -48,12 +49,20 @@ final class HairlineRules {
     private record Thin(Mark mark, Box box) {}
 
     static Set<Integer> underText(List<Mark> marks, Collection<Glyph> glyphs) {
-        List<Glyph> decorated = new ArrayList<>();
+        // Rows by baseline, each sorted by x, so a page of rules does not compare every rule with every glyph.
+        TreeMap<Float, List<Glyph>> decorated = new TreeMap<>();
+        float up = 0;
+        float down = 0;
+        float widest = 0;
         for (Glyph g : glyphs) {
             if (g.underline || g.strike) {
-                decorated.add(g);
+                decorated.computeIfAbsent(g.baseline, k -> new ArrayList<>()).add(g);
+                up = Math.max(up, STRIKE_HIGH * g.size);
+                down = Math.max(down, g.bottom() - g.baseline + BELOW_TEXT * g.size);
+                widest = Math.max(widest, g.right() - g.x);
             }
         }
+        decorated.values().forEach(row -> row.sort(Comparator.comparingDouble(g -> g.x)));
         Set<Integer> out = new HashSet<>();
         if (decorated.isEmpty()) {
             return out;
@@ -66,7 +75,7 @@ final class HairlineRules {
             float left = Float.MAX_VALUE;
             float right = -Float.MAX_VALUE;
             float size = 0;
-            for (Glyph g : decorated) {
+            for (Glyph g : near(decorated, b, up, down, widest)) {
                 float overlap = Math.min(g.right(), b.right()) - Math.max(g.x, b.x());
                 float below = b.centreY() - g.baseline;
                 boolean under = g.underline && below >= -UNDER_ABOVE * g.size
@@ -80,6 +89,27 @@ final class HairlineRules {
             }
             if (size > 0 && b.width() <= right - left + PAST_TEXT * size && b.x() >= left - BEFORE_TEXT * size) {
                 out.add(m.order());
+            }
+        }
+        return out;
+    }
+
+    private static List<Glyph> near(TreeMap<Float, List<Glyph>> rows, Box b, float up, float down, float widest) {
+        List<Glyph> out = new ArrayList<>();
+        for (List<Glyph> row : rows.subMap(b.centreY() - down - SAME_EDGE, true, b.centreY() + up + SAME_EDGE, true)
+                .values()) {
+            int lo = 0;
+            int hi = row.size();
+            while (lo < hi) {
+                int mid = (lo + hi) >>> 1;
+                if (row.get(mid).x < b.x() - widest) {
+                    lo = mid + 1;
+                } else {
+                    hi = mid;
+                }
+            }
+            for (int i = lo; i < row.size() && row.get(i).x <= b.right(); i++) {
+                out.add(row.get(i));
             }
         }
         return out;

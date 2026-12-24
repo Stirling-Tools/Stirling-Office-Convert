@@ -84,6 +84,20 @@ final class SlideBuilder {
             }
         }
 
+        void addOverTables(SlideShape shape, Box box, int order) {
+            double z = order >= 0 ? order : BOTTOM;
+            for (Placed p : placed) {
+                if (p.shape() instanceof TableShape && overlap(frameOf(p.shape()), new Frame(box.x(), box.top(), box.width(),
+                        box.height())) > 0) {
+                    z = Math.max(z, p.z());
+                }
+            }
+            addAt(shape, z);
+            if (order >= 0) {
+                represented.add(order);
+            }
+        }
+
         void addAt(SlideShape shape, double z) {
             placed.add(new Placed(shape, z, placed.size()));
         }
@@ -376,7 +390,12 @@ final class SlideBuilder {
                         ? new LineShape(b.x(), b.centreY(), b.right(), b.centreY(), d.rgb(), t, 0)
                         : new LineShape(b.centreX(), b.top(), b.centreX(), b.bottom(), d.rgb(), t, 0);
                 int order = stack.paint.drew(b, 2f, Kind.STROKE, Kind.FILL);
-                stack.add(line, order >= 0 ? order : ruleOrder(b, horizontal, stack.paint), false);
+                order = order >= 0 ? order : ruleOrder(b, horizontal, stack.paint);
+                if (d.overTable()) {
+                    stack.addOverTables(line, b, order);
+                } else {
+                    stack.add(line, order, false);
+                }
             } else {
                 PaintOrder.Mark m = stack.paint.drewMark(b, 2f, Kind.FILL, Kind.SHADING);
                 if (m == null) {
@@ -384,8 +403,13 @@ final class SlideBuilder {
                 }
                 PaintOrder.Mark around = m == null ? stack.paint.drewAround(b, 1f, Kind.FILL) : null;
                 if (around != null) {
-                    stack.add(new RectShape(new Frame(b.x(), b.top(), Math.max(0.25f, b.width()), Math.max(0.25f, b.height())),
-                            d.rgb(), d.lineRgb(), d.lineWidth(), 0, 1f), around.order(), false);
+                    RectShape rect = new RectShape(new Frame(b.x(), b.top(), Math.max(0.25f, b.width()),
+                            Math.max(0.25f, b.height())), d.rgb(), d.lineRgb(), d.lineWidth(), 0, 1f);
+                    if (d.overTable()) {
+                        stack.addOverTables(rect, b, around.order());
+                    } else {
+                        stack.add(rect, around.order(), false);
+                    }
                     continue;
                 }
                 if (m != null && m.outline() == PaintOrder.Outline.OTHER && m.kind() != Kind.SHADING) {
@@ -395,7 +419,11 @@ final class SlideBuilder {
                 RectShape rect = new RectShape(new Frame(b.x(), b.top(), Math.max(0.25f, b.width()),
                         Math.max(0.25f, b.height())), d.rgb(), d.lineRgb(), d.lineWidth(), radius,
                         m != null && m.kind() == Kind.FILL ? m.alpha() : 1f);
-                stack.add(rect, m == null ? -1 : m.order(), false);
+                if (d.overTable()) {
+                    stack.addOverTables(rect, b, m == null ? -1 : m.order());
+                } else {
+                    stack.add(rect, m == null ? -1 : m.order(), false);
+                }
                 if (d.lineRgb() >= 0) {
                     stack.paint.drewAll(b, 2f, stack.represented);
                 }

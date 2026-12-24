@@ -3,10 +3,12 @@ package stirling.software.officeconvert.slides;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 import stirling.software.officeconvert.extract.Glyph;
 import stirling.software.officeconvert.layout.Box;
@@ -36,6 +38,29 @@ class HairlineUnderTextTest {
     @Test
     void theFillUnderTheTextIsTheUnderline() {
         assertEquals(Set.of(1), HairlineRules.underText(List.of(fill(1, BASE + 1.5f)), underlined()));
+    }
+
+    @Test
+    @Timeout(10)
+    void aPageOfUnderlinesIsMatchedWithoutComparingEveryPair() {
+        int rows = 300;
+        List<Glyph> glyphs = new ArrayList<>();
+        List<Mark> marks = new ArrayList<>();
+        Set<Integer> orders = new HashSet<>();
+        for (int r = 0; r < rows; r++) {
+            float baseline = 20f + r * 12f;
+            for (int i = 0; i < 1000; i++) {
+                Glyph g = new Glyph("a", i * 6f, 6f, baseline, 10f, 7.2f, 2.1f, null, 0, i, 2.8f, false, false);
+                g.underline = true;
+                glyphs.add(g);
+            }
+            for (int i = 0; i < 100; i++) {
+                Box b = new Box(i * 60f, baseline + 1.1f, i * 60f + 60f, baseline + 1.9f);
+                orders.add(marks.size());
+                marks.add(new Mark(Kind.FILL, b, marks.size(), 1f, true, Outline.RECT, 0f, 0, false, 0, null, null, null, b));
+            }
+        }
+        assertEquals(orders, HairlineRules.underText(marks, glyphs));
     }
 
     @Test

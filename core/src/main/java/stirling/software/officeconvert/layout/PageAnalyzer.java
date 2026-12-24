@@ -307,10 +307,10 @@ public final class PageAnalyzer {
             Rule side = t.sides().getFirst();
             if (TickBoxes.uniform(t)) {
                 int order = t.sides().stream().mapToInt(gfx::order).min().orElse(Integer.MAX_VALUE);
-                decorations.add(new PageLayout.Decoration(t.box(), -1, side.rgb(), side.thickness(), false, false, order));
+                decorations.add(new PageLayout.Decoration(t.box(), -1, side.rgb(), side.thickness(), false, false, order, true));
             } else {
                 for (Rule r : t.sides()) {
-                    decorations.add(new PageLayout.Decoration(Regions.of(r), r.rgb(), -1, 0, false, false, gfx.order(r)));
+                    decorations.add(new PageLayout.Decoration(Regions.of(r), r.rgb(), -1, 0, false, false, gfx.order(r), true));
                 }
             }
         }

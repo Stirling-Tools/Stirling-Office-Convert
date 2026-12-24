@@ -48,7 +48,8 @@ final class PageFloats {
             PageLayout.Decoration d = decorations.get(i);
             hostOf.put(d, hosts.get(i));
             Box b = d.box();
-            int z = Stacking.stacked(pageBase + (d.order() == Integer.MAX_VALUE ? unknown++ : step(d.order())));
+            int at = pageBase + (d.order() == Integer.MAX_VALUE ? unknown++ : step(d.order()));
+            int z = d.overTable() ? Stacking.overTable(at) : Stacking.stacked(at);
             Inline.Shape shape = new Inline.Shape(b.x(), b.top(), Math.max(0.25f, b.width()), Math.max(0.25f, b.height()),
                     d.rgb(), d.lineRgb(), d.lineWidth(), d.rounded(), d.ellipse(), false, z);
             if (hosts.get(i) != null) {

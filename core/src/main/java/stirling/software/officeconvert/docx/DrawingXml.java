@@ -216,7 +216,7 @@ final class DrawingXml {
         long cy = Xml.emu(s.height());
         sb.append("<w:r><mc:AlternateContent><mc:Choice Requires=\"wps\"><w:drawing>")
                 .append("<wp:anchor distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\" simplePos=\"0\" relativeHeight=\"")
-                .append(Stacking.shape(s, id)).append("\" behindDoc=\"1\" locked=\"0\" layoutInCell=\"1\" allowOverlap=\"1\">")
+                .append(Stacking.shape(s, id)).append("\" behindDoc=\"").append(Stacking.behindText(s) ? 1 : 0).append("\" locked=\"0\" layoutInCell=\"1\" allowOverlap=\"1\">")
                 .append("<wp:simplePos x=\"0\" y=\"0\"/>")
                 .append("<wp:positionH relativeFrom=\"page\"><wp:posOffset>").append(Xml.emuOffset(s.x())).append("</wp:posOffset></wp:positionH>")
                 .append("<wp:positionV relativeFrom=\"").append(s.fromParagraph() ? "paragraph" : "page").append("\"><wp:posOffset>")

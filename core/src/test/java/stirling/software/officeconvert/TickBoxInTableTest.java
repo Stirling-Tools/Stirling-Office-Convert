@@ -80,6 +80,29 @@ class TickBoxInTableTest {
         assertEquals(1, count(xml, "<a:srgbClr val=\"FF0000\"/>"), xml);
     }
 
+    @Test
+    void aTickBoxInAShadedTableIsDrawnOverTheShading() throws Exception {
+        Path pdf = makePdf(false, 0.95f);
+        Path docx = dir.resolve("shaded.docx");
+        PdfToDocx.convert(pdf, docx, PdfToDocx.Options.defaults());
+        String word;
+        try (ZipFile zip = new ZipFile(docx.toFile())) {
+            word = new String(zip.getInputStream(zip.getEntry("word/document.xml")).readAllBytes(), StandardCharsets.UTF_8);
+        }
+        assertTrue(word.contains("w:fill=\"F2F2F2\""), word);
+        assertEquals(1, count(word, "<wp:anchor [^>]*behindDoc=\"0\"[^>]*>(?:(?!</wp:anchor>).)*?" + BOX), word);
+
+        Path pptx = dir.resolve("shaded.pptx");
+        PdfToPptx.convert(pdf, pptx, PdfToPptx.Options.defaults());
+        String slide;
+        try (ZipFile zip = new ZipFile(pptx.toFile())) {
+            slide = new String(zip.getInputStream(zip.getEntry("ppt/slides/slide1.xml")).readAllBytes(), StandardCharsets.UTF_8);
+        }
+        Matcher box = Pattern.compile(BOX).matcher(slide);
+        assertTrue(box.find(), slide);
+        assertTrue(box.start() > slide.indexOf("</p:graphicFrame>"), "the shaded table covers the tick box");
+    }
+
     private static int count(String xml, String regex) {
         Matcher m = Pattern.compile(regex).matcher(xml);
         int n = 0;
@@ -94,7 +117,11 @@ class TickBoxInTableTest {
     }
 
     private Path makePdf(boolean mixed) throws IOException {
-        Path pdf = dir.resolve(mixed ? "mixed.pdf" : "form.pdf");
+        return makePdf(mixed, 1f);
+    }
+
+    private Path makePdf(boolean mixed, float shade) throws IOException {
+        Path pdf = dir.resolve(mixed ? "mixed.pdf" : shade < 1 ? "shaded.pdf" : "form.pdf");
         try (PDDocument doc = new PDDocument()) {
             PDPage page = new PDPage(PDRectangle.A4);
             doc.addPage(page);
@@ -104,6 +131,13 @@ class TickBoxInTableTest {
                 cs.newLineAtOffset(COLS[0], 720);
                 cs.showText("Payment details");
                 cs.endText();
+                if (shade < 1) {
+                    cs.setNonStrokingColor(shade);
+                    cs.addRect(COLS[0], ROWS[ROWS.length - 1], COLS[COLS.length - 1] - COLS[0],
+                            ROWS[0] - ROWS[ROWS.length - 1]);
+                    cs.fill();
+                    cs.setNonStrokingColor(0f);
+                }
                 for (int r = 0; r < LABELS.length; r++) {
                     for (int c = 0; c < LABELS[r].length; c++) {
                         if (LABELS[r][c].isEmpty()) {
@@ -145,6 +179,14 @@ class TickBoxInTableTest {
                     cs.stroke();
                 }
                 cs.restoreGraphicsState();
+                if (shade < 1) {
+                    // Painted last, so the table sits above everything drawn before its final cell text.
+                    cs.beginText();
+                    cs.setFont(FONT, 8);
+                    cs.newLineAtOffset(COLS[2] + 5, ROWS[2] - 8.5f);
+                    cs.showText("Yes");
+                    cs.endText();
+                }
             }
             doc.save(pdf.toFile());
         }
