@@ -22,15 +22,18 @@ import java.util.function.UnaryOperator;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.graphics.form.PDFormXObject;
 import org.apache.poi.hemf.draw.HemfImageRenderer;
+import org.apache.poi.hslf.usermodel.HSLFTextParagraph;
 import org.apache.poi.hwmf.draw.HwmfImageRenderer;
 import org.apache.poi.hwmf.usermodel.HwmfPicture;
 import org.apache.poi.sl.draw.BitmapImageRenderer;
 import org.apache.poi.sl.draw.DrawConnectorShape;
 import org.apache.poi.sl.draw.DrawFactory;
+import org.apache.poi.sl.draw.DrawFontManager;
 import org.apache.poi.sl.draw.DrawFreeformShape;
 import org.apache.poi.sl.draw.DrawPictureShape;
 import org.apache.poi.sl.draw.DrawShape;
 import org.apache.poi.sl.draw.DrawTextBox;
+import org.apache.poi.sl.draw.DrawTextParagraph;
 import org.apache.poi.sl.draw.DrawTextShape;
 import org.apache.poi.sl.draw.Drawable;
 import org.apache.poi.sl.draw.ImageRenderer;
@@ -46,6 +49,7 @@ import org.apache.poi.sl.usermodel.Shape;
 import org.apache.poi.sl.usermodel.Sheet;
 import org.apache.poi.sl.usermodel.SimpleShape;
 import org.apache.poi.sl.usermodel.TextBox;
+import org.apache.poi.sl.usermodel.TextParagraph;
 import org.apache.poi.sl.usermodel.TextShape;
 import org.apache.poi.util.Units;
 
@@ -414,6 +418,10 @@ public final class SafeImageRenderer implements ImageRenderer {
         }
     }
 
+    static DrawFontManager fontManager(Graphics2D graphics) {
+        return DrawFactory.getInstance(graphics).getFontManager(graphics);
+    }
+
     private static final class MaskedWmfRenderer extends HwmfImageRenderer {
 
         private HwmfPicture masked;
@@ -460,6 +468,11 @@ public final class SafeImageRenderer implements ImageRenderer {
                 protected Collection<Outline> computeOutlines(Graphics2D graphics) {
                     return outlines(getShape(), graphics);
                 }
+
+                @Override
+                public double drawParagraphs(Graphics2D graphics, double x, double y) {
+                    return TabStops.layoutPass(() -> super.drawParagraphs(graphics, x, y));
+                }
             };
         }
 
@@ -470,7 +483,18 @@ public final class SafeImageRenderer implements ImageRenderer {
                 protected Collection<Outline> computeOutlines(Graphics2D graphics) {
                     return outlines(getShape(), graphics);
                 }
+
+                @Override
+                public double drawParagraphs(Graphics2D graphics, double x, double y) {
+                    return TabStops.layoutPass(() -> super.drawParagraphs(graphics, x, y));
+                }
             };
+        }
+
+        @Override
+        public DrawTextParagraph getDrawable(TextParagraph<?, ?, ?> paragraph) {
+            return paragraph instanceof HSLFTextParagraph ? TabStops.paragraph(paragraph)
+                    : super.getDrawable(paragraph);
         }
 
         @Override
@@ -479,6 +503,11 @@ public final class SafeImageRenderer implements ImageRenderer {
                 @Override
                 protected Collection<Outline> computeOutlines(Graphics2D graphics) {
                     return outlines(getShape(), graphics);
+                }
+
+                @Override
+                public double drawParagraphs(Graphics2D graphics, double x, double y) {
+                    return TabStops.layoutPass(() -> super.drawParagraphs(graphics, x, y));
                 }
             };
         }
