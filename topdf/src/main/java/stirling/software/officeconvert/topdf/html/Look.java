@@ -36,6 +36,8 @@ final class Look {
     int color;
     int highlight = -1;
     int vertAlign;
+    // baseline shift in points, up positive, of this inline and everything inside it
+    float rise;
     boolean smallCaps;
     float spacing;
     Paragraph.Align align = Paragraph.Align.LEFT;
@@ -73,6 +75,7 @@ final class Look {
         l.color = color;
         l.highlight = highlight;
         l.vertAlign = vertAlign;
+        l.rise = rise;
         l.smallCaps = smallCaps;
         l.spacing = spacing;
         l.align = align;
@@ -107,6 +110,7 @@ final class Look {
         if (!inline) {
             // A background is painted by the box that sets it, so a block inside an inline does not inherit it
             l.vertAlign = 0;
+            l.rise = 0;
             l.highlight = -1;
         }
         String v;
@@ -159,11 +163,32 @@ final class Look {
             l.highlight = c;
         }
         if (inline && (v = d.get("vertical-align")) != null) {
-            l.vertAlign = switch (v.strip().toLowerCase(Locale.ROOT)) {
-                case "super", "text-top" -> 1;
-                case "sub" -> -1;
-                default -> 0;
-            };
+            String va = v.strip().toLowerCase(Locale.ROOT);
+            if (va.equals("super") && d.containsKey("font-size")) {
+                // The text's size is set on it already: a Word superscript would shrink it a second time and raise
+                // it by a share of its own, smaller size. A browser raises it by a third of the parent's size.
+                l.rise += size / 3f;
+            } else {
+                l.vertAlign = switch (va) {
+                    case "super", "text-top" -> 1;
+                    case "sub" -> -1;
+                    default -> 0;
+                };
+                // A length raises by that much, in the text's own em; a percentage is of its line height.
+                Float by = Css.length(va, l.size, l.lineHeightPoints());
+                if (by != null) {
+                    l.rise += Math.max(-400, Math.min(400, by));
+                }
+            }
+        }
+        if (inline && "relative".equals(Positioned.position(d))) {
+            // A relatively positioned inline moves its text up or down without changing the line.
+            Float top = Css.length(d.get("top"), l.size, 0);
+            Float bottom = Css.length(d.get("bottom"), l.size, 0);
+            Float by = top != null ? Float.valueOf(-top) : bottom;
+            if (by != null) {
+                l.rise += Math.max(-400, Math.min(400, by));
+            }
         }
         if ((v = d.get("letter-spacing")) != null) {
             Float pt = Css.length(v, l.size, l.size);
@@ -427,8 +452,13 @@ final class Look {
     }
 
     RunStyle run() {
-        return new RunStyle(font, size, bold, italic, underline, strike, color, highlight, vertAlign, false, spacing, 100,
-                smallCaps);
+        RunStyle r = new RunStyle(font, size, bold, italic, underline, strike, color, highlight, vertAlign, false, spacing,
+                100, smallCaps);
+        return rise == 0 ? r : r.withRise(rise);
+    }
+
+    float lineHeightPoints() {
+        return linePoints > 0 ? linePoints : size * (lineMultiple > 0 ? lineMultiple : 1.2f);
     }
 
     String transform(String text) {
