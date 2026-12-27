@@ -2,7 +2,9 @@ package stirling.software.officeconvert.topdf.docx;
 
 import java.awt.Color;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import stirling.software.officeconvert.model.FormField;
 
@@ -22,6 +24,8 @@ final class DrawingReader {
     private final String part;
 
     private final ContentReader content;
+
+    private final Set<String> missing = new HashSet<>();
 
     DrawingReader(DocxPackage pkg, String part, ContentReader content) {
         this.pkg = pkg;
@@ -203,7 +207,7 @@ final class DrawingReader {
         for (XEl k : data.kids) {
             switch (k.name) {
                 case "pic:pic" -> {
-                    return picture(k);
+                    return pictureOrFrame(k);
                 }
                 case "wps:wsp" -> {
                     return shape(k, w, h);
@@ -233,6 +237,20 @@ final class DrawingReader {
             return null;
         }
         return new Drawing.Placeholder("other");
+    }
+
+    private Drawing.Graphic pictureOrFrame(XEl pic) {
+        Drawing.Picture p = picture(pic);
+        boolean lost = p == null ? linkedElsewhere(pic) : !pkg.zip.exists(p.part());
+        if (!lost) {
+            return p;
+        }
+        if (p != null && missing.add(p.part()) && missing.size() <= 8 && pkg.job != null) {
+            pkg.job.warn("A picture could not be drawn (" + p.part() + "): its image part is missing");
+        }
+        XEl xfrm = pic.path("pic:spPr", "a:xfrm");
+        float rot = xfrm == null ? 0 : Ooxml.integer(xfrm.attr("rot"), 0) / 60000f;
+        return new Drawing.Shape("rect", null, null, Stroke.solid(0.75f, Color.BLACK), rot, false, false, null);
     }
 
     private Drawing.Picture picture(XEl pic) {
@@ -324,6 +342,21 @@ final class DrawingReader {
             return 0;
         }
         return Math.max(-4, Math.min(0.98f, v));
+    }
+
+    private boolean linkedElsewhere(XEl pic) {
+        XEl fill = pic.child("pic:blipFill");
+        XEl blip = fill == null ? null : fill.child("a:blip");
+        if (blip == null) {
+            return false;
+        }
+        for (String id : new String[] {blip.attr("r:embed"), blip.attr("r:link")}) {
+            Relationship r = id == null ? null : pkg.relationship(part, id);
+            if (r != null && r.external()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     String imagePart(String id) {
@@ -794,7 +827,7 @@ final class DrawingReader {
                             out.add(new Drawing.Child(new Drawing.Group(kids, turn, fh, fv, w, h), x, y, w, h));
                         }
                     } else {
-                        Drawing.Graphic gr = k.is("wps:wsp") ? shape(k, w, h) : picture(k);
+                        Drawing.Graphic gr = k.is("wps:wsp") ? shape(k, w, h) : pictureOrFrame(k);
                         if (gr != null) {
                             out.add(new Drawing.Child(gr, x, y, w, h));
                         }

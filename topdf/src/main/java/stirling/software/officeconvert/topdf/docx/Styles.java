@@ -170,6 +170,15 @@ final class Styles {
         });
     }
 
+    boolean hyperlink(String id) {
+        Def d = id == null ? null : defs.get(id);
+        if (d == null) {
+            return false;
+        }
+        XEl name = d.el.child("w:name");
+        return "Hyperlink".equalsIgnoreCase(name == null ? id : name.attr("val", id));
+    }
+
     RunProps character(String id) {
         if (id == null) {
             return null;

@@ -24,6 +24,7 @@ final class ContentReader {
         final StringBuilder cached = new StringBuilder();
         List<Inline> resultOut;
         int resultSize;
+        XEl ffData;
     }
 
     private final DocxPackage pkg;
@@ -31,6 +32,10 @@ final class ContentReader {
     private final String part;
 
     private final Deque<FieldState> fields = new ArrayDeque<>();
+
+    // A w:fldSimple TOC pushes no FieldState, so its scope is counted here for inTocResult.
+
+    private int simpleTocDepth;
 
     private final DrawingReader drawings;
 
@@ -233,11 +238,23 @@ final class ContentReader {
         }
         RunProps direct = RunProps.parse(rPr, pkg.theme);
         RunProps rp = paraRun.copy();
-        if (direct.styleId != null) {
+        if (direct.styleId != null && !(inTocResult() && pkg.styles.hyperlink(direct.styleId))) {
             rp.mergeFrom(pkg.styles.character(direct.styleId));
         }
         rp.mergeFrom(direct);
         return rp;
+    }
+
+    private boolean inTocResult() {
+        if (simpleTocDepth > 0) {
+            return true;
+        }
+        for (FieldState f : fields) {
+            if (f.separated && "TOC".equals(f.name)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     void inline(List<XEl> kids, List<Inline> out, RunProps paraRun, Inline.Link link) {
@@ -261,6 +278,9 @@ final class ContentReader {
                     }
                 }
                 case "m:oMathPara", "m:oMath" -> {
+                    if (outputSuppressed()) {
+                        continue;
+                    }
                     if (displayMath >= 0 && k.is("m:oMath")) {
                         if (MathReader.display(k, out, paraRun, link, drawings.fonts(), r -> runProps(r, paraRun),
                                 displayMath == 0)) {
@@ -489,9 +509,17 @@ final class ContentReader {
         String instr = k.attr("instr", "");
         String name = ActiveContent.fieldName(instr);
         if (ActiveContent.computedField(instr)) {
+            if (outputSuppressed()) {
+                bookmarks(k, out, 0);
+                return;
+            }
             XEl firstRun = k.child("w:r");
             RunProps rp = runProps(firstRun == null ? null : firstRun.child("w:rPr"), paraRun);
             out.add(new Inline.Field(name, rp, collectText(k), link, fieldFormat(instr), fieldArgument(instr)));
+            return;
+        }
+        if (resultHidden(name)) {
+            bookmarks(k, out, 0);
             return;
         }
         Inline.Link inner = name.equals("HYPERLINK") ? fieldLink(instr) : null;
@@ -502,7 +530,43 @@ final class ContentReader {
                 return;
             }
         }
-        inline(k.kids, out, paraRun, inner != null ? inner : link);
+        boolean toc = name.equals("TOC");
+        if (toc) {
+            simpleTocDepth++;
+        }
+        try {
+            inline(k.kids, out, paraRun, inner != null ? inner : link);
+        } finally {
+            if (toc) {
+                simpleTocDepth--;
+            }
+        }
+    }
+
+    private static RunProps boxProps(FieldState f) {
+        XEl box = f.ffData == null ? null : f.ffData.child("w:checkBox");
+        XEl size = box == null || box.child("w:sizeAuto") != null ? null : box.child("w:size");
+        Float hps = size == null ? null : Ooxml.halfPoints(size.val());
+        if (hps == null || hps <= 0) {
+            return f.rp;
+        }
+        RunProps rp = f.rp.copy();
+        rp.size = Math.min(1638, hps);
+        rp.sizeCs = rp.size;
+        return rp;
+    }
+
+    private static void bookmarks(XEl e, List<Inline> out, int depth) {
+        for (XEl k : e.kids) {
+            if (k.is("w:bookmarkStart")) {
+                String name = k.attr("name");
+                if (name != null && !name.isEmpty()) {
+                    out.add(new Inline.Bookmark(name));
+                }
+            } else if (depth < 16 && !k.is("w:rPr") && !k.is("w:rt")) {
+                bookmarks(k, out, depth + 1);
+            }
+        }
     }
 
     private void equation(FieldState f, List<Inline> out, Inline.Link link) {
@@ -648,7 +712,10 @@ final class ContentReader {
         RunProps rp = runProps(r.child("w:rPr"), paraRun);
         for (XEl k : r.kids) {
             switch (k.name) {
-                case "w:fldChar" -> fieldChar(k, rp, out, link);
+                case "w:fldChar" -> {
+                    fieldChar(k, rp, out, link);
+                    rp = runProps(r.child("w:rPr"), paraRun);
+                }
                 case "w:instrText" -> {
                     if (!fields.isEmpty() && !fields.peek().separated) {
                         FieldState f = fields.peek();
@@ -669,6 +736,7 @@ final class ContentReader {
                 if (fields.size() < 32) {
                     FieldState f = new FieldState();
                     f.rp = rp;
+                    f.ffData = k.child("w:ffData");
                     fields.push(f);
                 }
             }
@@ -687,8 +755,20 @@ final class ContentReader {
                     if (!f.separated) {
                         separate(f);
                     }
+                    if (result && resultHidden(f.name) && f.resultOut == out && out.size() >= f.resultSize) {
+                        out.subList(f.resultSize, out.size()).removeIf(i -> !(i instanceof Inline.Bookmark));
+                    }
                     boolean empty = !result || f.resultOut == out && out.size() == f.resultSize;
-                    if (empty && "EQ".equals(f.name) && !inInstruction() && computedParentAllowsOutput()) {
+                    boolean blank = !result || f.resultOut == out && out.size() >= f.resultSize
+                            && out.subList(f.resultSize, out.size()).stream().allMatch(i -> i instanceof Inline.Bookmark);
+                    String box = blank && "FORMCHECKBOX".equals(f.name) ? checkBox(f.ffData) : null;
+                    String choice = box == null && blank && "FORMDROPDOWN".equals(f.name) ? dropDownChoice(f.ffData)
+                            : null;
+                    if (box != null && !inInstruction() && computedParentAllowsOutput()) {
+                        text(box, boxProps(f), out, fieldLinkInScope(link));
+                    } else if (choice != null && !inInstruction() && computedParentAllowsOutput()) {
+                        text(choice, f.rp, out, fieldLinkInScope(link));
+                    } else if (empty && "EQ".equals(f.name) && !inInstruction() && computedParentAllowsOutput()) {
                         equation(f, out, fieldLinkInScope(link));
                     } else if (!result && "AUTONUM".equals(f.name) && !inInstruction() && computedParentAllowsOutput()) {
                         text(++autonum + autonumSeparator(f.instr.toString()), f.rp, out, fieldLinkInScope(link));
@@ -709,9 +789,36 @@ final class ContentReader {
         }
     }
 
+    private static boolean resultHidden(String name) {
+        return name.equals("SET") || name.equals("ASK");
+    }
+
+    private static String checkBox(XEl ffData) {
+        XEl box = ffData == null ? null : ffData.child("w:checkBox");
+        if (box == null) {
+            return null;
+        }
+        XEl checked = box.child("w:checked");
+        XEl def = box.child("w:default");
+        boolean on = checked != null ? Ooxml.on(checked) : def != null && Ooxml.on(def);
+        return on ? "\u2612" : "\u2610";
+    }
+
+    private static String dropDownChoice(XEl ffData) {
+        XEl list = ffData == null ? null : ffData.child("w:ddList");
+        if (list == null) {
+            return null;
+        }
+        List<XEl> entries = list.children("w:listEntry");
+        XEl result = list.child("w:result");
+        XEl def = list.child("w:default");
+        int i = Ooxml.integer(result != null ? result.attr("val") : def != null ? def.attr("val") : null, 0);
+        return i >= 0 && i < entries.size() ? entries.get(i).attr("val") : null;
+    }
+
     private boolean computedParentAllowsOutput() {
         for (FieldState f : fields) {
-            if (f.computed) {
+            if (f.computed || f.separated && resultHidden(f.name)) {
                 return false;
             }
         }
@@ -728,19 +835,8 @@ final class ContentReader {
         }
     }
 
-    private boolean suppressed(RunProps rp) {
-        if (fields.isEmpty()) {
-            return false;
-        }
-        if (inInstruction()) {
-            return true;
-        }
-        for (FieldState f : fields) {
-            if (f.computed) {
-                return true;
-            }
-        }
-        return false;
+    private boolean outputSuppressed() {
+        return !fields.isEmpty() && (inInstruction() || !computedParentAllowsOutput());
     }
 
     private void cache(String text, RunProps rp) {
@@ -757,7 +853,7 @@ final class ContentReader {
 
     private void runChild(XEl k, RunProps rp, List<Inline> out, Inline.Link outerLink) {
         Inline.Link link = fieldLinkInScope(outerLink);
-        if (suppressed(rp)) {
+        if (outputSuppressed()) {
             if (k.is("w:t") && !inInstruction()) {
                 cache(k.text(), rp);
             }

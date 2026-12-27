@@ -387,6 +387,57 @@ class DocxGraphicsTest {
     }
 
     @Test
+    void aPictureLinkedToAnUnreachableFileIsDrawnAsAnEmptyFrame() throws IOException {
+        for (String kind : new String[] {"embed", "link", "missing"}) {
+            DocxDoc doc = doc().body(unreachablePicture(kind.equals("link") ? "r:link" : "r:embed", 100, 100, 0));
+            boolean external = !kind.equals("missing");
+            doc.zip().relationship("/word/document.xml", "rIdGone", stirling.software.officeconvert.topdf.testing
+                    .Fixtures.REL + "image", external ? "file:///C:/missing/picture.gif" : "media/absent.png", external);
+            DocxDoc.Rendered r = DocxDoc.render(dir, "gone" + kind, doc.bytes());
+            frameDrawn(raster(r));
+            assertEquals(!external, r.result().warnings().stream().anyMatch(w -> w.contains("absent.png")),
+                    kind + ": " + r.result().warnings());
+        }
+    }
+
+    @Test
+    void aMissingPictureFrameKeepsItsRotation() throws IOException {
+        DocxDoc doc = doc().body(unreachablePicture("r:embed", 200, 100, 5400000));
+        doc.zip().relationship("/word/document.xml", "rIdGone", stirling.software.officeconvert.topdf.testing
+                .Fixtures.REL + "image", "media/absent.png", false);
+        BufferedImage page = raster(DocxDoc.render(dir, "goneturned", doc.bytes()));
+        int dark = 0;
+        for (int y = 40; y < 200; y++) {
+            for (int x = 118; x < 128; x++) {
+                dark += pixel(page, x, y).getRed() < 128 ? 1 : 0;
+            }
+        }
+        assertTrue(dark > 80, "the turned frame's left edge is drawn: " + dark);
+    }
+
+    private static String unreachablePicture(String attr, int w, int h, int rot) {
+        return "<w:p><w:r><w:drawing><wp:inline distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\"><wp:extent cx=\""
+                + emu(w) + "\" cy=\"" + emu(h) + "\"/><wp:docPr id=\"1\" name=\"p\"/><a:graphic><a:graphicData"
+                + " uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\"><pic:pic xmlns:pic=\"http://schemas"
+                + ".openxmlformats.org/drawingml/2006/picture\"><pic:nvPicPr><pic:cNvPr id=\"0\" name=\"p\"/><pic:cNvPicPr/>"
+                + "</pic:nvPicPr><pic:blipFill><a:blip " + attr + "=\"rIdGone\"/><a:stretch><a:fillRect/></a:stretch>"
+                + "</pic:blipFill><pic:spPr><a:xfrm rot=\"" + rot + "\"><a:off x=\"0\" y=\"0\"/><a:ext cx=\"" + emu(w)
+                + "\" cy=\"" + emu(h) + "\"/></a:xfrm><a:prstGeom prst=\"rect\"/></pic:spPr></pic:pic></a:graphicData>"
+                + "</a:graphic></wp:inline></w:drawing></w:r></w:p>";
+    }
+
+    private static void frameDrawn(BufferedImage page) {
+        int dark = 0;
+        for (int y = 80; y < 160; y++) {
+            for (int x = 68; x < 78; x++) {
+                dark += pixel(page, x, y).getRed() < 128 ? 1 : 0;
+            }
+        }
+        assertTrue(dark > 40, "the frame's left edge is drawn: " + dark);
+        assertEquals(Color.WHITE, pixel(page, 122, 122));
+    }
+
+    @Test
     void aQuarterTurnedChildTakesTheGroupScaleAlongItsTurnedAxes() throws IOException {
         String child = "<wps:wsp><wps:spPr><a:xfrm rot=\"5400000\"><a:off x=\"" + emu(50) + "\" y=\"" + emu(0)
                 + "\"/><a:ext cx=\"" + emu(100) + "\" cy=\"" + emu(200) + "\"/></a:xfrm><a:prstGeom prst=\"rect\"/>"

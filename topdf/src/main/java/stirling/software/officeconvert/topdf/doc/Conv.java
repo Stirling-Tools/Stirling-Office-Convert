@@ -37,6 +37,20 @@ final class Conv {
 
     private int ticks;
 
+    private byte[] formData;
+
+    byte[] formData() {
+        if (formData == null) {
+            try {
+                formData = src.doc.getDataStream();
+            } catch (RuntimeException e) {
+                formData = null;
+            }
+            formData = formData == null ? new byte[0] : formData;
+        }
+        return formData;
+    }
+
     Conv(Source src, Zip zip) {
         this.src = src;
         this.zip = zip;
@@ -92,7 +106,11 @@ final class Conv {
     }
 
     boolean full(StringBuilder part) {
-        if (part.length() > MAX_PART_CHARS) {
+        return full(part.length());
+    }
+
+    boolean full(long chars) {
+        if (chars > MAX_PART_CHARS) {
             if (!truncated) {
                 truncated = true;
                 lost = true;

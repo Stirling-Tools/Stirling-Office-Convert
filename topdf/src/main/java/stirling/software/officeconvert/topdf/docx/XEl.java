@@ -58,7 +58,22 @@ final class XEl {
                 out.add(over.attrs[i + 1]);
             }
         }
+        drop(out, over, "x", "xAlign");
+        drop(out, over, "y", "yAlign");
         return new XEl(over.name, out.toArray(new String[0]), over.kids, over.text);
+    }
+
+    private static void drop(List<String> out, XEl over, String position, String align) {
+        if (over.attr(position) == null || over.attr(align) != null) {
+            return;
+        }
+        for (int j = 0; j < out.size(); j += 2) {
+            if (out.get(j).equals(align)) {
+                out.remove(j + 1);
+                out.remove(j);
+                return;
+            }
+        }
     }
 
     String val() {
