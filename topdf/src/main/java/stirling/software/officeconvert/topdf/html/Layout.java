@@ -89,7 +89,7 @@ final class Layout {
             if (widths == null) {
                 return null;
             }
-            if (!cramped(words, widths, look)) {
+            if (!cramped(words, widths, look, grid)) {
                 return new Plan(items, false, columns, widths, gap);
             }
             if (grid) {
@@ -187,18 +187,20 @@ final class Layout {
         return new Words(longest, text.length());
     }
 
-    private static boolean cramped(List<Words> words, float[] widths, Look look) {
+    private static boolean cramped(List<Words> words, float[] widths, Look look, boolean grid) {
         for (int i = 0; i < words.size(); i++) {
-            if (cramped(words.get(i), widths[i % widths.length], look)) {
+            if (cramped(words.get(i), widths[i % widths.length], look, grid)) {
                 return true;
             }
         }
         return false;
     }
 
-    // Too narrow for its words reads worse than stacked; prose needs room as cards pad text and enlarge headings
-    private static boolean cramped(Words words, float w, Look look) {
-        return w < Math.min(words.longest(), 14) * look.size * 0.5f || w < 90 && words.length() > 30;
+    // Too narrow for its words reads worse than stacked; prose needs room as cards pad text and enlarge headings.
+    // A grid's columns are the page's own: its prose wraps inside the track, as a browser does, and only a word
+    // that cannot fit stacks it.
+    private static boolean cramped(Words words, float w, Look look, boolean grid) {
+        return w < Math.min(words.longest(), 14) * look.size * 0.5f || !grid && w < 90 && words.length() > 30;
     }
 
     // Rows of named areas: an item spans the columns and rows its name fills, as the page's grid places it
@@ -234,7 +236,7 @@ final class Layout {
                 } else if (!started.add(row[c])) {
                     cells.add(new int[] {-1, span, 2});
                 } else {
-                    if (cramped(words(items.get(item)), room * span / n, look)) {
+                    if (cramped(words(items.get(item)), room * span / n, look, true)) {
                         return null;
                     }
                     boolean down = r + 1 < rows.size() && Arrays.asList(rows.get(r + 1)).contains(row[c]);

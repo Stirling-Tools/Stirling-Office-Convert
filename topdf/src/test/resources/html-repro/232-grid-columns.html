@@ -1,0 +1,5 @@
+<!doctype html><html><head><meta charset="utf-8"><style>@page{size:Letter;margin:0.75in}body{font:14px sans-serif}h1{font-size:16px;margin:0 0 6px}p.note{color:#555;font-size:11px;margin:0 0 14px} .g{display:grid;grid-template-columns:repeat(6,1fr);font-size:11px}.g div{padding:2px}</style></head><body>
+<h1>Grid keeps its six declared columns</h1>
+<p class="note">Expected: six columns side by side, each header on the same line. The third cell holds more than 30 characters of short words; it should wrap inside its own column.</p>
+<div class="g"><div>Alpha<br>one two</div><div>Bravo<br>three</div><div>Charlie<br>four five six seven eight nine ten</div><div>Delta<br>eleven</div><div>Echo<br>twelve</div><div>Foxtrot<br>thirteen</div></div>
+</body></html>
