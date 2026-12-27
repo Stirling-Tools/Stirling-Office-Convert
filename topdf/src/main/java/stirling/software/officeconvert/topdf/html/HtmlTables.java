@@ -42,6 +42,7 @@ final class HtmlTables {
     private static final Evaluator COL_QUERY = QueryParser.parse("> col, > colgroup > col");
 
     private static final Evaluator PICTURE_QUERY = QueryParser.parse("img, svg");
+    private static final int MAX_EMPTY_BOXES = 64;
 
     private static final float MIN_COLUMN = 12f;
 
@@ -716,7 +717,36 @@ final class HtmlTables {
                 all += w;
             }
         }
+        int seen = 0;
+        for (Element box : s.element().getElementsByTag("div")) {
+            if (++seen > MAX_EMPTY_BOXES) {
+                break;
+            }
+            Float w = emptyBoxWidth(box, s.look(), room);
+            if (w != null) {
+                widest = Math.max(widest, w);
+                all += w;
+            }
+        }
         return new float[] {Math.min(room, widest), Math.min(room, all)};
+    }
+
+    // An empty box of a fixed size, like a check box, is as wide as it is drawn: its width, borders and padding
+    private Float emptyBoxWidth(Element box, Look look, float room) {
+        if (box.childrenSize() > 0 || !box.text().isBlank()) {
+            return null;
+        }
+        Map<String, String> d = ctx.declared(box, look);
+        Float w = BoxCss.boxLength(d.get("width"), look, 0);
+        if (w == null || w <= 0 || BoxCss.height(d, look) <= 0) {
+            return null;
+        }
+        if (!"border-box".equalsIgnoreCase(d.getOrDefault("box-sizing", "").strip())) {
+            w += BoxCss.border(d, "left") + BoxCss.border(d, "right")
+                    + Math.max(0, BoxCss.length(d.get("padding-left"), look.size, room))
+                    + Math.max(0, BoxCss.length(d.get("padding-right"), look.size, room));
+        }
+        return w;
     }
 
     private Float pictureWidth(Element img, Look look, float room) {

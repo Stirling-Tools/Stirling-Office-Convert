@@ -201,6 +201,26 @@ class HtmlTablesTest {
     }
 
     @Test
+    void anEmptyBorderedBoxInAGridCellOrATableCellStillDraws() throws IOException {
+        // a check box: a sized, bordered block with nothing inside, as browsers draw it in any cell
+        String box = "<div style='width:14px;height:14px;border:2px solid #000'></div>";
+        for (String html : new String[] {
+                "<div style='display:grid;grid-template-columns:30px 1fr'><div>" + box + "</div><div>grid row</div></div>",
+                "<table><tr><td>" + box + "</td><td>table row</td></tr></table>"}) {
+            Table t = table(html);
+            assertNotNull(t, html);
+            Table.Cell first = t.rows.getFirst().cells.getFirst();
+            Table inner = first.tables.stream().map(Table.Nested::table).findFirst()
+                    .orElseThrow(() -> new AssertionError("the box was dropped: " + html));
+            assertFalse(first.top.visible() || first.left.visible(), "the cell itself is not framed: " + html);
+            Table.Cell drawn = inner.rows.getFirst().cells.getFirst();
+            assertTrue(drawn.top.visible() && drawn.bottom.visible() && drawn.left.visible() && drawn.right.visible(),
+                    html);
+            assertEquals(14 + 4, inner.columnWidths.getFirst() * 4 / 3, 1, html);
+        }
+    }
+
+    @Test
     void aFixedSizeFlexItemPaintsItsRoundedGradient() throws IOException {
         Blocks sink = new Blocks();
         blocks("<div style='display:flex;gap:12px'><div style='width:56px;height:56px;border-radius:12px;"
