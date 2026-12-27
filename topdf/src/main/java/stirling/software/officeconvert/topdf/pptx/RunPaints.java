@@ -46,6 +46,13 @@ final class RunPaints {
         placeholder.get();
     }
 
+    void ownFontColor(CTTextCharacterProperties props, Consumer<PaintStyle> val) {
+        if (props != null && (props.isSetSolidFill() || props.isSetGradFill() || props.isSetBlipFill()
+                || props.isSetNoFill())) {
+            fontColor(props, val);
+        }
+    }
+
     void fontColor(CTTextCharacterProperties props, Consumer<PaintStyle> val) {
         if (props == null) {
             return;
