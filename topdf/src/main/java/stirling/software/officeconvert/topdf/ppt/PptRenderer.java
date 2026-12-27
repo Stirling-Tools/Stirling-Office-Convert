@@ -123,6 +123,7 @@ public final class PptRenderer {
         } finally {
             shadows(ppt);
             guides(ppt);
+            arcs(ppt);
             freeforms(ppt);
             shadeTables(ppt);
         }
@@ -131,6 +132,14 @@ public final class PptRenderer {
     private static void guides(HSLFSlideShow ppt) {
         try {
             GuideShapes.apply(ppt);
+        } catch (RuntimeException e) {
+            return;
+        }
+    }
+
+    private static void arcs(HSLFSlideShow ppt) {
+        try {
+            LegacyArcs.apply(ppt);
         } catch (RuntimeException e) {
             return;
         }
