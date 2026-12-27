@@ -25,6 +25,7 @@ final class Settings {
     boolean overrideTableStyleFontSize;
     boolean displayBackgroundShape;
     boolean adjustLineHeightInTable;
+    boolean noTabHangInd;
 
     Settings(XEl settings) {
         if (settings == null) {
@@ -87,6 +88,7 @@ final class Settings {
                 case "w:doNotExpandShiftReturn" -> doNotExpandShiftReturn = Ooxml.on(c);
                 case "w:doNotUseHTMLParagraphAutoSpacing" -> htmlAutoSpacingOff = Ooxml.on(c);
                 case "w:adjustLineHeightInTable" -> adjustLineHeightInTable = Ooxml.on(c);
+                case "w:noTabHangInd" -> noTabHangInd = Ooxml.on(c);
                 case "w:compatSetting" -> {
                     if ("compatibilityMode".equals(c.attr("name"))) {
                         compatibilityMode = Ooxml.integer(c.attr("val"), compatibilityMode);

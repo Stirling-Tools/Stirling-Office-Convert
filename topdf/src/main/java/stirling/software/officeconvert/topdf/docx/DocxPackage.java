@@ -51,6 +51,8 @@ final class DocxPackage {
     // A chart part is read once however many drawings show it; the empty list marks one that could not be read
     final Map<String, List<Chart>> charts = new HashMap<>();
 
+    final Map<String, XEl> vmlTypes = new HashMap<>();
+
     private int missingParts;
 
     private int headings;
@@ -175,6 +177,9 @@ final class DocxPackage {
             XEl outside = XTree.streamBody(in, left, e -> {
                 job.checkpoint();
                 if (e.is("w:sectPr")) {
+                    if (!pending.isEmpty() && pending.get(pending.size() - 1) instanceof TableBlock t) {
+                        t.tp.floating = null;
+                    }
                     sections.add(new Section(SectionProps.parse(e), ContentReader.joinMarks(pending)));
                     pending.clear();
                     return;
@@ -204,7 +209,7 @@ final class DocxPackage {
                 job.losePart();
             }
             XEl bg = outside.child("w:background");
-            if (bg != null && settings.displayBackgroundShape && !"auto".equals(bg.attr("color"))) {
+            if (bg != null && !"auto".equals(bg.attr("color"))) {
                 pageColor = Colors.attribute(bg, theme);
             }
         }

@@ -459,6 +459,7 @@ final class ParaFlow {
     private LineBreaker breaker(ParaItems pi, ParaProps pp, float width) {
         ShapeRules.fit(pi, width - pp.left() - pp.right());
         LineBreaker lb = new LineBreaker(pi, pp, ctx.settings.defaultTabStop, width);
+        lb.hangingIndentStop(!ctx.settings.noTabHangInd);
         if ((ctx.settings.compatibilityMode >= 15 || ctx.settings.justifyShrink) && LinePainter.justified(pp)) {
             lb.shrink(SHRINK);
         }

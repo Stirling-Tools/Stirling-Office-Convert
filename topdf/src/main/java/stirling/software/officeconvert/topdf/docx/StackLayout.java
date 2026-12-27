@@ -33,6 +33,8 @@ final class StackLayout extends Region {
 
     private final List<Op> pageOps = new ArrayList<>();
 
+    private final List<Strip> onPage = new ArrayList<>();
+
     private boolean cell;
 
     private boolean note;
@@ -109,6 +111,10 @@ final class StackLayout extends Region {
         return page != null;
     }
 
+    boolean inFooter() {
+        return page != null && Float.isNaN(pageTop);
+    }
+
     // Header content past the bottom of the page is never seen, so it is not laid out
     @Override
     boolean exhausted() {
@@ -134,6 +140,9 @@ final class StackLayout extends Region {
         }
         Strip s = new Strip();
         list.forEach(s::anchor);
+        if (inFooter()) {
+            onPage.add(s);
+        }
         placeFloating(s, x - pageLeft(), y - (Float.isNaN(pageTop) ? 0 : pageTop));
     }
 
@@ -145,13 +154,15 @@ final class StackLayout extends Region {
 
     Result result() {
         List<Op> ops = new ArrayList<>();
+        float height = Math.max(bottom, y);
         for (Placed p : placed) {
             if (!p.strip.ops.isEmpty()) {
                 ops.add(new Op.Group(p.x, p.y, null, null, p.strip.ops));
             }
             if (p.strip.anchors != null) {
+                float dy = onPage.contains(p.strip) ? page.pageH - page.footer - height : 0;
                 for (Strip.Anchor a : p.strip.anchors) {
-                    anchors.add(a.shift(p.x, p.y));
+                    anchors.add(a.shift(p.x, p.y - dy));
                 }
             }
             if (p.strip.notes != null) {
@@ -165,7 +176,7 @@ final class StackLayout extends Region {
         for (Strip.Anchor a : pending) {
             anchors.add(a);
         }
-        return new Result(ops, Math.max(bottom, y), placed, anchors, notes, pageOps);
+        return new Result(ops, height, placed, anchors, notes, pageOps);
     }
 
     @Override
@@ -240,8 +251,8 @@ final class StackLayout extends Region {
         }
         float top = Float.isNaN(pageTop) ? 0 : pageTop;
         float left = pageLeft();
-        FloatLayout.Frame frame = new FloatLayout.Frame(page.pageW, page.pageH, left, page.right - shift, page.top,
-                page.bottom, left, width);
+        FloatLayout.Frame frame = new FloatLayout.Frame(page.pageW, page.pageH, left, page.bodyRight() - shift,
+                page.top, page.bottom, left, width);
         Rectangle2D.Float b = Exclusions.wrapBox(d, FloatLayout.position(d, frame, paraX, top + paraTop));
         b.x -= left;
         b.y -= top;

@@ -473,7 +473,7 @@ class SubstitutionTest {
                 Map.entry("Cambria", "Caladea"), Map.entry("Arial", "Liberation Sans"),
                 Map.entry("Helvetica", "Liberation Sans"), Map.entry("Arial Narrow", "Liberation Sans Narrow"),
                 Map.entry("Times New Roman", "Liberation Serif"), Map.entry("Times", "Liberation Serif"),
-                Map.entry("Courier New", "Liberation Mono"), Map.entry("Courier", "Liberation Mono"),
+                Map.entry("Courier New", "Nimbus Mono PS"), Map.entry("Courier", "Nimbus Mono PS"),
                 Map.entry("Georgia", "Gelasio"), Map.entry("Segoe UI", "Selawik"),
                 Map.entry("Segoe UI Light", "Selawik Light"), Map.entry("Century Gothic", "URW Gothic"),
                 Map.entry("Book Antiqua", "P052"), Map.entry("Palatino Linotype", "P052"), Map.entry("Palatino", "P052"),

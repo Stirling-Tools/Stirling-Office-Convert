@@ -70,7 +70,7 @@ final class Drawing {
     record Placeholder(String kind) implements Graphic {}
 
     record WordArt(String text, String family, boolean bold, boolean italic, Color fill, float rotation, boolean flipH,
-            boolean flipV) implements Graphic {}
+            boolean flipV, Stroke outline) implements Graphic {}
 
     record ChartGraphic(Chart chart) implements Graphic {}
 

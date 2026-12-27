@@ -332,14 +332,14 @@ final class PageFlow extends Region {
         if (sectionFirstPage && sect.pageNumberStart != null) {
             p.number = sect.pageNumberStart;
         } else {
-            p.number = pages.isEmpty() ? 1 : pages.get(pages.size() - 1).number + 1;
+            p.number = pages.isEmpty() ? "evenPage".equals(sect.type) ? 2 : 1 : pages.get(pages.size() - 1).number + 1;
         }
         sectionFirstPage = false;
         hardColumn = false;
         breakTop = false;
         balanceBottom = 0;
         if (ctx.settings.mirrorMargins && p.number % 2 == 0) {
-            p.shift = sect.right - sect.left - sect.gutter;
+            p.shift = sect.bodyRight() - sect.bodyLeft();
         }
         pages.add(p);
         page = p;
@@ -1110,7 +1110,7 @@ final class PageFlow extends Region {
     private PageBox.FloatBox floatBox(PageBox p, Drawing d, float paraX, float paraTop, float cx, float cw,
             Rectangle2D.Float cell, boolean body) {
         SectionProps s = p.sect;
-        FloatLayout.Frame frame = new FloatLayout.Frame(s.pageW, s.pageH, s.bodyLeft() + p.shift, s.right - p.shift,
+        FloatLayout.Frame frame = new FloatLayout.Frame(s.pageW, s.pageH, s.bodyLeft() + p.shift, s.bodyRight() - p.shift,
                 s.top, s.bottom, cx, cw, cell);
         Rectangle2D.Float box = FloatLayout.position(d, frame, paraX - cx, paraTop);
         float bottom = p.bodyBottom - p.noteHeight;
