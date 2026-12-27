@@ -241,6 +241,13 @@ public final class PageAnalyzer {
                 (backdrop || field != null ? backdrops : figures).add(f);
             }
         }
+        // A region drawn as both would cover the figure's words with the backdrop's text-free picture.
+        List<Box> covered = figures.stream().filter(f -> Regions.overlapsMostly(f, backdrops)).toList();
+        figures.removeAll(covered);
+        backdrops.addAll(covered);
+        List<Box> joined = FigureFinder.cluster(backdrops, 1f);
+        backdrops.clear();
+        backdrops.addAll(joined);
         List<Box> wholeDrawings = new ArrayList<>();
         if (!drawings.isEmpty()) {
             figures.addAll(drawings);
