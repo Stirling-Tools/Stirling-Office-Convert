@@ -65,13 +65,16 @@ final class WarpPath {
         }
         double a = w.adj();
         return switch (w.preset()) {
-            case "textArchUp" -> new WarpPath(area, a, Math.max(1, Math.min(360, 540 - 2 * a)), false, x0, x1, y0,
-                    y1);
-            case "textArchDown" -> new WarpPath(area, 180 + a, -Math.max(1, Math.min(360, 180 + 2 * a)), true, x0,
-                    x1, y0, y1);
+            case "textArchUp" -> new WarpPath(area, a, sweep(180 - 2 * a), false, x0, x1, y0, y1);
+            case "textArchDown" -> new WarpPath(area, 180 - a, -sweep(180 - 2 * a), true, x0, x1, y0, y1);
             case "textCircle" -> new WarpPath(area, a - 90, 360, false, x0, x1, y0, y1);
             default -> null;
         };
+    }
+
+    private static double sweep(double degrees) {
+        double d = (degrees % 360 + 360) % 360;
+        return d == 0 ? 360 : Math.max(1, d);
     }
 
     Shape follow(Shape s) {
