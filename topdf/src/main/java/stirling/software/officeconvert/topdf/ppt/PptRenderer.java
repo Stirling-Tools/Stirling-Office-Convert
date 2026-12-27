@@ -76,6 +76,13 @@ public final class PptRenderer {
                     continue;
                 }
                 text.startSlide(textLinks(links, slide));
+                try {
+                    byte[] rgb = org.apache.poi.hslf.record.ColorSchemeAtom.splitRGB(
+                            slide.getColorScheme().getShadowsColourRGB());
+                    text.shadowColor(new java.awt.Color(rgb[0] & 255, rgb[1] & 255, rgb[2] & 255));
+                } catch (RuntimeException e) {
+                    text.shadowColor(java.awt.Color.BLACK);
+                }
                 try (PdfCanvas canvas = job.newPage(w, h)) {
                     job.output().outline(name, 1, canvas.pageIndex(), 0);
                     List<PDFormXObject> forms = new ArrayList<>(draw(job, slide, footers, text, w, h));
