@@ -24,6 +24,8 @@ final class StrictGlyphs {
 
     private static final int BULLET = 0x95;
 
+    private static final int SOFT_HYPHEN = 0xAD;
+
     private static final Map<String, Integer> MAC_OS_ROMAN = new HashMap<>();
 
     static {
@@ -202,7 +204,7 @@ final class StrictGlyphs {
 
     private static void fill(String[] out, Encoding base) {
         for (int i = 0; i < 256; i++) {
-            String name = base.getName(i);
+            String name = base == WinAnsiEncoding.INSTANCE && i == SOFT_HYPHEN ? "hyphen" : base.getName(i);
             boolean filler = base == WinAnsiEncoding.INSTANCE && "bullet".equals(name) && i != BULLET;
             out[i] = filler ? ".notdef" : name;
         }

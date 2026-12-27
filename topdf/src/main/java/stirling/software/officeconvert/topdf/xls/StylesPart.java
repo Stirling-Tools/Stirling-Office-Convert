@@ -3,6 +3,7 @@ package stirling.software.officeconvert.topdf.xls;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import org.apache.poi.hssf.record.ExtendedFormatRecord;
 import org.apache.poi.hssf.record.FormatRecord;
 import org.apache.poi.hssf.usermodel.HSSFCellStyle;
 import org.apache.poi.hssf.usermodel.HSSFFont;
@@ -61,7 +62,8 @@ final class StylesPart {
             HSSFCellStyle s = wb.getCellStyleAt(i);
             XfExt.Colours c = ext == null ? null : ext.at(i);
             int fill = fills.computeIfAbsent(c == null ? fill(s) : fill(s, c), k -> fills.size());
-            int border = borders.computeIfAbsent(c == null ? border(s) : border(s, c), k -> borders.size());
+            int border = borders.computeIfAbsent(diagonal(c == null ? border(s) : border(s, c),
+                    wb.getInternalWorkbook().getExFormatAt(i)), k -> borders.size());
             int font = s.getFontIndex() < fonts ? s.getFontIndex() : 0;
             if (c != null && c.text() != null) {
                 String coloured = font(wb, font).replaceAll("<color [^>]*/>", "").replace("<sz ", "<color "
@@ -187,6 +189,19 @@ final class StylesPart {
                 + side("right", s.getBorderRight(), s.getRightBorderColor(), c.right())
                 + side("top", s.getBorderTop(), s.getTopBorderColor(), c.top())
                 + side("bottom", s.getBorderBottom(), s.getBottomBorderColor(), c.bottom()) + "<diagonal/></border>";
+    }
+
+    private static String diagonal(String border, ExtendedFormatRecord xf) {
+        int direction = xf == null ? 0 : xf.getDiag() & 3;
+        int code = xf == null ? 0 : xf.getAdtlDiagLineStyle();
+        if (direction == 0 || code <= 0 || code >= BORDERS.length || !border.endsWith("<diagonal/></border>")) {
+            return border;
+        }
+        return "<border" + ((direction & 1) != 0 ? " diagonalDown=\"1\"" : "")
+                + ((direction & 2) != 0 ? " diagonalUp=\"1\"" : "") + ">"
+                + border.substring("<border>".length(), border.length() - "<diagonal/></border>".length())
+                + "<diagonal style=\"" + BORDERS[code] + "\">" + color("color", xf.getAdtlDiag(), false)
+                + "</diagonal></border>";
     }
 
     private static String side(String tag, BorderStyle style, short color, String ext) {

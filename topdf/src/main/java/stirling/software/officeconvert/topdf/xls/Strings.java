@@ -72,26 +72,20 @@ final class Strings {
             return "";
         }
         StringBuilder b = new StringBuilder("<rPr>");
-        if (f.getBold()) {
-            b.append("<b/>");
-        }
-        if (f.getItalic()) {
-            b.append("<i/>");
-        }
-        if (f.getStrikeout()) {
-            b.append("<strike/>");
-        }
+        b.append(f.getBold() ? "<b/>" : "<b val=\"0\"/>");
+        b.append(f.getItalic() ? "<i/>" : "<i val=\"0\"/>");
+        b.append(f.getStrikeout() ? "<strike/>" : "<strike val=\"0\"/>");
         b.append(StylesPart.color("color", f.getColor(), true));
         b.append("<sz val=\"").append(StylesPart.size(f)).append("\"/>");
         b.append("<rFont val=\"").append(Xml.attr(f.getFontName())).append("\"/>");
         String u = StylesPart.underline(f.getUnderline());
-        if (u != null) {
-            b.append("<u val=\"").append(u).append("\"/>");
-        }
+        b.append("<u val=\"").append(u == null ? "none" : u).append("\"/>");
         if (f.getTypeOffset() == Font.SS_SUPER) {
             b.append("<vertAlign val=\"superscript\"/>");
         } else if (f.getTypeOffset() == Font.SS_SUB) {
             b.append("<vertAlign val=\"subscript\"/>");
+        } else {
+            b.append("<vertAlign val=\"baseline\"/>");
         }
         return b.append("</rPr>").toString();
     }

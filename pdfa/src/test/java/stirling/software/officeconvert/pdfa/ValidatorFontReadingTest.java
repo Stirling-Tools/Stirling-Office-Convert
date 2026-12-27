@@ -194,6 +194,42 @@ class ValidatorFontReadingTest {
     }
 
     @ParameterizedTest
+    @EnumSource(value = PdfALevel.class, names = {"A1B", "A2B"})
+    void winAnsiCode173IsReadAsHyphenLikeTheValidator(PdfALevel level) throws Exception {
+        TrueTypeFont lib = Samples.liberation();
+        CmapSubtable uni = lib.getCmap().getSubtable(3, 1);
+        TreeMap<Integer, Integer> unicode = new TreeMap<>();
+        for (int cp = 0x20; cp < 0x7F; cp++) {
+            unicode.put(cp, uni.getGlyphId(cp));
+        }
+        unicode.put(0xAD, uni.getGlyphId('M'));
+        byte[] program = FontSamples.withCmap(lib, Cmaps.table(List.of(new Cmaps.Subtable(3, 1, unicode))));
+        Path in = dir.resolve("soft-hyphen.pdf");
+        try (PDDocument d = new PDDocument()) {
+            COSStream file = d.getDocument().createCOSStream();
+            try (OutputStream o = file.createOutputStream(COSName.FLATE_DECODE)) {
+                o.write(program);
+            }
+            file.setInt(COSName.LENGTH1, program.length);
+            COSDictionary f = simpleDict("LiberationSans", COSName.FONT_FILE2, file);
+            f.setItem(COSName.SUBTYPE, COSName.TRUE_TYPE);
+            COSArray w = new COSArray();
+            for (int c = 32; c <= 255; c++) {
+                Integer gid = unicode.get(c);
+                w.add(COSInteger.get(gid == null ? 0
+                        : Math.round(lib.getHorizontalMetrics().getAdvanceWidth(gid) * 1000f / lib.getUnitsPerEm())));
+            }
+            f.setItem(COSName.WIDTHS, w);
+            FontSamples.page(d, "BT /A 24 Tf 50 700 Td (A\\255B) Tj ET", PDFontFactory.createFont(f));
+            d.save(in.toFile());
+        }
+        String widthRule = level == PdfALevel.A1B ? "6.3.6-1" : "6.2.11.5-1";
+        assertTrue(VeraPdf.failures(in, level).containsKey(widthRule));
+        Path out = convert(in, level);
+        VeraPdf.assertCompliant(out, level);
+    }
+
+    @ParameterizedTest
     @EnumSource(value = PdfALevel.class, names = {"A2B", "A4"})
     void symbolicTrueTypeFontsWithoutAValidatorCmapAreRebuilt(PdfALevel level) throws Exception {
         TrueTypeFont lib = Samples.liberation();

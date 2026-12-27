@@ -49,6 +49,8 @@ final class ContentGraph {
 
     private final Map<COSDictionary, COSDictionary> type3 = new IdentityHashMap<>();
 
+    private final Map<COSDictionary, COSDictionary> parents = new IdentityHashMap<>();
+
     private ContentGraph() {}
 
     static ContentGraph of(PDDocument doc) throws IOException {
@@ -87,6 +89,16 @@ final class ContentGraph {
 
     Set<COSDictionary> resources() {
         return resources;
+    }
+
+    void replaceResources(int index, COSDictionary res) {
+        Node n = nodes.get(index);
+        nodes.set(index, new Node(n.kind(), n.page(), n.owner(), n.streams(), res));
+        resources.add(res);
+    }
+
+    COSDictionary parentResources(COSDictionary owner) {
+        return parents.get(owner);
     }
 
     Map<COSDictionary, COSDictionary> type3Fonts() {
@@ -141,6 +153,8 @@ final class ContentGraph {
             COSDictionary res = step.kind() == Kind.GLYPH ? step.res() : dict(s.getDictionaryObject(COSName.RESOURCES));
             if (res == null) {
                 res = step.res();
+            } else if (step.kind() != Kind.GLYPH && step.res() != null && step.res() != res) {
+                parents.put(s, step.res());
             }
             nodes.add(new Node(step.kind(), step.page(), s, List.of(s), res));
             todo.push(new Step(null, res, step.page(), null));

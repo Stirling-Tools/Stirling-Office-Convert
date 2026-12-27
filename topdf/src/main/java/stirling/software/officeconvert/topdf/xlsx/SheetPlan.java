@@ -50,7 +50,8 @@ final class SheetPlan {
         List<CellRangeAddress> ranges = new ArrayList<>();
         String area = book.workbook().printArea(ref.index());
         if (area != null) {
-            ranges.addAll(PrintRanges.parse(area, Math.max(0, grid.lastRow()), Math.max(0, grid.lastCol())));
+            ranges.addAll(PrintRanges.parse(area, Math.max(0, grid.lastRow()), Math.max(0, grid.lastCol()),
+                    grid.lastStyledColumn()));
         }
         boolean printArea = !ranges.isEmpty();
         if (ranges.isEmpty() && grid.lastRow() >= 0 && grid.lastCol() >= 0) {

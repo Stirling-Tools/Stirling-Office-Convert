@@ -57,6 +57,62 @@ class ExactFontWidthTest {
 
     @ParameterizedTest
     @EnumSource(value = PdfALevel.class, names = {"A1B", "A2B"})
+    void cidKeyedCffWhoseFdMatrixIsIdentityUnderAScaledTopMatrixIsRebuilt(PdfALevel level) throws Exception {
+        Path in = dir.resolve("in.pdf");
+        try (PDDocument d = new PDDocument()) {
+            PDFont font = PDFontFactory.createFont(cidFont(d, cidCff(1, 0, 0, 500, 500, 0.001), 500, 500));
+            assertEquals(FontCheck.Verdict.REBUILD, FontCheck.check(font, Set.of(1, 2), level));
+            FontSamples.page(d, "BT /A 20 Tf 50 700 Td <00010002> Tj ET", font);
+            d.save(in.toFile());
+        }
+        Path out = dir.resolve("out.pdf");
+        PdfToPdfA.convert(in, out, PdfToPdfA.Options.defaults().level(level));
+        VeraPdf.assertCompliant(out, level);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = PdfALevel.class, names = {"A1B", "A2B"})
+    void aRebuiltCidKeyedCffKeepsTheGlyphSizeOfAHalfScaleTopMatrix(PdfALevel level) throws Exception {
+        Path in = dir.resolve("in.pdf");
+        try (PDDocument d = new PDDocument()) {
+            PDFont font = PDFontFactory.createFont(cidFont(d, cidCff(1, 0, 0, 500, 500, 0.0005), 250, 250));
+            assertEquals(FontCheck.Verdict.REBUILD, FontCheck.check(font, Set.of(1, 2), level));
+            FontSamples.page(d, "BT /A 20 Tf 50 700 Td <00010002> Tj ET", font);
+            d.save(in.toFile());
+        }
+        Path out = dir.resolve("out.pdf");
+        PdfToPdfA.convert(in, out, PdfToPdfA.Options.defaults().level(level));
+        VeraPdf.assertCompliant(out, level);
+        try (PDDocument d = Loader.loadPDF(out.toFile())) {
+            PDFont font = d.getPage(0).getResources().getFont(COSName.getPDFName("A"));
+            double height = ((org.apache.pdfbox.pdmodel.font.PDVectorFont) font).getNormalizedPath(1).getBounds2D()
+                    .getHeight();
+            assertTrue(Math.abs(height - 300) < 3, "glyph height " + height);
+        }
+    }
+
+    @Test
+    void aRebuiltGlyphUsesTheMatrixOfItsOwnFd() throws Exception {
+        Path in = dir.resolve("in.pdf");
+        try (PDDocument d = new PDDocument()) {
+            PDFont font = PDFontFactory.createFont(cidFont(d, cidCff(1, 0, 0, 500, 500, 0.001, 2), 1000, 500));
+            assertEquals(FontCheck.Verdict.REBUILD, FontCheck.check(font, Set.of(1, 3), PdfALevel.A2B));
+            FontSamples.page(d, "BT /A 20 Tf 50 700 Td <00010003> Tj ET", font);
+            d.save(in.toFile());
+        }
+        Path out = dir.resolve("out.pdf");
+        PdfToPdfA.convert(in, out, PdfToPdfA.Options.defaults().level(PdfALevel.A2B));
+        try (PDDocument d = Loader.loadPDF(out.toFile())) {
+            org.apache.pdfbox.pdmodel.font.PDVectorFont font = (org.apache.pdfbox.pdmodel.font.PDVectorFont) d.getPage(0)
+                    .getResources().getFont(COSName.getPDFName("A"));
+            double first = font.getNormalizedPath(1).getBounds2D().getHeight();
+            double second = font.getNormalizedPath(3).getBounds2D().getHeight();
+            assertTrue(Math.abs(first - 1200) < 3 && Math.abs(second - 600) < 3, first + " and " + second);
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = PdfALevel.class, names = {"A1B", "A2B"})
     void cidKeyedCffWithPerFdNominalWidthsThatAlreadyMatchIsLeftAlone(PdfALevel level) throws Exception {
         Path in = dir.resolve("in.pdf");
         try (PDDocument d = new PDDocument()) {
@@ -81,6 +137,69 @@ class ExactFontWidthTest {
         Path out = dir.resolve("out.pdf");
         PdfToPdfA.convert(in, out, PdfToPdfA.Options.defaults().level(level));
         VeraPdf.assertCompliant(out, level);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = PdfALevel.class, names = {"A1B", "A2B"})
+    void type1CWidthsWithinOneOfTheExactAdvanceButNotOfTheTruncatedOneAreFixed(PdfALevel level) throws Exception {
+        Path in = dir.resolve("in.pdf");
+        try (PDDocument d = new PDDocument()) {
+            COSDictionary font = OutlineCompactionTest.font(d, true);
+            COSDictionary descriptor = (COSDictionary) font.getDictionaryObject(COSName.FONT_DESC);
+            COSStream file = (COSStream) descriptor.getDictionaryObject(COSName.FONT_FILE3);
+            try (OutputStream o = file.createOutputStream(COSName.FLATE_DECODE)) {
+                o.write(FontPrograms.cff("TestCff", new byte[0], false, 0, 0, 0.9));
+            }
+            COSArray widths = (COSArray) font.getDictionaryObject(COSName.WIDTHS);
+            for (int i = 0; i < widths.size(); i++) {
+                float w = ((COSNumber) widths.getObject(i)).floatValue();
+                if (w > 250) {
+                    widths.set(i, new COSFloat(w + 1.8f));
+                }
+            }
+            FontSamples.page(d, "BT /A 20 Tf 50 760 Td (ABC abc) Tj ET", PDFontFactory.createFont(font));
+            d.save(in.toFile());
+        }
+        assertTrue(VeraPdf.failures(in, level).containsKey(widthRule(level)));
+        Path out = dir.resolve("out.pdf");
+        PdfToPdfA.convert(in, out, PdfToPdfA.Options.defaults().level(level));
+        VeraPdf.assertCompliant(out, level);
+    }
+
+    @Test
+    void aRebuiltType1CKeepsTheGlyphSizeOfAHalfScaleMatrix() throws Exception {
+        Path in = dir.resolve("in.pdf");
+        double raw;
+        try (PDDocument d = new PDDocument()) {
+            COSDictionary font = OutlineCompactionTest.font(d, true);
+            COSDictionary descriptor = (COSDictionary) font.getDictionaryObject(COSName.FONT_DESC);
+            COSStream file = (COSStream) descriptor.getDictionaryObject(COSName.FONT_FILE3);
+            byte[] matrix = concat(real(0.0005), num2(0), num2(0), real(0.0005), num2(0), num2(0), new byte[] {12, 7});
+            try (OutputStream o = file.createOutputStream(COSName.FLATE_DECODE)) {
+                o.write(FontPrograms.cff("TestCff", matrix, false, 0, 0, 0.9));
+            }
+            COSArray widths = (COSArray) font.getDictionaryObject(COSName.WIDTHS);
+            for (int i = 0; i < widths.size(); i++) {
+                float w = ((COSNumber) widths.getObject(i)).floatValue();
+                if (w > 0) {
+                    widths.set(i, new COSFloat((float) ((w + 0.9) * 0.5 + 0.9)));
+                }
+            }
+            PDFont pd = PDFontFactory.createFont(font);
+            assertEquals(FontCheck.Verdict.REBUILD, FontCheck.check(pd, Set.of(65), PdfALevel.A2B));
+            raw = ((org.apache.pdfbox.pdmodel.font.PDVectorFont) pd).getNormalizedPath(65).getBounds2D().getHeight();
+            FontSamples.page(d, "BT /A 20 Tf 50 760 Td (A) Tj ET", pd);
+            d.save(in.toFile());
+        }
+        Path out = dir.resolve("out.pdf");
+        PdfToPdfA.convert(in, out, PdfToPdfA.Options.defaults().level(PdfALevel.A2B));
+        VeraPdf.assertCompliant(out, PdfALevel.A2B);
+        try (PDDocument d = Loader.loadPDF(out.toFile())) {
+            PDFont font = d.getPage(0).getResources().getFont(COSName.getPDFName("A"));
+            double height = ((org.apache.pdfbox.pdmodel.font.PDVectorFont) font).getNormalizedPath(65).getBounds2D()
+                    .getHeight();
+            assertTrue(Math.abs(height - raw / 2) < 3, "glyph height " + height + " of " + raw);
+        }
     }
 
     @Test
@@ -202,6 +321,16 @@ class ExactFontWidthTest {
 
     private static byte[] cidCff(double secondFdScale, int firstNominal, int secondNominal, double firstOperand,
             double secondOperand) {
+        return cidCff(secondFdScale, firstNominal, secondNominal, firstOperand, secondOperand, 0);
+    }
+
+    private static byte[] cidCff(double secondFdScale, int firstNominal, int secondNominal, double firstOperand,
+            double secondOperand, double topScale) {
+        return cidCff(secondFdScale, firstNominal, secondNominal, firstOperand, secondOperand, topScale, 0);
+    }
+
+    private static byte[] cidCff(double secondFdScale, int firstNominal, int secondNominal, double firstOperand,
+            double secondOperand, double topScale, double firstFdScale) {
         byte[][] glyphs = new byte[GLYPHS][];
         glyphs[0] = concat(num2(0), new byte[] {14});
         for (int g = 1; g < GLYPHS; g++) {
@@ -227,22 +356,26 @@ class ExactFontWidthTest {
         byte[] matrix = secondFdScale == 0 ? new byte[0]
                 : concat(real(secondFdScale), num2(0), num2(0), real(secondFdScale), num2(0), num2(0),
                         new byte[] {12, 7});
-        byte[] probe = index(new byte[][] {cidTop(0, 0, 0, 0)});
+        byte[] topMatrix = topScale != 0 ? concat(real(topScale), num2(0), num2(0), real(topScale), num2(0), num2(0),
+                new byte[] {12, 7}) : new byte[0];
+        byte[] probe = index(new byte[][] {concat(cidTop(0, 0, 0, 0), topMatrix)});
         int charsetAt = 4 + name.length + probe.length + strings.length + gsubrs.length;
         int fdSelectAt = charsetAt + charset.size();
         int charstringsAt = fdSelectAt + fdSelect.length;
         int fdArrayAt = charstringsAt + charstrings.length;
-        byte[] fdProbe = fdArray(matrix, 0, 0, 0, 0);
+        byte[] first = firstFdScale != 0 ? concat(real(firstFdScale), num2(0), num2(0), real(firstFdScale), num2(0),
+                num2(0), new byte[] {12, 7}) : topScale != 0 ? matrix : new byte[0];
+        byte[] fdProbe = fdArray(first, matrix, 0, 0, 0, 0);
         int priv0At = fdArrayAt + fdProbe.length;
         int priv1At = priv0At + priv0.length;
-        byte[] fdArray = fdArray(matrix, priv0.length, priv0At, priv1.length, priv1At);
-        byte[] topIndex = index(new byte[][] {cidTop(charsetAt, fdSelectAt, charstringsAt, fdArrayAt)});
+        byte[] fdArray = fdArray(first, matrix, priv0.length, priv0At, priv1.length, priv1At);
+        byte[] topIndex = index(new byte[][] {concat(cidTop(charsetAt, fdSelectAt, charstringsAt, fdArrayAt), topMatrix)});
         return concat(new byte[] {1, 0, 4, 4}, name, topIndex, strings, gsubrs, charset.toByteArray(), fdSelect,
                 charstrings, fdArray, priv0, priv1);
     }
 
-    private static byte[] fdArray(byte[] secondMatrix, int size0, int at0, int size1, int at1) {
-        return index(new byte[][] {concat(int5(size0), int5(at0), new byte[] {18}),
+    private static byte[] fdArray(byte[] firstMatrix, byte[] secondMatrix, int size0, int at0, int size1, int at1) {
+        return index(new byte[][] {concat(firstMatrix, int5(size0), int5(at0), new byte[] {18}),
                 concat(secondMatrix, int5(size1), int5(at1), new byte[] {18})});
     }
 

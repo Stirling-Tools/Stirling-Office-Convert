@@ -11,6 +11,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.apache.poi.ss.util.CellRangeAddress;
 import org.apache.poi.xssf.model.StylesTable;
@@ -175,7 +177,19 @@ final class WorkbookModel {
             return new StylesTable();
         }
         try (InputStream in = XmlElements.limit(zip.open(r), r.part(), XmlElements.MAX_STYLES)) {
-            return new StylesTable(transitional(in));
+            byte[] raw = in.readNBytes(MAX_STRICT_PART + 1);
+            if (raw.length > MAX_STRICT_PART) {
+                throw new IOException("The cell styles are over " + (MAX_STRICT_PART >> 20) + " MB");
+            }
+            byte[] plain = withoutAlternateContent(raw);
+            if (plain != raw) {
+                try {
+                    return new StylesTable(transitional(new ByteArrayInputStream(plain)));
+                } catch (IOException | RuntimeException e) {
+                    job.checkpoint();
+                }
+            }
+            return new StylesTable(transitional(new ByteArrayInputStream(raw)));
         } catch (InterruptedIOException e) {
             throw e;
         } catch (IOException | RuntimeException e) {
@@ -184,6 +198,247 @@ final class WorkbookModel {
                     : "The cell styles could not be read; default styles are used");
             return new StylesTable();
         }
+    }
+
+    private static final Pattern ALTERNATE = Pattern.compile("<([A-Za-z_][\\w.-]*:)?AlternateContent\\b");
+
+    private static final Pattern ALTERNATE_END = Pattern.compile("</([A-Za-z_][\\w.-]*:)?AlternateContent\\s*>");
+
+    private static final Pattern FALLBACK = Pattern.compile("<([A-Za-z_][\\w.-]*:)?Fallback\\b");
+
+    private static final Pattern FALLBACK_END = Pattern.compile("</([A-Za-z_][\\w.-]*:)?Fallback\\s*>");
+
+    private static final Pattern XMLNS = Pattern.compile("\\s(xmlns(?::[\\w.-]+)?)\\s*=\\s*(\"[^\"]*\"|'[^']*')");
+
+    static byte[] withoutAlternateContent(byte[] xml) {
+        String text = new String(xml, StandardCharsets.ISO_8859_1);
+        if (!text.contains("AlternateContent")) {
+            return xml;
+        }
+        StringBuilder out = new StringBuilder(text.length());
+        Matcher open = ALTERNATE.matcher(text);
+        int done = 0;
+        int at;
+        while ((at = nextTag(text, open, done)) >= 0) {
+            int gt = tagEnd(text, open.end());
+            if (gt < 0) {
+                break;
+            }
+            if (text.charAt(gt - 1) == '/') {
+                out.append(text, done, at);
+                done = gt + 1;
+                continue;
+            }
+            int close = matchingClose(text, gt + 1);
+            if (close < 0 || !ALTERNATE_END.matcher(text).region(close, text.length()).lookingAt()) {
+                break;
+            }
+            String kept = fallback(text.substring(gt + 1, close), text.substring(open.end(), gt),
+                    text.length() + MAX_ADDED - out.length());
+            if (kept == null) {
+                return xml;
+            }
+            out.append(text, done, at).append(kept);
+            done = tagEnd(text, close) + 1;
+        }
+        out.append(text, done, text.length());
+        return out.toString().getBytes(StandardCharsets.ISO_8859_1);
+    }
+
+    /** Room for repeated namespace declarations; past it the part is read as stored. */
+    private static final int MAX_ADDED = 8 << 20;
+
+    /** The Fallback's content with its namespaces declared, or null when that takes more than {@code room} characters. */
+    private static String fallback(String body, String outer, int room) {
+        Matcher open = FALLBACK.matcher(body);
+        int depth = 0;
+        int from = 0;
+        int at;
+        while ((at = nextTag(body, null, from)) >= 0) {
+            int gt = tagEnd(body, at + 1);
+            if (gt < 0) {
+                return "";
+            }
+            boolean close = body.charAt(at + 1) == '/';
+            boolean empty = !close && body.charAt(gt - 1) == '/';
+            if (depth == 0 && !close && open.region(at, body.length()).lookingAt()) {
+                if (empty) {
+                    return "";
+                }
+                int end = matchingClose(body, gt + 1);
+                if (end < 0 || !FALLBACK_END.matcher(body).region(end, body.length()).lookingAt()) {
+                    return "";
+                }
+                return bound(body.substring(gt + 1, end), " " + body.substring(open.end(), gt) + " " + outer,
+                        room);
+            }
+            depth += close ? -1 : empty ? 0 : 1;
+            from = gt + 1;
+        }
+        return "";
+    }
+
+    /**
+     * Start of the next element tag at or after {@code from} that {@code p} matches at its {@code <} (any element
+     * tag when {@code p} is null), or -1. Comments, CDATA sections and processing instructions are stepped over, so
+     * markup quoted inside them is never taken for a tag. On a match {@code p} is left holding it.
+     */
+    private static int nextTag(String s, Matcher p, int from) {
+        int i = from;
+        int lt;
+        while ((lt = s.indexOf('<', i)) >= 0) {
+            int past = pastNonElement(s, lt);
+            if (past < 0) {
+                return -1;
+            }
+            if (past > lt) {
+                i = past;
+            } else if (p == null || p.region(lt, s.length()).lookingAt()) {
+                return lt;
+            } else {
+                i = lt + 1;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * Index just past the comment, CDATA section, PI or declaration at {@code lt}; {@code lt} for an element tag; -1
+     * if unterminated.
+     */
+    private static int pastNonElement(String s, int lt) {
+        if (s.startsWith("<!--", lt)) {
+            int end = s.indexOf("-->", lt + 4);
+            return end < 0 ? -1 : end + 3;
+        }
+        if (s.startsWith("<![CDATA[", lt)) {
+            int end = s.indexOf("]]>", lt + 9);
+            return end < 0 ? -1 : end + 3;
+        }
+        if (s.startsWith("<?", lt)) {
+            int end = s.indexOf("?>", lt + 2);
+            return end < 0 ? -1 : end + 2;
+        }
+        if (s.startsWith("<!", lt)) {
+            int end = tagEnd(s, lt + 2);
+            return end < 0 ? -1 : end + 1;
+        }
+        return lt;
+    }
+
+    /** Start of the end tag that closes the element whose content begins at {@code from}, or -1. */
+    private static int matchingClose(String s, int from) {
+        int depth = 0;
+        int i = from;
+        int at;
+        while ((at = nextTag(s, null, i)) >= 0) {
+            int gt = tagEnd(s, at + 1);
+            if (gt < 0) {
+                return -1;
+            }
+            if (s.charAt(at + 1) == '/') {
+                if (depth == 0) {
+                    return at;
+                }
+                depth--;
+            } else if (s.charAt(gt - 1) != '/') {
+                depth++;
+            }
+            i = gt + 1;
+        }
+        return -1;
+    }
+
+    private static int tagEnd(String s, int from) {
+        for (int j = from; j < s.length(); j++) {
+            char c = s.charAt(j);
+            if (c == '"' || c == '\'') {
+                j = s.indexOf(c, j + 1);
+                if (j < 0) {
+                    return -1;
+                }
+            } else if (c == '>') {
+                return j;
+            }
+        }
+        return -1;
+    }
+
+    private static boolean nameChar(char c, boolean first) {
+        return c == '_' || c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z'
+                || !first && (c >= '0' && c <= '9' || c == '.' || c == ':' || c == '-');
+    }
+
+    private static String bound(String kept, String declaring, int room) {
+        if (!declaring.contains("xmlns")) {
+            return kept;
+        }
+        StringBuilder out = new StringBuilder(kept.length());
+        int n = kept.length();
+        int i = 0;
+        int depth = 0;
+        while (i < n) {
+            if (out.length() > room) {
+                return null;
+            }
+            int lt = kept.indexOf('<', i);
+            if (lt < 0) {
+                break;
+            }
+            int past = pastNonElement(kept, lt);
+            if (past < 0) {
+                break;
+            }
+            if (past > lt) {
+                out.append(kept, i, past);
+                i = past;
+                continue;
+            }
+            boolean close = lt + 1 < n && kept.charAt(lt + 1) == '/';
+            int nameStart = lt + (close ? 2 : 1);
+            int nameEnd = nameStart;
+            while (nameEnd < n && nameChar(kept.charAt(nameEnd), nameEnd == nameStart)) {
+                nameEnd++;
+            }
+            if (nameEnd == nameStart) {
+                out.append(kept, i, lt + 1);
+                i = lt + 1;
+                continue;
+            }
+            int gt = tagEnd(kept, nameEnd);
+            if (gt < 0) {
+                break;
+            }
+            boolean empty = !close && kept.charAt(gt - 1) == '/';
+            out.append(kept, i, lt);
+            if (!close && depth == 0) {
+                String attrs = kept.substring(nameEnd, empty ? gt - 1 : gt);
+                out.append(kept, lt, nameEnd).append(attrs).append(declared(attrs, declaring))
+                        .append(empty ? "/>" : ">");
+            } else {
+                out.append(kept, lt, gt + 1);
+            }
+            depth += close ? -1 : empty ? 0 : 1;
+            i = gt + 1;
+        }
+        out.append(kept, i, n);
+        return out.toString();
+    }
+
+    private static String declared(String attrs, String declaring) {
+        StringBuilder added = new StringBuilder();
+        java.util.Set<String> names = new java.util.HashSet<>();
+        Matcher own = XMLNS.matcher(attrs);
+        while (own.find()) {
+            names.add(own.group(1));
+        }
+        Matcher ns = XMLNS.matcher(declaring);
+        while (ns.find()) {
+            if (names.add(ns.group(1))) {
+                added.append(' ').append(ns.group(1)).append('=').append(ns.group(2));
+            }
+        }
+        return added.toString();
     }
 
     private static final int STRICT_SNIFF = 4096;
