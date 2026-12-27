@@ -1,0 +1,7 @@
+<!doctype html><html><head><meta charset="utf-8"><style>@page{size:Letter;margin:0.75in}body{font:14px sans-serif}h1{font-size:16px;margin:0 0 6px}p.note{color:#555;font-size:11px;margin:0 0 14px}</style></head><body>
+<h1>Collapsible space after &lt;br&gt;</h1>
+<p class="note">Expected: "Bravo two" starts exactly under "Alpha one". In the pre-wrap block the spaces are kept, so "Delta four" is indented.</p>
+<div>Alpha one<br>
+      Bravo two</div>
+<div style="white-space:pre-wrap;margin-top:12px">Charlie three<br>   Delta four</div>
+</body></html>

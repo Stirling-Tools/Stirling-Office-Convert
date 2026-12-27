@@ -613,7 +613,11 @@ final class Flow {
             return;
         }
         switch (tag) {
-            case "br" -> inline(new Inline.Break(), look);
+            case "br" -> {
+                inline(new Inline.Break(), look);
+                // a forced break starts a line: collapsible white space right after it is dropped, as at any line start
+                lastSpace = true;
+            }
             case "img" -> image(e, d, look, frame);
             case "svg" -> {
                 if (onOwnLine(e, d, look) && Transform.of(d.get("transform"), look.size, 0, 0).shiftOnly()) {
