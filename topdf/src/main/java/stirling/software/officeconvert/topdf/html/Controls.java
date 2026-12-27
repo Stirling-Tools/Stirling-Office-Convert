@@ -182,12 +182,17 @@ final class Controls {
             lower = v == null ? 0 : Math.max(0, -v);
         } else if (kind.equals("textarea") || kind.equals("select") && e.hasAttr("multiple")) {
             lower = 0;
+        } else if (own != null && own.isEmpty()) {
+            // an empty inline-block has no line inside, so its bottom edge sits on the baseline
+            lower = 0;
         } else {
             lower = Math.max(0, contentH / 2 - 0.355f * em + padBottom + edge);
         }
+        // a box with no text keeps its own size: growing it to fit an empty line would make it a line tall
+        boolean grows = own != null && !own.isEmpty();
         return new Inline.FormControl(field, shown, outerW, outerH, padLeft + edge, padTop + edge, padRight + edge,
                 padBottom + edge + (bottomOnly ? shown.borderBottom : 0), fill == null ? -1 : fill,
-                line.visible() ? line.rgb() : -1, edge, corner, round, lower, own != null,
+                line.visible() ? line.rgb() : -1, edge, corner, round, lower, grows,
                 own != null && height != null);
     }
 
