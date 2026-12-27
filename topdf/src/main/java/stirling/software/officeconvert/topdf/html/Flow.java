@@ -98,6 +98,10 @@ final class Flow {
     private float pendingSpace;
     private float pendingMargin;
     private boolean pendingBreak;
+    // A block's top border, waiting for the first paragraph or table inside it; topAt is the space above the border
+    private Paragraph topRule;
+    private float topAt;
+    private Element topOwner;
     private Paragraph.ListRef pendingMarker;
     private boolean lastSpace = true;
     private String link;
@@ -976,8 +980,22 @@ final class Flow {
             }
         }
         margin(top);
-        if (BoxCss.border(d, "top") > 0) {
+        Paragraph outerRule = topRule;
+        float outerAt = topAt;
+        Element outerOwner = topOwner;
+        float borderTop = BoxCss.border(d, "top");
+        if (borderTop > 0) {
             edgeTop = false;
+            if (!inCell && BoxCss.border(d, "left") <= 0 && BoxCss.border(d, "right") <= 0) {
+                // Drawn above the first line inside, like the bottom border below the last one
+                Integer c = Css.color(d.getOrDefault("border-top-color", BoxCss.colorOf(d.get("border-top"))));
+                topRule = new Paragraph();
+                topRule.borderTop = borderTop;
+                topRule.borderTopRgb = c == null || c < 0 ? 0 : c;
+                topRule.borderTopDouble = BoxCss.doubled(d, "top");
+                topAt = pendingSpace;
+                topOwner = e;
+            }
         }
         pad(BoxCss.padding(d.get("padding-top"), em, frame.width()));
         if (tag.equals("td") || tag.equals("th")) {
@@ -1058,6 +1076,13 @@ final class Flow {
         }
         if (tag.equals("li")) {
             pendingMarker = null;
+        }
+        if (topOwner == e) {
+            // An empty block draws no top rule; one its first line took leaves none for the block around it either
+            boolean taken = topRule == null;
+            topRule = taken ? null : outerRule;
+            topAt = outerAt;
+            topOwner = taken ? null : outerOwner;
         }
         float borderBottom = BoxCss.border(d, "bottom");
         float padBottom = BoxCss.padding(d.get("padding-bottom"), em, frame.width());
@@ -1207,6 +1232,14 @@ final class Flow {
     }
 
     private void emit(Block b) throws IOException {
+        if (topRule != null && b instanceof Table t && !t.rows.isEmpty()) {
+            for (Table.Cell cell : t.rows.getFirst().cells) {
+                if (!cell.top.visible()) {
+                    cell.top = new Table.Border(topRule.borderTop, topRule.borderTopRgb, topRule.borderTopDouble);
+                }
+            }
+            topRule = null;
+        }
         edgeTop = false;
         quirkyMargin = 0;
         emitted++;
@@ -1928,6 +1961,15 @@ final class Flow {
         p.indentRight = f.right();
         p.indentFirst = l.textIndent;
         p.spaceBefore = Math.min(pendingSpace, 400);
+        if (topRule != null) {
+            // The padding below a top border goes between the rule and the text
+            p.borderTop = topRule.borderTop;
+            p.borderTopRgb = topRule.borderTopRgb;
+            p.borderTopDouble = topRule.borderTopDouble;
+            p.borderTopSpace = Math.min(Math.max(0, pendingSpace - topAt), MAX_BORDER_SPACE);
+            p.spaceBefore = Math.min(Math.max(0, pendingSpace - p.borderTopSpace), 400);
+            topRule = null;
+        }
         space(0);
         p.pageBreakBefore = pendingBreak && !inCell && !sectionStarted;
         pendingBreak = false;

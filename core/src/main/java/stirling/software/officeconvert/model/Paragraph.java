@@ -54,6 +54,10 @@ public final class Paragraph implements Block {
     public int widows = 2;
     public int orphans = 2;
     public int shading = -1;
+    public float borderTop;
+    public int borderTopRgb;
+    public float borderTopSpace = 1;
+    public boolean borderTopDouble;
     public float borderBottom;
     public int borderBottomRgb;
     public float borderBottomSpace = 1;
