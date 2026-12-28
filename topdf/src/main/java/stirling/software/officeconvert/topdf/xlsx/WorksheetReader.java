@@ -3,6 +3,7 @@ package stirling.software.officeconvert.topdf.xlsx;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.SequenceInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -61,16 +62,24 @@ final class WorksheetReader {
     }
 
     void rows(RowSink sink, RenderJob job) throws IOException {
+        if (rows(source, sink, job)) {
+            return;
+        }
+        rows(() -> fromData(source.open()), sink, job);
+    }
+
+    // False when the part breaks off before sheetData, whose rows may be whole; a refused DOCTYPE stays refused
+    private boolean rows(Source source, RowSink sink, RenderJob job) throws IOException {
+        boolean inData = false;
         try (InputStream in = source.open()) {
             XMLStreamReader r;
             try {
                 r = SecureXml.reader(in);
             } catch (IOException e) {
                 damaged = true;
-                return;
+                return SecureXml.refusedDoctype(e);
             }
             try {
-                boolean inData = false;
                 int nextRow = 0;
                 int count = 0;
                 while (r.hasNext()) {
@@ -98,10 +107,39 @@ final class WorksheetReader {
             } catch (XMLStreamException | RuntimeException e) {
                 job.checkpoint();
                 damaged = true;
+                return inData || SecureXml.refusedDoctype(e);
             } finally {
                 close(r);
             }
         }
+        return true;
+    }
+
+    // The root's start tag, which declares the prefixes, and then everything from sheetData on
+    private static InputStream fromData(InputStream in) throws IOException {
+        Bytes head = new Bytes();
+        int open = -1;
+        int scanned = 0;
+        while (open < 0) {
+            if (head.size > (8 << 20) || !head.fill(in)) {
+                return in;
+            }
+            for (; scanned + NAME.length < head.size && open < 0; scanned++) {
+                open = tagAt(head.data, scanned, false);
+            }
+        }
+        int root = 0;
+        while (root < open && !(head.data[root] == '<' && Character.isLetter(head.data[root + 1]))) {
+            root++;
+        }
+        int rootEnd = head.indexOf((byte) '>', root) + 1;
+        if (rootEnd > open) {
+            return in;
+        }
+        Bytes start = new Bytes();
+        start.write(head.data, root, rootEnd - root);
+        start.write(head.data, open, head.size - open);
+        return new SequenceInputStream(new ByteArrayInputStream(start.array()), in);
     }
 
     private static RawRow row(XMLStreamReader r, int index) throws XMLStreamException {
@@ -212,12 +250,31 @@ final class WorksheetReader {
         if (shell == null) {
             return CTWorksheet.Factory.newInstance();
         }
+        CTWorksheet whole = parse(shell);
+        if (whole == null) {
+            whole = parse(printable(shell));
+        }
+        return whole == null ? CTWorksheet.Factory.newInstance() : whole;
+    }
+
+    private static CTWorksheet parse(byte[] shell) {
         try {
             return WorksheetDocument.Factory.parse(new ByteArrayInputStream(transitional(shell)),
                     POIXMLTypeLoader.DEFAULT_XML_OPTIONS).getWorksheet();
         } catch (IOException | XmlException | RuntimeException e) {
-            return CTWorksheet.Factory.newInstance();
+            return null;
         }
+    }
+
+    // Control characters are never allowed in XML; without them the column widths may still be readable
+    private static byte[] printable(byte[] xml) {
+        byte[] out = xml.clone();
+        for (int i = 0; i < out.length; i++) {
+            if (out[i] >= 0 && out[i] < ' ' && out[i] != '\t' && out[i] != '\r' && out[i] != '\n') {
+                out[i] = ' ';
+            }
+        }
+        return out;
     }
 
     private static final String[][] STRICT = {

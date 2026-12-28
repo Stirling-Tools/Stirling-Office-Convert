@@ -57,6 +57,14 @@ class WorksheetReaderTest {
     }
 
     @Test
+    void aControlCharacterInTheColumnsKeepsTheirWidths() throws IOException {
+        String xml = HEAD + "<cols><col min=\"1\" max=\"1\" width=\"40\" customWidth=\"1\"/>\u0001</cols><sheetData>"
+                + rows(2) + "</sheetData>" + TAIL;
+        WorksheetReader reader = new WorksheetReader(xml.getBytes(StandardCharsets.UTF_8));
+        assertEquals(40, reader.skeleton().getColsArray(0).getColArray(0).getWidth());
+    }
+
+    @Test
     void prefixesAttributesAndEmptyDataAreKept() throws IOException {
         String prefixed = "<x:worksheet xmlns:x=\"" + RawXlsx.MAIN + "\"><x:sheetData>" + rows(3)
                 + "</x:sheetData><x:pageSetup/></x:worksheet>";

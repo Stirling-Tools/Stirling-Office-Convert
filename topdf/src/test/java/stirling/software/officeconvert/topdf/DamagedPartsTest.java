@@ -245,6 +245,29 @@ class DamagedPartsTest {
     }
 
     @Test
+    void aSheetDamagedBeforeItsRowsKeepsTheRows() throws Exception {
+        String sheet = "xl/worksheets/sheet2.xml";
+        Fixtures.Zip z = Fixtures.edit(workbook());
+        String cols = "<cols><col min=\"1\" max=\"1\" width=\"40\" customWidth=\"1\"/>\u0001</cols><sheetData>";
+        String xml = z.text(sheet).replace("<sheetData>", cols);
+        assertTrue(xml.contains(cols), xml);
+        Converted c = convert("cols.xlsx", z.put(sheet, xml).bytes());
+        for (String text : List.of("first sheet", "second sheet", "third sheet")) {
+            assertEquals(2, c.text.split(text, -1).length, c.text);
+        }
+        assertTrue(c.warned("second_sheet"), c.result.warnings().toString());
+    }
+
+    @Test
+    void aDoctypeInASheetStillLeavesOutItsRows() throws Exception {
+        String sheet = "xl/worksheets/sheet2.xml";
+        Fixtures.Zip z = Fixtures.edit(workbook());
+        z.put(sheet, z.text(sheet).replaceFirst("<worksheet", "<!DOCTYPE worksheet><worksheet"));
+        Converted c = convert("doctype.xlsx", z.bytes());
+        assertFalse(c.text.contains("second sheet"), c.text);
+    }
+
+    @Test
     void unreadableZipDataInAPartIsReportedAsThatPart() throws Exception {
         byte[] doc = corrupt(Fixtures.edit(docxWithHeader("Body survives", "Header text")).bytes(), "word/header1.xml");
         Converted c = convert("crc.docx", doc);
