@@ -28,7 +28,18 @@ record ParaProps(Inherited<TextAlign> align,
         Inherited<String> bulletChar,
         Inherited<String> bulletFont,
         Inherited<Double> bulletSize,
-        Inherited<Object> bulletPicture) {
+        Inherited<Object> bulletPicture,
+        Inherited<BulletKind> bulletKind,
+        Inherited<Boolean> bulletFontText,
+        Inherited<Boolean> bulletSizeText,
+        Inherited<Boolean> bulletColorText) {
+
+    enum BulletKind {
+        NONE,
+        NUMBER,
+        CHARACTER,
+        PICTURE
+    }
 
     static final Object OTHER_BULLET = new Object();
 
@@ -132,6 +143,44 @@ record ParaProps(Inherited<TextAlign> align,
         }
     };
 
+    // The kinds are one choice, so the nearest level that names one decides it
+    static final ParaPropFetcher<BulletKind> BULLET_KIND = (props, val) -> {
+        if (props.isSetBuNone()) {
+            val.accept(BulletKind.NONE);
+        } else if (props.isSetBuAutoNum()) {
+            val.accept(BulletKind.NUMBER);
+        } else if (props.isSetBuChar()) {
+            val.accept(BulletKind.CHARACTER);
+        } else if (props.isSetBuBlip()) {
+            val.accept(BulletKind.PICTURE);
+        }
+    };
+
+    // True where a level lets the bullet follow the text, which ends an inherited font, size or colour
+    static final ParaPropFetcher<Boolean> BULLET_FONT_TEXT = (props, val) -> {
+        if (props.isSetBuFont()) {
+            val.accept(false);
+        } else if (props.isSetBuFontTx()) {
+            val.accept(true);
+        }
+    };
+
+    static final ParaPropFetcher<Boolean> BULLET_SIZE_TEXT = (props, val) -> {
+        if (props.isSetBuSzPct() || props.isSetBuSzPts()) {
+            val.accept(false);
+        } else if (props.isSetBuSzTx()) {
+            val.accept(true);
+        }
+    };
+
+    static final ParaPropFetcher<Boolean> BULLET_COLOR_TEXT = (props, val) -> {
+        if (props.isSetBuClr()) {
+            val.accept(false);
+        } else if (props.isSetBuClrTx()) {
+            val.accept(true);
+        }
+    };
+
     static ParaProps resolve(List<CTTextParagraphProperties> levels, RuntimeException end) {
         return new ParaProps(Inherited.resolve(levels, end, ALIGN::fetch),
                 Inherited.resolve(levels, end, MARGIN_LEFT::fetch),
@@ -149,7 +198,11 @@ record ParaProps(Inherited<TextAlign> align,
                 Inherited.resolve(levels, end, BULLET_CHAR::fetch),
                 Inherited.resolve(levels, end, BULLET_FONT::fetch),
                 Inherited.resolve(levels, end, BULLET_SIZE::fetch),
-                Inherited.resolve(levels, end, BULLET_PICTURE::fetch));
+                Inherited.resolve(levels, end, BULLET_PICTURE::fetch),
+                Inherited.resolve(levels, end, BULLET_KIND::fetch),
+                Inherited.resolve(levels, end, BULLET_FONT_TEXT::fetch),
+                Inherited.resolve(levels, end, BULLET_SIZE_TEXT::fetch),
+                Inherited.resolve(levels, end, BULLET_COLOR_TEXT::fetch));
     }
 
     private static void spacing(CTTextSpacing spc, Consumer<Double> val) {

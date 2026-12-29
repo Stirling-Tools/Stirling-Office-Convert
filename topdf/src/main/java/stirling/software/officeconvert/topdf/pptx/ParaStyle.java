@@ -120,6 +120,22 @@ final class ParaStyle {
         return fetch(p, ParaProps.BULLET_PICTURE, inherited.bulletPicture());
     }
 
+    ParaProps.BulletKind bulletKind(XSLFTextParagraph p) {
+        return fetch(p, ParaProps.BULLET_KIND, inherited.bulletKind());
+    }
+
+    boolean bulletFontFollowsText(XSLFTextParagraph p) {
+        return Boolean.TRUE.equals(fetch(p, ParaProps.BULLET_FONT_TEXT, inherited.bulletFontText()));
+    }
+
+    boolean bulletSizeFollowsText(XSLFTextParagraph p) {
+        return Boolean.TRUE.equals(fetch(p, ParaProps.BULLET_SIZE_TEXT, inherited.bulletSizeText()));
+    }
+
+    boolean bulletColorFollowsText(XSLFTextParagraph p) {
+        return Boolean.TRUE.equals(fetch(p, ParaProps.BULLET_COLOR_TEXT, inherited.bulletColorText()));
+    }
+
     private void bulletColor(CTTextParagraphProperties props, Consumer<Color> val) {
         XSLFSheet sheet = shape.getSheet();
         XSLFTheme theme = sheet.getTheme();
