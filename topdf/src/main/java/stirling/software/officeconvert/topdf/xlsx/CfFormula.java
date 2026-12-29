@@ -376,6 +376,10 @@ final class CfFormula {
             case "ISNUMBER" -> c -> value(arg(args, 0).eval(c), c) instanceof Double;
             case "ISTEXT" -> c -> value(arg(args, 0).eval(c), c) instanceof String;
             case "ISLOGICAL" -> c -> value(arg(args, 0).eval(c), c) instanceof Boolean;
+            case "ISERROR", "ISERR", "ISNA" -> c -> {
+                String error = error(arg(args, 0), c);
+                return error != null && (name.equals("ISERROR") || error.equals("#N/A") == name.equals("ISNA"));
+            };
             case "ISEVEN", "ISODD" -> c -> {
                 long n = (long) Math.floor(Math.abs(number(value(arg(args, 0).eval(c), c))));
                 return (n % 2 == 0) == name.equals("ISEVEN");
@@ -488,6 +492,26 @@ final class CfFormula {
             c.work().charge(s.length());
         }
         return v;
+    }
+
+    // The error code when n is a reference to an error cell or a calculation that fails, else null. A failed
+    // calculation counts as #DIV/0!: callers only tell #N/A from the rest.
+    private static String error(Node n, Context c) {
+        try {
+            Object raw = n.eval(c);
+            if (raw instanceof Ref r) {
+                CellText t = c.cells().at(r.r(c), r.c(c));
+                if (t != null && t.kind() == CellText.Kind.ERROR) {
+                    String plain = t.plain();
+                    c.work().charge(1 + plain.length());
+                    return plain.strip();
+                }
+            }
+            value(raw, c);
+            return null;
+        } catch (ArithmeticException e) {
+            return "#DIV/0!";
+        }
     }
 
     private static Boolean logical(String s) {

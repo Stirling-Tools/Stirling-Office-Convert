@@ -454,6 +454,10 @@ final class Overlays {
             return entry.text() != null && entry.text().numeric();
         }
 
+        boolean error() {
+            return entry.text() != null && entry.text().kind() == CellText.Kind.ERROR;
+        }
+
         double number() {
             return entry.text().number();
         }
@@ -570,6 +574,13 @@ final class Overlays {
             case "containsBlanks", "notContainsBlanks" -> {
                 for (Value v : values) {
                     if (v.text().isBlank() == type.equals("containsBlanks")) {
+                        out.add(v);
+                    }
+                }
+            }
+            case "containsErrors", "notContainsErrors" -> {
+                for (Value v : values) {
+                    if (v.error() == type.equals("containsErrors")) {
                         out.add(v);
                     }
                 }
