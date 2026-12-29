@@ -214,7 +214,8 @@ public final class OfficeConvert {
             return new PdfToDocx.Options(firstPage, lastPage, tables, figureDpi, password, pictureFallback, pictures);
         }
 
-        PdfToPptx.Options slides() {
+        /** These settings as the options of the slide converters, for one outside the facade such as the .ppt writer. */
+        public PdfToPptx.Options slides() {
             return new PdfToPptx.Options(firstPage, lastPage, tables, figureDpi, password, pictureFallback, pictures);
         }
 
@@ -378,13 +379,17 @@ public final class OfficeConvert {
         return PdfFootprint.estimate(pdf, settings.firstPage(), settings.lastPage(), dpi);
     }
 
-    /** What a conversion produced: the pages it converted, its warnings in plain words, and whether content of the
-     * PDF was left out of the output (a picture that could not be decoded, a page cut short by a limit). */
-    public record Result(int pages, List<String> warnings, boolean partial) {
+    /** What a conversion produced: its pages, its warnings in plain words, whether content of the PDF was left out (a
+     * picture that could not be decoded, a page cut short by a limit) and, for XLSX, ODS and CSV, the cells with a value. */
+    public record Result(int pages, List<String> warnings, boolean partial, long cells) {
 
         public Result {
             Objects.requireNonNull(warnings, "warnings");
             warnings = List.copyOf(warnings);
+        }
+
+        public Result(int pages, List<String> warnings, boolean partial) {
+            this(pages, warnings, partial, 0);
         }
     }
 
@@ -414,7 +419,7 @@ public final class OfficeConvert {
                 convertOnce(pdf, out, format, settings);
                 return null;
             });
-            return new Result(sink.pages(), sink.messages(), sink.partial());
+            return new Result(sink.pages(), sink.messages(), sink.partial(), sink.cells());
         }
     }
 
@@ -423,7 +428,7 @@ public final class OfficeConvert {
             throws IOException {
         try (Warnings.Sink sink = Warnings.open()) {
             convert(pdf, out, format, settings);
-            return new Result(sink.pages(), sink.messages(), sink.partial());
+            return new Result(sink.pages(), sink.messages(), sink.partial(), sink.cells());
         }
     }
 

@@ -20,6 +20,7 @@ public final class MirroredSheets implements WorkbookSink {
     private int lastCol;
     private long rtl;
     private long ltr;
+    private long valueCells;
 
     public MirroredSheets(WorkbookSink sink, boolean rightToLeft) {
         this.sink = sink;
@@ -39,6 +40,11 @@ public final class MirroredSheets implements WorkbookSink {
 
     @Override
     public void row(Row row) throws IOException {
+        for (Row.Cell c : row.cells()) {
+            if (!c.value().isEmpty()) {
+                valueCells++;
+            }
+        }
         if (!buffering) {
             sink.row(row);
             return;
@@ -55,6 +61,11 @@ public final class MirroredSheets implements WorkbookSink {
             flush(0);
             buffering = false;
         }
+    }
+
+    /** The cells with a value sent through so far, over every sheet. */
+    public long valueCells() {
+        return valueCells;
     }
 
     private void count(String text) {

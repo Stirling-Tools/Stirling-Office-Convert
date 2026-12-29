@@ -2,6 +2,7 @@ package stirling.software.officeconvert.topdf.crypt;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -147,6 +148,40 @@ class PasswordTest {
         }), null);
         assertTrue(e instanceof Passwords.Refused, e.getClass() + ": " + e.getMessage());
         assertFalse(e.getMessage().equals(Passwords.PROTECTED), e.getMessage());
+    }
+
+    @Test
+    void aRefusalSaysWhetherThePasswordWasMissingOrWrongWithoutItsMessage() throws Exception {
+        byte[] docx = encrypt(Fixtures.docx("Quarterly secret"), EncryptionMode.agile, "s3cret");
+        Passwords.Refused none = assertInstanceOf(Passwords.Refused.class, refused("ask.docx", docx, null));
+        assertTrue(none.passwordMissing() && !none.passwordWrong(), none.getMessage());
+        Passwords.Refused wrong = assertInstanceOf(Passwords.Refused.class, refused("again.docx", docx, "guess"));
+        assertTrue(wrong.passwordWrong() && !wrong.passwordMissing(), wrong.getMessage());
+
+        byte[] plain;
+        try (HSSFWorkbook wb = new HSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            wb.createSheet("Accounts").createRow(0).createCell(0).setCellValue("Hidden total");
+            wb.write(out);
+            plain = out.toByteArray();
+        }
+        byte[] xls = legacyEncrypt(plain, "pass");
+        none = assertInstanceOf(Passwords.Refused.class, refused("ask.xls", xls, null));
+        assertTrue(none.passwordMissing() && !none.passwordWrong(), none.getMessage());
+        wrong = assertInstanceOf(Passwords.Refused.class, refused("again.xls", xls, "nope"));
+        assertTrue(wrong.passwordWrong() && !wrong.passwordMissing(), wrong.getMessage());
+    }
+
+    @Test
+    void aRefusalForAnyOtherReasonIsNeitherMissingNorWrong() throws Exception {
+        Passwords.Refused unknown = assertInstanceOf(Passwords.Refused.class,
+                refused("version.xls", withFilePass((s, at) -> {
+                    for (int i = at + 6; i < at + 12; i++) {
+                        s[i] = (byte) 0xFF;
+                    }
+                }), "pass"));
+        assertFalse(unknown.passwordMissing() || unknown.passwordWrong(), unknown.getMessage());
+        Passwords.Refused bare = new Passwords.Refused(null, null);
+        assertFalse(bare.passwordMissing() || bare.passwordWrong());
     }
 
     @Test

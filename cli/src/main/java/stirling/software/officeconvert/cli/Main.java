@@ -401,8 +401,8 @@ public final class Main {
         if (e instanceof InvalidPasswordException) {
             return "the PDF is password protected; give its password with --password";
         }
-        if (e instanceof Passwords.Refused) {
-            return Passwords.PROTECTED.equals(e.getMessage())
+        if (e instanceof Passwords.Refused refused) {
+            return refused.passwordMissing()
                     ? "the document is password protected; give its password with --password" : e.getMessage();
         }
         if (e instanceof NoSuchFileException missing) {

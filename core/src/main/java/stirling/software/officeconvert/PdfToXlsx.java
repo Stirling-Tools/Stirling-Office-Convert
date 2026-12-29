@@ -269,7 +269,8 @@ public final class PdfToXlsx {
         SheetBuilder.Settings settings = new SheetBuilder.Settings(split(sheets), options.splitLargeTables(),
                 options.typedValues(), PageStream.autoHyphenated(doc) || stats.autoHyphenated(), filter(options.tableFilter()));
         try (WorkbookSink sink = sink(options, out)) {
-            SheetBuilder builder = new SheetBuilder(new MirroredSheets(sink, stats.scripts.rightToLeft()), stats, evidence.conventions(), settings, total);
+            MirroredSheets counted = new MirroredSheets(sink, stats.scripts.rightToLeft());
+            SheetBuilder builder = new SheetBuilder(counted, stats, evidence.conventions(), settings, total);
             PageAnalyzer analyzer = new PageAnalyzer(stats, options.tables());
             PageReader.PageConsumer consume = page -> {
                 PageStream.stopIfInterrupted();
@@ -302,6 +303,7 @@ public final class PdfToXlsx {
             PDDocumentInformation info = doc.getDocumentInformation();
             builder.finish(info == null ? null : PdfFiles.property(info.getTitle()),
                     info == null ? null : PdfFiles.property(info.getAuthor()));
+            Warnings.cells(counted.valueCells());
         }
     }
 
