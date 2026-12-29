@@ -30,6 +30,14 @@ class FootnoteSplitTest {
         assertEquals(0, pieces[1].strips().get(0).y);
     }
 
+    @Test
+    void aOneLineNoteForcedOntoAPageTooShortForItStaysWhole() {
+        PageBox.NotePart part = note(30, 30);
+        PageBox.NotePart[] pieces = FootnoteFlow.splitNote(part, 21, true);
+        assertSame(part, pieces[0]);
+        assertNull(pieces[1]);
+    }
+
     private static PageBox.NotePart note(float height, float... lines) {
         List<Placed> strips = new ArrayList<>();
         float y = 0;
