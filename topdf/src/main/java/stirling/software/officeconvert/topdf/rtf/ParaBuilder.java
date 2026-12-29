@@ -16,6 +16,8 @@ final class ParaBuilder {
 
     private boolean content;
 
+    private int marks;
+
     void text(CharSequence s, String rPr, Wrap w) {
         if (s.isEmpty()) {
             return;
@@ -47,12 +49,23 @@ final class ParaBuilder {
         content = true;
     }
 
+    // Not content. It stays inside the link or field its group is in, which closing it would cut in two
+    void mark(String xml, Wrap w) {
+        int before = runs.length() + text.length();
+        flushText();
+        if (w != wrap) {
+            open(null);
+        }
+        runs.append(xml);
+        marks += runs.length() + text.length() - before;
+    }
+
     boolean empty() {
         return !content;
     }
 
     int length() {
-        return runs.length() + text.length();
+        return runs.length() + text.length() - marks;
     }
 
     boolean replace(String token, String with) {
@@ -90,6 +103,7 @@ final class ParaBuilder {
         textRpr = null;
         textWrap = null;
         content = false;
+        marks = 0;
     }
 
     static void strip(CharSequence in, StringBuilder out) {

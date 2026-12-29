@@ -521,7 +521,8 @@ sections and page setup, headers and footers, footnotes and endnotes, pictures (
 shapes and text boxes, and Office math (`\mmath`) laid out as equations by the DOCX math layout. Fields show their
 saved result (page numbers stay live, EQ fields without a result are laid out as equations); hyperlinks keep only
 `http`, `https`
-and `mailto` targets; embedded objects show only their saved picture. Group nesting, pictures and output size are
+and `mailto` targets, and a link to a bookmark of the document, such as an entry of its table of contents, jumps to
+that place in the PDF; embedded objects show only their saved picture. Group nesting, pictures and output size are
 bounded.
 
 OpenDocument text documents, spreadsheets and presentations (`.odt .ott .fodt .ods .ots .fods .odp .otp .fodp`,

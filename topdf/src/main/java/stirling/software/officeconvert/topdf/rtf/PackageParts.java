@@ -132,11 +132,27 @@ final class PackageParts {
         if (doc.facingPages) {
             b.append("<w:evenAndOddHeaders/>");
         }
-        b.append("<w:footnotePr><w:footnote w:id=\"0\"/><w:footnote w:id=\"1\"/></w:footnotePr>")
-                .append("<w:endnotePr><w:endnote w:id=\"0\"/><w:endnote w:id=\"1\"/></w:endnotePr>")
+        b.append("<w:footnotePr>");
+        noteNumbering(b, doc.footnoteFormat, doc.footnoteStart, doc.footnoteRestart);
+        b.append("<w:footnote w:id=\"0\"/><w:footnote w:id=\"1\"/></w:footnotePr><w:endnotePr>");
+        noteNumbering(b, doc.endnoteFormat, doc.endnoteStart, null);
+        b.append("<w:endnote w:id=\"0\"/><w:endnote w:id=\"1\"/></w:endnotePr>")
                 .append("<w:compat><w:compatSetting w:name=\"justifyLinesWithShrinking\" w:uri=\"urn:stirling:officeconvert\"")
                 .append(" w:val=\"1\"/></w:compat>");
         return b.append("</w:settings>").toString();
+    }
+
+    // Only what the file set is written, so the reader keeps its own defaults for the rest.
+    private static void noteNumbering(StringBuilder b, String format, int start, String restart) {
+        if (format != null) {
+            b.append("<w:numFmt w:val=\"").append(format).append("\"/>");
+        }
+        if (start > 0) {
+            b.append("<w:numStart w:val=\"").append(start).append("\"/>");
+        }
+        if (restart != null) {
+            b.append("<w:numRestart w:val=\"").append(restart).append("\"/>");
+        }
     }
 
     private static String fonts(Doc doc) {

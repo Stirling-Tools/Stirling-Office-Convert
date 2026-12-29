@@ -44,6 +44,16 @@ final class Doc {
 
     boolean endnotesAtSectionEnd;
 
+    String footnoteFormat;
+
+    String endnoteFormat;
+
+    int footnoteStart;
+
+    int endnoteStart;
+
+    String footnoteRestart;
+
     String title;
 
     String subject;
