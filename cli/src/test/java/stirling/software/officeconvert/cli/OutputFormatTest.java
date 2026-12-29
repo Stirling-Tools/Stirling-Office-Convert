@@ -19,6 +19,15 @@ class OutputFormatTest {
     }
 
     @Test
+    void htmAndMarkdownAreOtherNamesForHtmlAndMd() throws Usage {
+        assertSame(OutputFormat.HTML, OutputFormat.of("htm"));
+        assertSame(OutputFormat.MD, OutputFormat.of("markdown"));
+        assertEquals("htm", OutputFormat.known("htm"));
+        assertEquals("markdown", OutputFormat.known("markdown"));
+        assertNull(OutputFormat.of("HTM"));
+    }
+
+    @Test
     void unknownFormatListsTheChoices() throws Usage {
         assertEquals("pdf", OutputFormat.known("pdf"));
         assertEquals("ods", OutputFormat.known("ods"));

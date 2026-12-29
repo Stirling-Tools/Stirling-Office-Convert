@@ -139,6 +139,7 @@ public final class Main {
             throw new Usage("PDF input converts to an Office format, not pdf");
         }
         OutputFormat.Settings settings = settings(a);
+        checkOutputFolder(a);
         if (namesOneFile(a)) {
             checkOutputName(a, mode);
         }
@@ -169,8 +170,18 @@ public final class Main {
         return new OutputFormat.Settings(document, slides, books, a.ebook());
     }
 
+    // A file where the folder of outputs goes would fail every input with only its path as the reason
+    private static void checkOutputFolder(Args a) throws Usage {
+        boolean several = a.inputs().size() > 1 || a.inputs().stream().anyMatch(Files::isDirectory);
+        if (a.output() != null && (several || a.outputFolder()) && Files.exists(a.output())
+                && !Files.isDirectory(a.output())) {
+            throw new Usage((several ? "-o names a folder when the input is a folder or several files; "
+                    : "-o ending in a separator names a folder; ") + a.output() + " is a file");
+        }
+    }
+
     private static boolean namesOneFile(Args a) {
-        return a.output() != null && !Files.isDirectory(a.output()) && a.inputs().size() == 1
+        return a.output() != null && !a.outputFolder() && !Files.isDirectory(a.output()) && a.inputs().size() == 1
                 && !Files.isDirectory(a.inputs().get(0));
     }
 
@@ -203,7 +214,7 @@ public final class Main {
         }
         warmUp(files);
         List<Path> targets = Targets.of(files, a.output(), batch.mode().rewritesPdf() ? batch.mode().suffix() : a.format(),
-                a.inputs().stream().anyMatch(Files::isDirectory));
+                a.outputFolder() || a.inputs().stream().anyMatch(Files::isDirectory));
         Guard guard = new Guard(files, a.overwrite());
         Conversion conversion = conversion(batch, guard);
         for (int k = 0; k < files.size(); k++) {
@@ -579,6 +590,7 @@ public final class Main {
                         + System.lineSeparator()
                         + "The output's extension picks the format: .docx, .odt, .fodt, .xml (flat ODT), .rtf,"
                         + " .txt, .html (one file, pictures inline), .json (the document model), .md, .epub, .azw3, .pptx, .odp, .ppt, .xlsx, .ods, .csv (cell values only) or .svg (one file per page, name-N.svg past one page, text as text in the PDF's own fonts); --format names it for a directory of outputs."
+                        + " -o ending in / names a directory for one input too, made if it is missing."
                         + System.lineSeparator()
                         + "--pdfa makes an archival PDF/A copy of each PDF (in.pdfa.pdf unless -o names it): fonts are embedded,"
                         + " scripts and actions removed, colours given an sRGB output intent; 1a and 1b draw transparency as pictures;"

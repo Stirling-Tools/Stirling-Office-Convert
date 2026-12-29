@@ -37,6 +37,16 @@ class ArgsTest {
     }
 
     @Test
+    void outputEndingInASeparatorIsAFolder() throws Usage {
+        assertTrue(Args.parse(new String[] {"in.pdf", "-o", "out/"}).outputFolder());
+        assertTrue(Args.parse(new String[] {"in.pdf", "--output", "out" + java.io.File.separator}).outputFolder());
+        assertEquals(Path.of("out"), Args.parse(new String[] {"in.pdf", "-o", "out/"}).output());
+        assertFalse(Args.parse(new String[] {"in.pdf", "-o", "out"}).outputFolder());
+        assertFalse(Args.parse(new String[] {"in.pdf", "-o", "out.docx"}).outputFolder());
+        assertFalse(Args.parse(new String[] {"in.pdf"}).outputFolder());
+    }
+
+    @Test
     void imageOptionsMakeOptimizationLossy() throws Usage {
         assertNull(Args.parse(new String[] {"in.pdf", "--optimize"}).images());
         assertEquals(new stirling.software.officeconvert.optimize.PdfOptimizer.Images(150, 0.75f),

@@ -43,6 +43,9 @@ writes is converted again by it. An output that exists already is left alone and
 when everything converted, 1 when something failed or was skipped or a folder held nothing to convert, and 2 for a
 mistake in the arguments. Warnings (substituted fonts, skipped active content, pictures that could not be
 drawn) print to stderr as `warning: <file>: <message>` unless `-q`.
+`-o` names the output file for one input, and the folder for several inputs or a folder of them. Ending it in `/`
+(`-o outdir/`) names a folder for one input too, made if it is missing. A file where that folder would go is a mistake
+in the arguments.
 The output file's extension picks the format: `.docx`, `.odt`, `.fodt`, `.xml` (flat ODT), `.rtf`, `.txt`,
 `.html`, `.json`, `.md`, `.epub`, `.azw3`, `.pptx`, `.odp`, `.ppt`, `.xlsx`, `.ods` or `.svg` (see Other formats). For a folder of PDFs, `--format ext` names it; `--sheets
 page|table|single` sets a spreadsheet's layout, and `--table-filter strict|balanced|lenient` how sure a grid must look before a sheet per table or a CSV keeps it (default balanced: strict leaves out more headers, letterheads and chart labels and the odd small table, lenient keeps nearly every table and more of those). Each file prints its time and the heap in use when it finished.
@@ -760,14 +763,14 @@ PdfToSvg.convert(pdf, Path.of("out.svg"), PdfToSvg.Options.defaults().fonts(WebF
   and links, nested bulleted and numbered lists (other labels such as `a)` or `IV.` stay in the text), pipe tables
   (merged cells become empty cells; the first row is the header), footnotes as `[^n]` with their text at the end, and
   pictures. Running headers, footers and page numbers are left out. Characters Markdown would read as syntax are
-  escaped.
+  escaped. An output named `.markdown` is Markdown too.
 - Text reads columns one after the other, tables row by row with tabs between cells, running headers and footers once,
   footnotes after the page that refers to them, list items with their numbers; pictures are left out and never decoded.
 - HTML is one self-contained, flowing page: headings as `h1`-`h6`, paragraphs with their indents, spacing and
   alignment, runs with their font, size, colour and emphasis, numbered and bulleted items with their numbers, tables
   with merged cells, borders and shading, pictures as `data:` URIs, links, footnotes at the end, and the page size and
   margins as `@page` for printing. Floating pictures and text boxes join the flow next to their paragraph; columns
-  flow as one. There are no scripts and no external references.
+  flow as one. There are no scripts and no external references. An output named `.htm` is HTML too.
 - EPUB is an EPUB 3 book (with an EPUB 2 table of contents for older readers): a new chapter at each top-level
   heading or every 150,000 characters, pictures as files, footnotes in a notes chapter, links kept across chapters,
   and a table of contents from the headings. Running headers and footers are left out, as a reflowing book has no
