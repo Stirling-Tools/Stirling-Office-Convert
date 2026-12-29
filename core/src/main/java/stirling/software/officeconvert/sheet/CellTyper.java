@@ -39,24 +39,27 @@ public final class CellTyper {
     public static List<CellValue> column(List<String> texts, Conventions fallback) {
         ConventionEvidence evidence = new ConventionEvidence();
         int filled = 0;
-        int codes = 0;
         for (String t : texts) {
             if (t == null || t.isBlank()) {
                 continue;
             }
             filled++;
             evidence.add(t);
-            if (CODE.matcher(NumberReader.normalise(t)).matches()) {
-                codes++;
-            }
         }
         Conventions conventions = evidence.conventions(fallback);
-        boolean codeColumn = codes > 0 && codes >= CODE_SHARE * filled;
         List<CellValue> out = new ArrayList<>(texts.size());
+        int codes = 0;
         int words = 0;
         for (String t : texts) {
-            words += t != null && !t.isBlank() && type(t, conventions).isText() ? 1 : 0;
+            if (t == null || t.isBlank()) {
+                continue;
+            }
+            CellValue v = type(t, conventions);
+            words += v.isText() ? 1 : 0;
+            // A dot-grouped amount such as 1.234.567 has the shape of a code but reads as a number.
+            codes += v.kind() != CellValue.Kind.NUMBER && CODE.matcher(NumberReader.normalise(t)).matches() ? 1 : 0;
         }
+        boolean codeColumn = codes > 0 && codes >= CODE_SHARE * filled;
         boolean wordColumn = words >= WORD_SHARE * filled;
         boolean amounts = false;
         for (String t : texts) {

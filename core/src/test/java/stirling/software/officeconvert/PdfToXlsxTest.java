@@ -160,6 +160,50 @@ class PdfToXlsxTest {
     }
 
     @Test
+    void aPercentageIsStoredAsTheFractionItPrints() throws IOException {
+        String[][] table = {{"Fund", "Fee", "Yield"}, {"Alpha", "0.7%", "1.1%"}, {"Beta", "33.3%", "14.4%"},
+            {"Gamma", "11.2%", "5.1%"}};
+        Path fees = dir.resolve("fees.pdf");
+        try (PDDocument doc = new PDDocument()) {
+            PDPage page = new PDPage(PDRectangle.A4);
+            doc.addPage(page);
+            try (PDPageContentStream cs = new PDPageContentStream(doc, page)) {
+                float[] cols = {60, 200, 300, 400};
+                float top = 740;
+                float rowH = 20;
+                for (int r = 0; r <= table.length; r++) {
+                    cs.moveTo(cols[0], top - r * rowH);
+                    cs.lineTo(cols[cols.length - 1], top - r * rowH);
+                }
+                for (float x : cols) {
+                    cs.moveTo(x, top);
+                    cs.lineTo(x, top - table.length * rowH);
+                }
+                cs.stroke();
+                for (int r = 0; r < table.length; r++) {
+                    for (int c = 0; c < table[r].length; c++) {
+                        SpreadsheetPdfs.text(cs, r == 0 ? SpreadsheetPdfs.BOLD : SpreadsheetPdfs.REGULAR, 10, cols[c] + 4,
+                                top - r * rowH - 14, table[r][c]);
+                    }
+                }
+            }
+            doc.save(fees.toFile());
+        }
+        ByteArrayOutputStream xlsx = new ByteArrayOutputStream();
+        ByteArrayOutputStream ods = new ByteArrayOutputStream();
+        try (PDDocument doc = Loader.loadPDF(fees.toFile())) {
+            PdfToXlsx.convert(doc, xlsx, PdfToXlsx.Options.defaults());
+            PdfToXlsx.convert(doc, ods, PdfToXlsx.Options.defaults().withFormat(PdfToXlsx.Format.ODS));
+        }
+        String sheet = SpreadsheetPdfs.part(SpreadsheetPdfs.parts(xlsx.toByteArray()), "xl/worksheets/sheet1.xml");
+        String content = SpreadsheetPdfs.part(SpreadsheetPdfs.parts(ods.toByteArray()), "content.xml");
+        for (String value : new String[] {"0.007", "0.011", "0.333", "0.144", "0.112", "0.051"}) {
+            assertTrue(number(sheet, value), value + " in " + sheet);
+            assertTrue(content.contains("office:value-type=\"percentage\" office:value=\"" + value + "\""), value);
+        }
+    }
+
+    @Test
     void csvHoldsTheTablesAsCellValues() throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         try (PDDocument doc = Loader.loadPDF(pdf.toFile())) {
