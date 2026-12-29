@@ -92,7 +92,7 @@ final class PicturePainter {
         DecodedPicture picture = BlipFills.picture(deck, fill, space.relsPart(),
                 BlipFills.duotone(fill == null ? null : fill.getBlip(), p.getSheet()), p.getSheet(),
                 softEdge(pic.getSpPr(), fill, box));
-        Stroke stroke = Strokes.of(p.getStrokeStyle());
+        Stroke stroke = Strokes.of(p);
         if (picture == null && stroke == null) {
             return;
         }
