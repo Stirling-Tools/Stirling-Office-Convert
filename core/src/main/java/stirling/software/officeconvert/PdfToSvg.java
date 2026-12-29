@@ -94,22 +94,46 @@ public final class PdfToSvg {
                 files.add(page);
             }
             Result total = new Result(0, 0, 0, 0);
-            SvgPages pages = pages(doc, options);
+            Path folder = PdfFiles.outputFolder(target);
+            // Pages wait as part files until the last one is written, so a failed run leaves none behind.
+            List<Path> parts = new ArrayList<>();
             try {
-                for (int i = range[0]; i <= range[1]; i++) {
-                    int index = i;
-                    Path page = files.get(i - range[0]);
-                    SvgPages.Page p = PdfFiles.writeThenMove(page, ".office-convert-", part -> {
+                SvgPages pages = pages(doc, options);
+                try {
+                    for (int i = range[0]; i <= range[1]; i++) {
+                        Path part = Files.createTempFile(folder, ".office-convert-", ".part");
+                        parts.add(part);
                         try (OutputStream os = new BufferedOutputStream(Files.newOutputStream(part), 1 << 16)) {
-                            return pages.write(index, os);
+                            total = total.plus(pages.write(i, os));
                         }
-                    });
-                    total = total.plus(p);
+                    }
+                } finally {
+                    pages.close();
                 }
+                PdfFiles.stopIfInterrupted();
+                for (int i = 0; i < parts.size(); i++) {
+                    PdfFiles.moveIntoPlace(parts.get(i), files.get(i));
+                }
+            } catch (IOException e) {
+                throw PdfFiles.interrupted(e);
             } finally {
-                pages.close();
+                discard(parts);
             }
             return total;
+        }
+    }
+
+    private static void discard(List<Path> parts) throws IOException {
+        IOException failed = null;
+        for (Path part : parts) {
+            try {
+                Files.deleteIfExists(part);
+            } catch (IOException e) {
+                failed = failed == null ? e : failed;
+            }
+        }
+        if (failed != null) {
+            throw failed;
         }
     }
 

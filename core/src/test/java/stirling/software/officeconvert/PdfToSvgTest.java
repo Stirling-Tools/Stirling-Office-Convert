@@ -17,6 +17,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -27,6 +28,7 @@ import org.apache.pdfbox.cos.COSArray;
 import org.apache.pdfbox.cos.COSDictionary;
 import org.apache.pdfbox.cos.COSFloat;
 import org.apache.pdfbox.cos.COSName;
+import org.apache.pdfbox.cos.COSStream;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
@@ -307,6 +309,47 @@ class PdfToSvgTest {
         assertThrows(FileAlreadyExistsException.class, () -> PdfToSvg.convert(pdf, dir.resolve("kept.svg"), options));
         assertFalse(Files.exists(dir.resolve("kept-1.svg")));
         assertEquals("mine", Files.readString(dir.resolve("kept-2.svg")));
+    }
+
+    @Test
+    void aPageThatFailsLeavesNoEarlierPageBehind() throws Exception {
+        Path pdf = dir.resolve("cut.pdf");
+        try (PDDocument doc = drawing(2)) {
+            COSStream cut = doc.getDocument().createCOSStream();
+            try (OutputStream o = cut.createOutputStream()) {
+                o.write("BT <41".getBytes(StandardCharsets.US_ASCII));
+            }
+            doc.getPage(1).getCOSObject().setItem(COSName.CONTENTS, cut);
+            doc.save(pdf.toFile());
+        }
+        Path out = Files.createDirectory(dir.resolve("out"));
+        Files.writeString(out.resolve("old-1.svg"), "mine");
+        PdfToSvg.Options options = PdfToSvg.Options.defaults();
+        assertThrows(IOException.class, () -> PdfToSvg.convert(pdf, out.resolve("new.svg"), options));
+        assertThrows(IOException.class, () -> PdfToSvg.convert(pdf, out.resolve("old.svg"), options));
+        assertEquals(List.of("old-1.svg"), names(out), "no page and no part file is left");
+        assertEquals("mine", Files.readString(out.resolve("old-1.svg")), "an earlier output is not half replaced");
+    }
+
+    @Test
+    void eachPageOfARangeLandsUnderItsOwnNumber() throws Exception {
+        Path pdf = dir.resolve("in.pdf");
+        try (PDDocument doc = drawing(4)) {
+            doc.save(pdf.toFile());
+        }
+        Path out = Files.createDirectory(dir.resolve("out"));
+        PdfToSvg.Result r = PdfToSvg.convert(pdf, out.resolve("some.svg"), PdfToSvg.Options.defaults().pages(2, 4));
+        assertEquals(3, r.pages());
+        assertEquals(List.of("some-2.svg", "some-3.svg", "some-4.svg"), names(out), "only the pages are left");
+        for (int n = 2; n <= 4; n++) {
+            assertTrue(Files.readString(out.resolve("some-" + n + ".svg")).contains("Hello SVG " + n), "page " + n);
+        }
+    }
+
+    private static List<String> names(Path folder) throws IOException {
+        try (Stream<Path> files = Files.list(folder)) {
+            return files.map(p -> p.getFileName().toString()).sorted().toList();
+        }
     }
 
     private static void link(PDPage page, float x, org.apache.pdfbox.pdmodel.interactive.action.PDAction action)
