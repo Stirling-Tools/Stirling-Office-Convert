@@ -1,0 +1,107 @@
+package stirling.software.officeconvert.topdf.html;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
+
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
+
+import stirling.software.officeconvert.topdf.mail.MailCharsets;
+
+/** Parses a page in the encoding a browser reads it in, where that is not the one the parser picks by itself. */
+final class HtmlEncoding {
+
+    private HtmlEncoding() {}
+
+    static Document parse(byte[] bytes) throws IOException {
+        Document doc = Jsoup.parse(new ByteArrayInputStream(bytes), null, "");
+        Charset browser = marked(bytes) ? null : browser(bytes, doc);
+        if (browser == null) {
+            return doc;
+        }
+        // lets the first tree go before the second is built
+        doc = null;
+        return Jsoup.parse(new ByteArrayInputStream(bytes), browser.name(), "");
+    }
+
+    /** The encoding a browser takes where it is not the one {@code doc} was read in; null where it is. */
+    static Charset browser(byte[] bytes, Document doc) {
+        Charset found = doc.charset();
+        if (!asciiBased(found)) {
+            // the label was read as ASCII bytes, so UTF-16 cannot be true: a browser takes UTF-8
+            return mostlyUtf8(bytes) ? StandardCharsets.UTF_8 : MailCharsets.WESTERN;
+        }
+        if (!found.equals(StandardCharsets.UTF_8)) {
+            // a legacy label means its Windows superset: iso-8859-1 is Windows-1252, gb2312 is GB18030
+            Charset wider = MailCharsets.forName(found.name());
+            return wider == null || wider.equals(found) ? null : wider;
+        }
+        if (mostlyUtf8(bytes)) {
+            return null;
+        }
+        // not UTF-8: the page names no encoding, or one the parser does not know or did not reach
+        String label = label(doc);
+        Charset named = label == null ? null : MailCharsets.forName(label);
+        if (StandardCharsets.UTF_8.equals(named)) {
+            return null;
+        }
+        return named == null || !asciiBased(named) ? MailCharsets.WESTERN : named;
+    }
+
+    private static String label(Document doc) {
+        for (Element meta : doc.select("meta[charset], meta[http-equiv=content-type]")) {
+            String label = meta.hasAttr("charset") ? meta.attr("charset")
+                    : MailCharsets.metaCharset(meta.attr("content").getBytes(StandardCharsets.ISO_8859_1));
+            if (label != null && !label.isBlank()) {
+                return label;
+            }
+        }
+        return null;
+    }
+
+    private static boolean marked(byte[] b) {
+        int n = b.length;
+        return n >= 3 && (b[0] & 0xFF) == 0xEF && (b[1] & 0xFF) == 0xBB && (b[2] & 0xFF) == 0xBF
+                || n >= 2 && ((b[0] & 0xFF) == 0xFE && (b[1] & 0xFF) == 0xFF
+                        || (b[0] & 0xFF) == 0xFF && (b[1] & 0xFF) == 0xFE)
+                || n >= 4 && b[0] == 0 && b[1] == 0 && (b[2] & 0xFF) == 0xFE && (b[3] & 0xFF) == 0xFF;
+    }
+
+    private static boolean asciiBased(Charset c) {
+        try {
+            return "<".equals(new String(new byte[] {'<'}, c));
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    /** False when bytes that are not UTF-8 outnumber the characters that are: one damaged byte leaves a page UTF-8. */
+    static boolean mostlyUtf8(byte[] b) {
+        int sound = 0;
+        int broken = 0;
+        for (int i = 0; i < b.length; ) {
+            int lead = b[i] & 0xFF;
+            if (lead < 0x80) {
+                i++;
+                continue;
+            }
+            int tail = lead >= 0xC2 && lead <= 0xDF ? 1 : lead >= 0xE0 && lead <= 0xEF ? 2
+                    : lead >= 0xF0 && lead <= 0xF4 ? 3 : -1;
+            int n = 0;
+            while (n < tail && i + 1 + n < b.length && (b[i + 1 + n] & 0xC0) == 0x80) {
+                n++;
+            }
+            if (n == tail) {
+                sound++;
+                i += 1 + tail;
+            } else {
+                broken++;
+                i++;
+            }
+        }
+        return broken <= sound;
+    }
+}

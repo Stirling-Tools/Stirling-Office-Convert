@@ -46,7 +46,9 @@ public final class MailCharsets {
             case "euc-jp", "x-euc-jp", "cseucpkdfmtjapanese" -> "EUC-JP";
             case "iso-8859-8-i", "iso-8859-8-e", "logical", "visual" -> "ISO-8859-8";
             case "iso-8859-6-i", "iso-8859-6-e" -> "ISO-8859-6";
-            case "tis-620", "tis620", "windows-874", "cp874", "x-windows-874", "iso-8859-11" -> "x-windows-874";
+            case "tis-620", "tis620", "windows-874", "cp874", "x-windows-874", "iso-8859-11", "x-iso-8859-11" ->
+                    "x-windows-874";
+            case "iso-8859-9", "iso8859-9", "iso_8859-9", "latin5", "l5" -> "windows-1254";
             case "koi8", "koi8r", "koi8-r", "cskoi8r" -> "KOI8-R";
             case "koi8-u", "koi8-ru" -> "KOI8-U";
             case "utf-16", "unicode", "ucs-2" -> "UTF-16";
