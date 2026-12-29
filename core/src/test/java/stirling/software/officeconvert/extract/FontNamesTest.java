@@ -70,6 +70,18 @@ class FontNamesTest {
     }
 
     @Test
+    void aFoundryOrCharacterSetNameIsNotMonospace() {
+        assertFalse(FontNames.looksMono("Monotype Corsiva"));
+        assertFalse(FontNames.looksMono("Lucida Sans Unicode"));
+        assertFalse(FontNames.looksMono("Arial Unicode MS"));
+        assertTrue(FontNames.looksMono("Courier New"));
+        assertTrue(FontNames.looksMono("DejaVu Sans Mono"));
+        assertTrue(FontNames.looksMono("Source Code Pro"));
+        assertTrue(FontNames.looksMono("Lucida Console"));
+        assertTrue(FontNames.looksMono("Everson Mono Unicode"));
+    }
+
+    @Test
     void newtxmathItalicIsTexMath() {
         assertTrue(FontNames.isTexMath("NewTXMI"));
         assertTrue(FontNames.isTexMath("ABCDEF+NewTXMI5"));

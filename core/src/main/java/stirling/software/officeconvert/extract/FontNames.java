@@ -314,7 +314,8 @@ public final class FontNames {
     }
 
     public static boolean looksMono(String family) {
-        String k = key(family);
+        // "Monotype" is a foundry and "Unicode" a character set, neither says fixed pitch
+        String k = key(family).replace("monotype", "").replace("unicode", "");
         return k.contains("mono") || k.contains("courier") || k.contains("consol")
                 || k.contains("code") || k.contains("typewriter") || k.contains("lucidaconsole");
     }
