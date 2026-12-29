@@ -259,20 +259,22 @@ final class ShapePainter {
     }
 
     private void link(XSLFSimpleShape s, Space space) throws IOException {
-        String id;
+        XSLFHyperlink h;
         Rectangle2D anchor;
         try {
-            XSLFHyperlink h = s.getHyperlink();
-            id = h == null ? null : h.getXmlObject().getId();
+            h = s.getHyperlink();
             anchor = s.getAnchor();
         } catch (RuntimeException e) {
             return;
         }
-        if (id == null || id.isBlank() || anchor == null) {
+        if (h == null || anchor == null) {
             return;
         }
-        Relationship r = deck.pictures().relationship(space.relsPart(), id);
-        String url = r == null ? null : ActiveContent.hyperlink(r);
+        Relationship r = deck.pictures().relationship(space.relsPart(), h.getXmlObject().getId());
+        String url = SlideJumps.target(h.getXmlObject(), r);
+        if (url == null && r != null) {
+            url = ActiveContent.hyperlink(r);
+        }
         if (url == null) {
             return;
         }
@@ -280,7 +282,7 @@ final class ShapePainter {
         canvas.save();
         try {
             canvas.transform(f.shapeTransform());
-            canvas.link((float) f.x(), (float) f.y(), (float) f.width(), (float) f.height(), url);
+            SlideJumps.place(canvas, (float) f.x(), (float) f.y(), (float) f.width(), (float) f.height(), url);
         } finally {
             canvas.restore();
         }

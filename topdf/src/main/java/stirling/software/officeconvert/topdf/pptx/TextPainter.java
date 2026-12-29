@@ -417,7 +417,7 @@ final class TextPainter {
             canvas.strikeout(x, y, width, style);
         }
         if (p.link() != null && width > 0) {
-            canvas.link(x, y - size, width, size * 1.25f, p.link());
+            SlideJumps.place(canvas, x, y - size, width, size * 1.25f, p.link());
         }
     }
 }

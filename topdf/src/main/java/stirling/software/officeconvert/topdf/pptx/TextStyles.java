@@ -566,11 +566,11 @@ final class TextStyles {
     }
 
     private String link(CTHyperlink h, Scope scope) throws IOException {
-        String id = h.getId();
-        if (id == null || id.isEmpty()) {
-            return null;
+        Relationship rel = deck.pictures().relationship(scope.relsPart(), h.getId());
+        String jump = SlideJumps.target(h, rel);
+        if (jump != null) {
+            return jump;
         }
-        Relationship rel = deck.pictures().relationship(scope.relsPart(), id);
         return rel == null ? null : ActiveContent.hyperlink(rel);
     }
 
