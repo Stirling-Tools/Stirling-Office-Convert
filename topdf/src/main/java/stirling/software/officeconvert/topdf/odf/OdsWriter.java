@@ -175,9 +175,7 @@ final class OdsWriter {
                 + "\" count=\"" + strings.size() + "\" uniqueCount=\"" + strings.size() + "\">" + sharedXml + "</sst>");
         rels.add("sharedStrings", "sharedStrings.xml");
         out.xml("xl/_rels/workbook.xml.rels", null, rels.xml());
-        out.xml("_rels/.rels", null, Xml.HEAD + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/"
-                + "relationships\"><Relationship Id=\"rId1\" Type=\"" + Xml.REL_TYPE + "officeDocument\" Target=\""
-                + "xl/workbook.xml\"/></Relationships>");
+        out.roots("xl/workbook.xml", doc.meta());
         out.finish();
         if (externalSkipped) {
             warnings.add("Skipped active content: linked files and pictures (not fetched)");

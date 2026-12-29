@@ -92,9 +92,7 @@ final class OdpWriter {
         out.xml("ppt/presentation.xml", Xml.CT + "presentationml.presentation.main+xml", pres);
         out.xml("ppt/_rels/presentation.xml.rels", null, presRels.xml());
         masterParts();
-        out.xml("_rels/.rels", null, Xml.HEAD + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/"
-                + "relationships\"><Relationship Id=\"rId1\" Type=\"" + Xml.REL_TYPE + "officeDocument\" Target=\""
-                + "ppt/presentation.xml\"/></Relationships>");
+        out.roots("ppt/presentation.xml", doc.meta());
         out.finish();
         if (externalSkipped) {
             warnings.add("Skipped active content: linked files and pictures (not fetched)");

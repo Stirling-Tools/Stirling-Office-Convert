@@ -46,6 +46,10 @@ public final class OdfPackage {
                 case SPREADSHEET -> new OdsWriter(doc, pkg).write();
                 case PRESENTATION -> new OdpWriter(doc, pkg, fonts).write();
             });
+            if (doc.manifestLost()) {
+                warnings.add("The document's manifest is damaged and could not be read, so it was converted without"
+                        + " it");
+            }
             if (doc.damaged()) {
                 warnings.add("Left out a damaged part: the document's XML is not well-formed, so only its readable"
                         + " start was converted");
