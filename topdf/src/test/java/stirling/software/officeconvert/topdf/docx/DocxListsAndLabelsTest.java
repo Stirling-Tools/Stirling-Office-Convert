@@ -9,6 +9,8 @@ import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.text.PDFTextStripper;
@@ -39,6 +41,24 @@ class DocxListsAndLabelsTest {
                 + "</w:pPr></w:lvl>";
     }
 
+    private static String padded(int id, int start, String numFmt, String deeper) {
+        return "<w:abstractNum w:abstractNumId=\"" + id + "\"><w:lvl w:ilvl=\"0\"><w:start w:val=\"" + start + "\"/>"
+                + numFmt + "<w:lvlText w:val=\"%1.\"/><w:lvlJc w:val=\"left\"/><w:pPr><w:ind w:left=\"1440\""
+                + " w:hanging=\"1440\"/></w:pPr></w:lvl>" + deeper + "</w:abstractNum>";
+    }
+
+    private static String num(int numId, int abstractId) {
+        return "<w:num w:numId=\"" + numId + "\"><w:abstractNumId w:val=\"" + abstractId + "\"/></w:num>";
+    }
+
+    private static Set<String> words(DocxDoc.Rendered r) throws IOException {
+        Set<String> out = new TreeSet<>();
+        for (DocxDoc.Word w : r.words()) {
+            out.add(w.text());
+        }
+        return out;
+    }
+
     private static String para(String pPr, String text) {
         return "<w:p><w:pPr>" + pPr + "</w:pPr><w:r><w:t xml:space=\"preserve\">" + text + "</w:t></w:r></w:p>";
     }
@@ -61,6 +81,54 @@ class DocxListsAndLabelsTest {
         assertTrue(text.contains("15.12.2"), text);
         assertTrue(text.contains("16."), text);
         assertFalse(text.contains("14.11"), text);
+    }
+
+    @Test
+    void aZeroPaddedListNumberKeepsItsLeadingZeros() throws IOException {
+        String fmt = "<w:numFmt w:val=\"custom\" w:format=\"001, 002, 003, ...\"/>";
+        String numbering = padded(0, 1, fmt, "") + padded(1, 12, fmt, "") + num(1, 0) + num(2, 1);
+        String body = numbered(1, 0, "Alpha") + numbered(1, 0, "Beta") + numbered(2, 0, "Gamma");
+        Set<String> words = words(DocxDoc.render(dir, "padded", new DocxDoc().styles(DEFAULTS).numbering(numbering)
+                .body(body).bytes()));
+        assertTrue(words.containsAll(List.of("001.", "002.", "012.")), words.toString());
+        assertFalse(words.contains("1.") || words.contains("2.") || words.contains("12."), words.toString());
+    }
+
+    @Test
+    void aZeroPaddedFormatWrittenAsAlternateContentIsRead() throws IOException {
+        String fmt = "<mc:AlternateContent xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\">"
+                + "<mc:Choice Requires=\"w14\"><w:numFmt w:val=\"custom\" w:format=\"0001, 0002, 0003, ...\"/>"
+                + "</mc:Choice><mc:Fallback><w:numFmt w:val=\"decimal\"/></mc:Fallback></mc:AlternateContent>";
+        Set<String> words = words(DocxDoc.render(dir, "alternate", new DocxDoc().styles(DEFAULTS)
+                .numbering(padded(0, 1, fmt, "") + num(1, 0)).body(numbered(1, 0, "Alpha") + numbered(1, 0, "Beta"))
+                .bytes()));
+        assertTrue(words.containsAll(List.of("0001.", "0002.")), words.toString());
+    }
+
+    @Test
+    void aZeroPaddedNumberIsPlainUnderALegalLevelAndPaddedUnderAnyOther() throws IOException {
+        String fmt = "<w:numFmt w:val=\"custom\" w:format=\"001, 002, 003, ...\"/>";
+        String child = "<w:lvl w:ilvl=\"1\"><w:start w:val=\"1\"/><w:numFmt w:val=\"decimal\"/>%s<w:lvlText"
+                + " w:val=\"%%1.%%2\"/><w:lvlJc w:val=\"left\"/><w:pPr><w:ind w:left=\"1440\" w:hanging=\"1440\"/>"
+                + "</w:pPr></w:lvl>";
+        String numbering = padded(0, 1, fmt, String.format(child, "")) + padded(1, 1, fmt, String.format(child,
+                "<w:isLgl/>")) + num(1, 0) + num(2, 1);
+        String body = numbered(1, 0, "Alpha") + numbered(1, 1, "Beta") + numbered(2, 0, "Gamma")
+                + numbered(2, 1, "Delta");
+        Set<String> words = words(DocxDoc.render(dir, "legal", new DocxDoc().styles(DEFAULTS).numbering(numbering)
+                .body(body).bytes()));
+        assertTrue(words.containsAll(List.of("001.", "001.1", "1.1")), words.toString());
+    }
+
+    @Test
+    void aCustomFormatThatIsNotAZeroPaddedOneStaysDecimal() throws IOException {
+        String numbering = padded(0, 1, "<w:numFmt w:val=\"custom\" w:format=\"10, 20, 30, ...\"/>", "")
+                + padded(1, 3, "<w:numFmt w:val=\"custom\" w:format=\"0000000001, 0000000002, ...\"/>", "")
+                + padded(2, 5, "<w:numFmt w:val=\"custom\"/>", "") + num(1, 0) + num(2, 1) + num(3, 2);
+        String body = numbered(1, 0, "Alpha") + numbered(2, 0, "Beta") + numbered(3, 0, "Gamma");
+        Set<String> words = words(DocxDoc.render(dir, "custom", new DocxDoc().styles(DEFAULTS).numbering(numbering)
+                .body(body).bytes()));
+        assertTrue(words.containsAll(List.of("1.", "3.", "5.")), words.toString());
     }
 
     @Test

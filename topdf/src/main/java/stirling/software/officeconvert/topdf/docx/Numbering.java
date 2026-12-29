@@ -10,6 +10,7 @@ final class Numbering {
     static final class Level {
         int start = 1;
         String fmt = "decimal";
+        int pad;
         String text = "";
         String jc = "left";
         String suffix = "tab";
@@ -103,6 +104,7 @@ final class Numbering {
         XEl fmt = l.child("w:numFmt");
         if (fmt != null && fmt.val() != null) {
             v.fmt = fmt.val();
+            v.pad = "custom".equals(v.fmt) ? zeroPad(fmt.attr("format")) : 0;
         }
         XEl text = l.child("w:lvlText");
         if (text != null) {
@@ -125,6 +127,25 @@ final class Numbering {
         v.rPr = RunProps.parse(l.child("w:rPr"), theme);
         v.picture = l.child("w:lvlPicBulletId") != null;
         return v;
+    }
+
+    // Word stores its 001, 0001 and 00001 styles as a custom format whose sample list starts with the padded 1
+    private static int zeroPad(String format) {
+        if (format == null) {
+            return 0;
+        }
+        int comma = format.indexOf(',');
+        String first = (comma < 0 ? format : format.substring(0, comma)).strip();
+        int width = first.length();
+        if (width < 2 || width > 9 || first.charAt(width - 1) != '1') {
+            return 0;
+        }
+        for (int i = 0; i < width - 1; i++) {
+            if (first.charAt(i) != '0') {
+                return 0;
+            }
+        }
+        return width;
     }
 
     private int abstractOf(int numId) {
@@ -245,7 +266,11 @@ final class Numbering {
                 }
                 int value = s[k] ? c[k] : ref.start;
                 String fmt = lvl.legal && !"none".equals(ref.fmt) ? "decimal" : ref.fmt;
-                out.append(NumberFormat.format(value, fmt));
+                String number = NumberFormat.format(value, fmt);
+                if (ref.pad > number.length() && value >= 0 && !lvl.legal) {
+                    out.append("0".repeat(ref.pad - number.length()));
+                }
+                out.append(number);
             } else {
                 out.append(ch);
             }
