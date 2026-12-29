@@ -13,6 +13,8 @@ final class PagePainter {
 
     private final RenderJob job;
 
+    private final CellLinks.Budget links = new CellLinks.Budget();
+
     PagePainter(Book book) {
         this.book = book;
         this.job = book.job();
@@ -22,6 +24,7 @@ final class PagePainter {
         PageSetup setup = plan.setup;
         try (PdfCanvas canvas = job.newPage(setup.output().width(), setup.output().height())) {
             double s = plan.scale;
+            links.newPage();
             double k = setup.resized() ? PageSetup.LETTER_ON_A4 : 1;
             book.typesetter().pageScale(s * k);
             headerFooter(canvas, plan, pageInSheet, ctx, s * k);
@@ -69,6 +72,7 @@ final class PagePainter {
                     canvas.save();
                     canvas.translate((float) x, (float) y);
                     blocks.paint(rb, cb);
+                    plan.links.paint(canvas, rb, cb, links);
                     canvas.restore();
                     if (cb == page.bodyCols()) {
                         bodyX = x;

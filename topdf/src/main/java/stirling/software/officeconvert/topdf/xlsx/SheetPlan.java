@@ -26,6 +26,8 @@ final class SheetPlan {
 
     final HeaderPictures pictures;
 
+    final CellLinks links;
+
     final double scale;
 
     SheetPlan(Book book, WorkbookModel.SheetRef ref, RenderJob job, int budget) throws IOException {
@@ -34,6 +36,7 @@ final class SheetPlan {
         this.grid = new Grid(book, reader, ref.name(), ref.part(), job);
         CTWorksheet ws = reader.skeleton();
         this.setup = PageSetup.safe(ws);
+        this.links = CellLinks.read(book, ref.part(), ws, grid);
         if (!setup.fitToPage()) {
             grid.includeFormattedBlanks();
             double head = setup.headings() ? new Headings(grid, grid.lastRow()).width(1) : 0;

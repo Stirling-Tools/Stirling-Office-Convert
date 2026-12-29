@@ -185,6 +185,7 @@ misses a drawn form. Images are charged wherever they are listed.
 | Outlook named properties (contact, appointment and task fields) / time-zone rules | 65,536 / 1,024 | further entries are ignored |
 | ODS repeated rows and columns | 8–192 MB of work | truncated with a warning |
 | Spreadsheet cells / merged ranges | 4 M / 100,000 | truncated |
+| Spreadsheet cell links per sheet / of those, over several rows / per page / per workbook | 50,000 / 1,000 / 2,000 / 100,000 | further links are not made |
 | Spreadsheet data read before admission | 256 MB | the rest is charged conservatively |
 | OFD pages / objects per page / block nesting | 100,000 / 1,000,000 / 32 | later pages and objects are left out; deeper blocks are skipped |
 | OFD XML part / picture or font file | 64 MB / 64 MB (fonts 32 MB) | an oversized `OFD.xml` or `Document.xml` fails the conversion; an oversized page is drawn blank with a note; an oversized picture, font or resource part is left out with a note |

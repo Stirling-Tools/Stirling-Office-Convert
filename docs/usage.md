@@ -434,6 +434,11 @@ COMMENTS, LASTSAVEDBY, REVNUM, TEMPLATE, NUMWORDS, NUMCHARS, EDITTIME, FILENAME,
 stored properties with its `\@` date picture and `\*` case switches: dates come from the saved metadata in UTC, never
 the clock, and FILENAME is `Options.displayName`.
 
+Hyperlinks on the cells of an Excel workbook (`.xlsx .xlsm .xltx .xltm`) become PDF links over the cell, or over the
+merged cell it belongs to: web and mail addresses are kept, and a link to another sheet jumps to the first page of
+that sheet. Links to files, to defined names and to hidden sheets are left out, and so are `HYPERLINK` formulas; the
+older and binary spreadsheet formats below do not carry their cell links over yet.
+
 Excel 97-2003 workbooks (`.xls`, `.xlt`, found by their content whatever the extension) are read with Apache POI
 HSSF and rewritten as a SpreadsheetML package that the XLSX renderer draws: cells with their cached values (formulas
 are never evaluated), styles and the workbook's colour palette, merged cells, row and column sizes, hidden rows and

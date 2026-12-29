@@ -90,6 +90,7 @@ public final class XlsxRenderer {
     private static void bookmark(RenderJob job, String sheet, int page) {
         if (sheet != null && page < job.pageCount()) {
             job.output().outline(sheet, 1, page, 0);
+            job.output().destination(CellLinks.destination(sheet), page, 0, 0);
         }
     }
 
