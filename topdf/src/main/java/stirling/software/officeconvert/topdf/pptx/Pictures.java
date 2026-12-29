@@ -2,13 +2,19 @@ package stirling.software.officeconvert.topdf.pptx;
 
 import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InterruptedIOException;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.BiFunction;
+
+import org.apache.pdfbox.cos.COSBase;
+import org.apache.pdfbox.cos.COSName;
+import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
 
 import stirling.software.officeconvert.topdf.RenderJob;
 import stirling.software.officeconvert.topdf.io.ActiveContent;
@@ -28,6 +34,8 @@ final class Pictures {
     private final Map<String, DecodedPicture> decoded = new HashMap<>();
 
     private final Set<String> failed = new HashSet<>();
+
+    private final Map<DecodedPicture, Boolean> solidMasks = new IdentityHashMap<>();
 
     Pictures(RenderJob job) {
         this.job = job;
@@ -133,6 +141,42 @@ final class Pictures {
         } catch (IOException | RuntimeException e) {
             failed.add(key);
             return picture(sourcePart, id);
+        }
+    }
+
+    // Finding out inflates the whole mask, so the answer is kept for every slide that shows the picture
+    boolean solidMask(DecodedPicture picture) {
+        return solidMasks.computeIfAbsent(picture, Pictures::readSolidMask);
+    }
+
+    // An alpha channel that is fully opaque everywhere, as many PNG screenshots carry
+    private static boolean readSolidMask(DecodedPicture picture) {
+        try {
+            PDImageXObject mask = picture.image().getSoftMask();
+            if (mask == null) {
+                return true;
+            }
+            COSBase filter = mask.getCOSObject().getDictionaryObject(COSName.FILTER);
+            long n = (long) mask.getWidth() * mask.getHeight();
+            if (mask.getBitsPerComponent() != 8 || n > 64_000_000L
+                    || filter != null && !COSName.FLATE_DECODE.equals(filter)) {
+                return false;
+            }
+            try (InputStream in = mask.getStream().createInputStream()) {
+                byte[] buf = new byte[65_536];
+                long seen = 0;
+                for (int k; (k = in.read(buf)) > 0; ) {
+                    for (int i = 0; i < k; i++) {
+                        if ((buf[i] & 0xFF) < 250) {
+                            return false;
+                        }
+                    }
+                    seen += k;
+                }
+                return seen >= n;
+            }
+        } catch (IOException | RuntimeException e) {
+            return false;
         }
     }
 

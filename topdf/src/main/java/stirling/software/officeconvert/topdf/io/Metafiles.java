@@ -29,7 +29,6 @@ import java.nio.ByteOrder;
 import java.text.AttributedCharacterIterator;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -492,7 +491,9 @@ final class Metafiles {
     // Bitmaps inside a metafile go through FlateImages too, a decoded JPEG as its own bytes, each one encoded once
     private static final class Bitmaps implements IPdfBoxGraphics2DImageEncoder {
 
-        private final Map<Image, PDImageXObject> done = new IdentityHashMap<>();
+        // Weak keys, so a drawn picture is not kept decoded until the whole slide or metafile is done; the images
+        // drawn here compare by identity, and one still in use is found again and never stored twice
+        private final Map<Image, PDImageXObject> done = new WeakHashMap<>();
 
         @Override
         public PDImageXObject encodeImage(PDDocument doc, PDPageContentStream stream, Image image,

@@ -3,19 +3,15 @@ package stirling.software.officeconvert.topdf.pptx;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Rectangle2D;
 import java.io.IOException;
-import java.io.InputStream;
 import java.util.Arrays;
 import java.util.HashMap;
-import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 
 import javax.xml.namespace.QName;
 
-import org.apache.pdfbox.cos.COSBase;
 import org.apache.pdfbox.cos.COSDictionary;
 import org.apache.pdfbox.cos.COSName;
-import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
 import org.apache.poi.ooxml.util.POIXMLUnits;
 import org.apache.poi.xslf.usermodel.XSLFPictureShape;
 import org.apache.poi.xslf.usermodel.XSLFSimpleShape;
@@ -45,8 +41,6 @@ final class PicturePainter {
     private final Deck deck;
 
     private final PdfCanvas canvas;
-
-    private final Map<DecodedPicture, Boolean> opaque = new IdentityHashMap<>();
 
     PicturePainter(Deck deck, PdfCanvas canvas) {
         this.deck = deck;
@@ -96,8 +90,9 @@ final class PicturePainter {
         if (picture == null && stroke == null) {
             return;
         }
-        Shadows.Shadow shadow = picture != null && opaque(picture, fill) ? Shadows.of(p) : null;
-        if (shadow != null) {
+        // Whether the picture is see-through is asked last, since the answer can take reading all of its mask
+        Shadows.Shadow shadow = picture == null ? null : Shadows.of(p);
+        if (shadow != null && opaque(picture, fill)) {
             Shadows.draw(deck, canvas, shadow, Shadows.silhouette(Geometry.outlines(p, box), true, stroke),
                     f.shapeTransform(), box);
         }
@@ -114,8 +109,8 @@ final class PicturePainter {
                     }
                 }
             }
-            if (picture != null && opaque(picture, fill)) {
-                reflection(p, pic, fill, space.relsPart(), box);
+            if (picture != null) {
+                reflection(p, pic, fill, picture, space.relsPart(), box);
             }
         } finally {
             canvas.restore();
@@ -123,15 +118,15 @@ final class PicturePainter {
     }
 
     // A reflection below the picture, mirrored about its bottom edge and fading out
-    private void reflection(XSLFPictureShape p, CTPicture pic, CTBlipFillProperties fill, String relsPart,
-            Rectangle2D box) throws IOException {
+    private void reflection(XSLFPictureShape p, CTPicture pic, CTBlipFillProperties fill, DecodedPicture picture,
+            String relsPart, Rectangle2D box) throws IOException {
         CTShapeProperties spPr = pic.getSpPr();
         Map<String, String> r = spPr != null && spPr.isSetEffectLst() ? reflectionOf(spPr.getEffectLst()) : null;
         if (r == null || fill.getBlip() == null || !fill.getBlip().isSetEmbed()) {
             return;
         }
         float sy = number(r, "sy", 100_000) / 100_000f;
-        if (sy >= 0) {
+        if (sy >= 0 || !opaque(picture, fill)) {
             return;
         }
         float stA = number(r, "stA", 100_000) / 100_000f;
@@ -290,38 +285,7 @@ final class PicturePainter {
         if (d.containsKey(COSName.MASK)) {
             return false;
         }
-        return !d.containsKey(COSName.SMASK) || opaque.computeIfAbsent(picture, PicturePainter::solidMask);
-    }
-
-    // An alpha channel that is fully opaque everywhere, as many PNG screenshots carry
-    private static boolean solidMask(DecodedPicture picture) {
-        try {
-            PDImageXObject mask = picture.image().getSoftMask();
-            if (mask == null) {
-                return true;
-            }
-            COSBase filter = mask.getCOSObject().getDictionaryObject(COSName.FILTER);
-            long n = (long) mask.getWidth() * mask.getHeight();
-            if (mask.getBitsPerComponent() != 8 || n > 64_000_000L
-                    || filter != null && !COSName.FLATE_DECODE.equals(filter)) {
-                return false;
-            }
-            try (InputStream in = mask.getStream().createInputStream()) {
-                byte[] buf = new byte[65_536];
-                long seen = 0;
-                for (int k; (k = in.read(buf)) > 0; ) {
-                    for (int i = 0; i < k; i++) {
-                        if ((buf[i] & 0xFF) < 250) {
-                            return false;
-                        }
-                    }
-                    seen += k;
-                }
-                return seen >= n;
-            }
-        } catch (IOException | RuntimeException e) {
-            return false;
-        }
+        return !d.containsKey(COSName.SMASK) || deck.pictures().solidMask(picture);
     }
 
     private static boolean rectangular(XSLFSimpleShape shape) {

@@ -4,15 +4,22 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Color;
+import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.file.Path;
 
+import javax.imageio.ImageIO;
+
 import org.apache.pdfbox.cos.COSName;
 import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.poi.sl.usermodel.PictureData.PictureType;
+import org.apache.poi.xslf.usermodel.XSLFPictureData;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import stirling.software.officeconvert.topdf.io.PictureDecoder;
 import stirling.software.officeconvert.topdf.testing.Fixtures;
 
 class PptxShadowTest {
@@ -104,12 +111,14 @@ class PptxShadowTest {
         return z.bytes();
     }
 
+    private static final String SHADOW_AND_REFLECTION = "<a:effectLst><a:outerShdw dist=\"114300\" dir=\"0\" "
+            + "algn=\"l\"><a:srgbClr val=\"000000\"><a:alpha val=\"50000\"/></a:srgbClr></a:outerShdw><a:reflection "
+            + "stA=\"50000\" endPos=\"50000\" dir=\"5400000\" sy=\"-100000\" algn=\"bl\" rotWithShape=\"0\"/>"
+            + "</a:effectLst>";
+
     @Test
     void picturesCastShadowsAndReflections() throws IOException {
-        String effects = "<a:effectLst><a:outerShdw dist=\"114300\" dir=\"0\" algn=\"l\"><a:srgbClr val=\"000000\">"
-                + "<a:alpha val=\"50000\"/></a:srgbClr></a:outerShdw><a:reflection stA=\"50000\" endPos=\"50000\" "
-                + "dir=\"5400000\" sy=\"-100000\" algn=\"bl\" rotWithShape=\"0\"/></a:effectLst>";
-        BufferedImage img = Decks.convert(dir, "picfx.pptx", picture(effects)).render(0, 72);
+        BufferedImage img = Decks.convert(dir, "picfx.pptx", picture(SHADOW_AND_REFLECTION)).render(0, 72);
         assertEquals(Color.RED.getRGB(), img.getRGB(150, 150));
         int shade = grey(img, 204, 150);
         assertTrue(shade > 100 && shade < 160, "shadow " + shade);
@@ -117,6 +126,69 @@ class PptxShadowTest {
         assertTrue(below.getRed() > 240 && below.getGreen() > 100 && below.getGreen() < 200, below.toString());
         assertTrue(grey(img, 150, 240) > grey(img, 150, 205));
         assertEquals(255, grey(img, 150, 256));
+    }
+
+    // A red picture, fully opaque on its right half and with the given alpha on its left half
+    private static byte[] red(int leftAlpha) throws IOException {
+        BufferedImage img = new BufferedImage(40, 40, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < 40; y++) {
+            for (int x = 0; x < 40; x++) {
+                img.setRGB(x, y, (x < 20 ? leftAlpha : 255) << 24 | 0xFF0000);
+            }
+        }
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ImageIO.write(img, "png", out);
+        return out.toByteArray();
+    }
+
+    private static boolean keepsItsAlphaChannel(byte[] png) throws IOException {
+        try (PDDocument d = new PDDocument()) {
+            return PictureDecoder.decode(d, png).image().getCOSObject().containsKey(COSName.SMASK);
+        }
+    }
+
+    // One picture shown on three slides, each time with a shadow and a reflection
+    private static byte[] onThreeSlides(byte[] png) {
+        Fixtures.Zip z = Fixtures.edit(Decks.deck(ppt -> {
+            XSLFPictureData data = ppt.addPicture(png, PictureType.PNG);
+            for (int i = 0; i < 3; i++) {
+                ppt.createSlide().createPicture(data).setAnchor(new Rectangle2D.Double(100, 100, 100, 100));
+            }
+        }));
+        for (int i = 1; i <= 3; i++) {
+            String part = "ppt/slides/slide" + i + ".xml";
+            z.put(part, z.text(part).replace("</p:spPr></p:pic>", SHADOW_AND_REFLECTION + "</p:spPr></p:pic>"));
+        }
+        return z.bytes();
+    }
+
+    @Test
+    void aPictureWithAnAlmostSolidAlphaChannelCastsItsShadowOnEverySlide() throws IOException {
+        byte[] png = red(252);
+        assertTrue(keepsItsAlphaChannel(png));
+        Decks.Converted c = Decks.convert(dir, "solid.pptx", onThreeSlides(png));
+        for (int page = 0; page < 3; page++) {
+            BufferedImage img = c.render(page, 72);
+            int shade = grey(img, 204, 150);
+            assertTrue(shade > 100 && shade < 160, "shadow " + shade + " on page " + page);
+            Color below = new Color(img.getRGB(175, 205));
+            assertTrue(below.getRed() > 240 && below.getGreen() > 100 && below.getGreen() < 200,
+                    below + " on page " + page);
+        }
+    }
+
+    @Test
+    void aSeeThroughPictureCastsNoShadowAndNoReflectionOnAnySlide() throws IOException {
+        byte[] png = red(0);
+        assertTrue(keepsItsAlphaChannel(png));
+        Decks.Converted c = Decks.convert(dir, "seethrough.pptx", onThreeSlides(png));
+        for (int page = 0; page < 3; page++) {
+            BufferedImage img = c.render(page, 72);
+            assertEquals(Color.RED.getRGB(), img.getRGB(175, 150), "picture on page " + page);
+            assertEquals(255, grey(img, 125, 150), "see-through half on page " + page);
+            assertEquals(255, grey(img, 204, 150), "shadow on page " + page);
+            assertEquals(255, grey(img, 175, 205), "reflection on page " + page);
+        }
     }
 
     @Test
