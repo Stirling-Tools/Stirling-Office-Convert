@@ -63,11 +63,14 @@ final class SheetXml {
 
     private final ColumnWidths widths;
 
+    private final char separator;
+
     private final StringBuilder buf = new StringBuilder(1 << 12);
 
-    SheetXml(Writer out, ColumnWidths widths) {
+    SheetXml(Writer out, ColumnWidths widths, char separator) {
         this.out = out;
         this.widths = widths;
+        this.separator = separator;
     }
 
     static void packageParts(ZipOutputStream zip, String sheetName) throws IOException {
@@ -134,7 +137,7 @@ final class SheetXml {
             if (field.isEmpty()) {
                 continue;
             }
-            CellValue v = CellValue.of(field);
+            CellValue v = CellValue.of(field, separator);
             int style = v.number() ? 1 : widths.overflows(v.text()) ? 2 : 0;
             buf.append("<c r=\"");
             column(c);

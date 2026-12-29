@@ -581,7 +581,13 @@ rewritten as a WordprocessingML package that the DOCX renderer draws; nothing pa
 Comma separated (`.csv`) and tab separated (`.tsv .tab`) tables print the way LibreOffice Calc prints a CSV: A4, no
 header, "Page n" below, no grid, Liberation Sans 10 pt, each column as wide as LibreOffice makes
 it (from its longest shown value), pages down then across. Fields follow RFC 4180 quoting, with LibreOffice's
-leniency for a stray or unclosed quote. Plain numbers (with thousands separators and exponents) are right aligned and
+leniency for a stray or unclosed quote. A `.csv` is split on commas unless it shows another separator. A first line
+`sep=;` (the line Excel reads as an instruction; bare or in quotes, naming any one visible character or a tab) sets
+the separator and is not printed. Without one, the first 64 rows decide: when commas do not split them into the same
+number of cells (two or more) but semicolons do, or else tabs do, with two values in at least one row, that character
+is the separator. In a semicolon separated table a value holding a comma, such as `1,50`, is shown as written
+(right aligned when it reads as a number), since the comma may be its decimal mark. `.tsv` and `.tab` files are
+always split on tabs. Plain numbers (with thousands separators and exponents) are right aligned and
 shown in LibreOffice's general format, valid ISO 8601 dates are right aligned as written, and everything else is text:
 formulas are never evaluated. Text wider than the page, or on several lines, wraps. A cell holds at most 32767
 characters, a row 16384 columns and a sheet 1048576 rows, and rows past the page limit are left out. The table is
@@ -1127,6 +1133,9 @@ further; the JDK default is 240 MB.
   JPEG 2000 when that is smaller at no lower quality, and where the optimizer would re-encode a JPEG 2000 photograph
   as JPEG it keeps it as JPEG 2000 instead when that is smaller at no lower quality. The MQ arithmetic coder moved from the line-art module to
   `stirling.software.officeconvert.mq.MqEncoder` in the core library, where JBIG2 and JPEG 2000 share it.
+- A `.csv` separated by semicolons or tabs now splits into columns, and a first line `sep=;` names the separator
+  and is no longer printed. Such files used to be split on commas only, which left one wide column or cut rows at
+  decimal commas. A file without that line whose rows hold a steady number of commas converts exactly as before.
 
 ### 0.2.0
 
