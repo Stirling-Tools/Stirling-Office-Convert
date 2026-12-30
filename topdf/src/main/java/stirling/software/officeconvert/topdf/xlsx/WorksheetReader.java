@@ -124,22 +124,37 @@ final class WorksheetReader {
     }
 
     // The encoding, the root's start tag, which declares the prefixes, and then everything from sheetData on
-    private static InputStream fromData(InputStream in) throws IOException {
+    static InputStream fromData(InputStream in) throws IOException {
+        InputStream found = null;
+        try {
+            found = data(in);
+        } finally {
+            if (found == null) {
+                in.close();
+            }
+        }
+        return found == null ? InputStream.nullInputStream() : found;
+    }
+
+    private static InputStream data(InputStream in) throws IOException {
         Bytes head = new Bytes();
         int root = -1;
         int at = 0;
+        int seen = 0;
         while (true) {
             int open = head.indexOf((byte) '<', at);
-            int next = open < 0 ? -1 : head.past(open);
+            int next = open < 0 ? -1 : head.past(open, seen);
             if (next < 0) {
                 at = open < 0 ? head.size : open;
+                // The end can straddle two reads by up to two bytes
+                seen = open < 0 || head.size - open < Bytes.SHORTEST ? 0 : head.size - 2;
                 if (head.size > MAX_HEAD || !head.fill(in)) {
-                    return InputStream.nullInputStream();
+                    return null;
                 }
                 continue;
             }
             if (head.startsWith(open, "<!DOCTYPE")) {
-                return InputStream.nullInputStream();
+                return null;
             }
             at = next;
             if (!Character.isLetter(head.data[open + 1]) && head.data[open + 1] != '_') {
@@ -151,7 +166,7 @@ final class WorksheetReader {
                 Bytes start = new Bytes();
                 byte[] encoding = encoding(head);
                 start.write(encoding, 0, encoding.length);
-                start.write(head.data, root, head.past(root) - root);
+                start.write(head.data, root, head.past(root, 0) - root);
                 start.write(head.data, open, head.size - open);
                 return new SequenceInputStream(new ByteArrayInputStream(start.array()), in);
             }
@@ -430,6 +445,9 @@ final class WorksheetReader {
 
     private static final class Bytes {
 
+        // Of the bytes that open one, enough to tell a comment, CDATA and an instruction from a tag
+        static final int SHORTEST = 9;
+
         byte[] data = new byte[CHUNK];
 
         int size;
@@ -476,16 +494,20 @@ final class WorksheetReader {
             return -1;
         }
 
-        // The end of the tag, comment, CDATA or instruction that opens there; -1 when it is not all read yet
-        int past(int open) {
+        // The end of the tag, comment, CDATA or instruction that opens there; -1 when it is not all read yet. A tag
+        // that is cut short ends where the next one opens. Nothing ends before seen.
+        int past(int open, int seen) {
             String end = startsWith(open, "<!--") ? "-->" : startsWith(open, "<![CDATA[") ? "]]>"
                     : startsWith(open, "<?") ? "?>" : ">";
-            if (size - open < 9) {
+            if (size - open < SHORTEST) {
                 return -1;
             }
-            for (int i = open + (end.length() == 3 ? 4 : 1); i + end.length() <= size; i++) {
+            for (int i = Math.max(open + (end.length() == 3 ? 4 : 1), seen); i + end.length() <= size; i++) {
                 if (startsWith(i, end)) {
                     return i + end.length();
+                }
+                if (end.length() == 1 && data[i] == '<') {
+                    return i;
                 }
             }
             return -1;

@@ -278,6 +278,9 @@ class DamagedPartsTest {
         Converted c = convert("decoy.xlsx", z.bytes());
         assertTrue(c.text.contains("second sheet") && !c.text.contains("decoy"), c.text);
         z = Fixtures.edit(whole);
+        z.put(sheet, z.text(sheet).replace("<sheetData>", "<cols<sheetData>"));
+        assertTrue(convert("cut.xlsx", z.bytes()).text.contains("second sheet"), "a tag cut short before the data");
+        z = Fixtures.edit(whole);
         z.put(sheet, z.text(sheet).replaceFirst("<worksheet", "\u0001<!DOCTYPE worksheet><worksheet"));
         assertFalse(convert("both.xlsx", z.bytes()).text.contains("second sheet"), "a DOCTYPE stays refused");
     }
