@@ -1,5 +1,6 @@
 package stirling.software.officeconvert.topdf.ooo1;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayInputStream;
@@ -152,6 +153,27 @@ class Ooo1Test {
                 images++;
             }
             assertTrue(images > 0, "picture dropped");
+        }
+    }
+
+    @Test
+    void documentPropertiesReachThePdf() throws IOException {
+        String meta = "<?xml version=\"1.0\"?>" + DOCTYPE.replace("document-content", "document-meta")
+                + "<office:document-meta xmlns:office=\"http://openoffice.org/2000/office\" xmlns:meta=\"http://"
+                + "openoffice.org/2000/meta\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><office:meta><dc:title>"
+                + "Old letter</dc:title><meta:initial-creator>Ada Author</meta:initial-creator><dc:subject>Post"
+                + "</dc:subject><meta:keywords><meta:keyword>mail</meta:keyword><meta:keyword>paper</meta:keyword>"
+                + "</meta:keywords><dc:language>de-DE</dc:language></office:meta></office:document-meta>";
+        Path in = Files.write(dir.resolve("props.sxw"), zip("application/vnd.sun.xml.writer", writer(), styles(),
+                Map.of("meta.xml", meta.getBytes(StandardCharsets.UTF_8))));
+        Path out = dir.resolve("props.pdf");
+        OfficeToPdf.convert(in, out);
+        try (PDDocument d = Loader.loadPDF(out.toFile())) {
+            assertEquals("Old letter", d.getDocumentInformation().getTitle());
+            assertEquals("Ada Author", d.getDocumentInformation().getAuthor());
+            assertEquals("Post", d.getDocumentInformation().getSubject());
+            assertEquals("mail, paper", d.getDocumentInformation().getKeywords());
+            assertEquals("de-DE", d.getDocumentCatalog().getLanguage());
         }
     }
 }

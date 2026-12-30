@@ -1,7 +1,9 @@
 package stirling.software.officeconvert.topdf.odf;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.Closeable;
+import java.io.EOFException;
 import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -14,6 +16,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipException;
 
 import javax.xml.stream.XMLStreamConstants;
 import javax.xml.stream.XMLStreamException;
@@ -71,6 +74,8 @@ public final class OdfDocument implements Closeable {
 
     private boolean damaged;
 
+    private boolean manifestLost;
+
     private boolean truncated;
 
     private Element meta;
@@ -110,18 +115,25 @@ public final class OdfDocument implements Closeable {
     Element meta() {
         if (!metaRead) {
             metaRead = true;
+            boolean wasDamaged = damaged;
             try {
                 Element root = zip == null ? content : xml("meta.xml", false);
                 meta = Dom.kid(root, Ns.OFFICE, "meta");
             } catch (IOException | RuntimeException e) {
                 meta = null;
             }
+            // Every document reads its properties, and a cut-short meta.xml loses none of the pages
+            damaged = wasDamaged;
         }
         return meta;
     }
 
     boolean damaged() {
         return damaged;
+    }
+
+    boolean manifestLost() {
+        return manifestLost;
     }
 
     void truncated() {
@@ -245,7 +257,7 @@ public final class OdfDocument implements Closeable {
             checkInflation(map.values());
             OdfDocument probe = new OdfDocument(kind, z, null, null, null, 0);
             probe.entries.putAll(map);
-            probe.crypt = OdfEncryption.read(probe.bytes("META-INF/manifest.xml", 16L << 20), password);
+            probe.crypt = OdfEncryption.read(probe.manifest(), password);
             if (probe.crypt != null && unwrapped) {
                 throw new IOException("The document is encrypted more than once, which no office suite does");
             }
@@ -264,6 +276,7 @@ public final class OdfDocument implements Closeable {
             doc.budget = probe.budget;
             doc.dense = probe.dense;
             doc.damaged = probe.damaged;
+            doc.manifestLost = probe.manifestLost;
             return doc;
         } catch (IOException | RuntimeException e) {
             z.close();
@@ -343,12 +356,30 @@ public final class OdfDocument implements Closeable {
         return max + (max >> 8) + 4096;
     }
 
+    // Only encryption is read from the manifest, so one whose zip data is damaged is passed over
+    private byte[] manifest() throws IOException {
+        try {
+            return bytes("META-INF/manifest.xml", 16L << 20);
+        } catch (ZipException | EOFException e) {
+            OfficeZip.checkNotInterrupted();
+            manifestLost = true;
+            return null;
+        }
+    }
+
     private Element xml(String name, boolean required) throws IOException {
         byte[] data;
+        IOException cut = null;
         try {
             data = bytes(name, MAX_XML_BYTES);
         } catch (OfficeZip.Oversized | Passwords.Refused e) {
             throw e;
+        } catch (ZipException | EOFException e) {
+            if (!required) {
+                return null;
+            }
+            cut = e;
+            data = upToTheDamage(name);
         } catch (IOException e) {
             if (required) {
                 throw e;
@@ -380,11 +411,35 @@ public final class OdfDocument implements Closeable {
                 return SecureXml.parse(new ByteArrayInputStream(salvaged), "/" + name, XmlElements.documentElements())
                         .getDocumentElement();
             }
+            if (cut != null) {
+                throw new IOException("The document is damaged: " + name + " cannot be read", cut);
+            }
             if (required || SecureXml.refusedDoctype(e)) {
                 throw new IOException("The document is damaged: " + name + " is not well-formed XML", e);
             }
             return null;
         }
+    }
+
+    // What inflates before the zip data of a part breaks; read in small steps, as a failing read gives back nothing
+    private byte[] upToTheDamage(String name) throws IOException {
+        ZipEntry e = entries.get(name);
+        ByteArrayOutputStream kept = new ByteArrayOutputStream();
+        try (InputStream in = crypt != null && crypt.sealed(name) ? decrypted(name, e, MAX_XML_BYTES)
+                : new Inflation(zip.open(e, MAX_XML_BYTES), e)) {
+            byte[] step = new byte[256];
+            for (int n; kept.size() <= budget && (n = in.read(step)) > 0;) {
+                kept.write(step, 0, n);
+            }
+        } catch (ZipException | EOFException damage) {
+            OfficeZip.checkNotInterrupted();
+        }
+        if (kept.size() > budget) {
+            throw new OfficeZip.Oversized("The document is too large: over " + (MAX_TOTAL_BYTES >> 20)
+                    + " MB uncompressed");
+        }
+        budget -= kept.size();
+        return kept.toByteArray();
     }
 
     private static byte[] withPrefixes(byte[] data, IOException e) {
