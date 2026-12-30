@@ -304,6 +304,22 @@ class FastPicturesTest {
     }
 
     @Test
+    void aColourKeyBehindManyChunksIsStillSeen() throws Exception {
+        byte[] png = grayPng(64, 40, 2, -1);
+        int idat = find(png, "IDAT");
+        ByteArrayOutputStream keyed = new ByteArrayOutputStream();
+        keyed.write(png, 0, idat);
+        for (int n = 0; n < 100_001; n++) {
+            chunk(keyed, "teSt", new byte[0]);
+        }
+        chunk(keyed, "tRNS", new byte[] {0, 1});
+        keyed.write(png, idat, png.length - idat);
+        try (PDDocument doc = new PDDocument()) {
+            assertNull(PngStream.encode(doc, keyed.toByteArray()));
+        }
+    }
+
+    @Test
     void readsJpegFramesWithoutADecoder() throws Exception {
         BufferedImage photo = noisy(BufferedImage.TYPE_3BYTE_BGR, 123, 45, false);
         byte[] baseline = jpeg(photo, false);

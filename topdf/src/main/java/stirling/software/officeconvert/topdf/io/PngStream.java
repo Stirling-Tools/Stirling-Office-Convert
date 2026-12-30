@@ -197,7 +197,7 @@ final class PngStream {
     private static byte[][] tables(byte[] png) {
         byte[][] found = new byte[2][];
         long at = 8;
-        for (int n = 0; at + 8 <= png.length && n < 100_000; n++) {
+        while (at + 8 <= png.length) {
             int i = (int) at;
             long length = be32(png, i) & 0xFFFFFFFFL;
             if (chunk(png, i + 4, "IDAT") || chunk(png, i + 4, "IEND")) {
