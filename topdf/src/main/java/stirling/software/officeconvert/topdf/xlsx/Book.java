@@ -3,6 +3,7 @@ package stirling.software.officeconvert.topdf.xlsx;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.TreeMap;
 
 import org.apache.poi.xssf.model.StylesTable;
 
@@ -33,6 +34,8 @@ final class Book {
     private final Map<String, DecodedPicture> pictures = new HashMap<>();
 
     private int pictureFailures;
+
+    private Map<String, String> printedSheets;
 
     Book(RenderJob job, WorkbookModel workbook) {
         this.job = job;
@@ -90,6 +93,19 @@ final class Book {
 
     PrintMetrics metrics() {
         return metrics;
+    }
+
+    // The sheet of that name as the workbook writes it, whatever the case asked for; null when it is not printed
+    String printedSheet(String name) {
+        if (printedSheets == null) {
+            printedSheets = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+            for (WorkbookModel.SheetRef ref : workbook.sheets) {
+                if (ref.visible() && ref.name() != null) {
+                    printedSheets.putIfAbsent(ref.name(), ref.name());
+                }
+            }
+        }
+        return printedSheets.get(name);
     }
 
     DecodedPicture picture(String part) {
