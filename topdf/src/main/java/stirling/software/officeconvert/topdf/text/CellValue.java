@@ -16,6 +16,8 @@ record CellValue(String text, boolean number) {
     private static final Pattern DATE = Pattern.compile(
             "(\\d{4})-(\\d{2})-(\\d{2})(?:T([01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?)?");
 
+    private static final Pattern DECIMAL_COMMA = Pattern.compile("[+-]?(?:\\d{1,3}(?:\\.\\d{3})+|\\d+),\\d+");
+
     private static final double EXACT_INTEGERS = 9007199254740992.0;
 
     private static final MathContext DIGITS = new MathContext(15, RoundingMode.HALF_UP);
@@ -34,6 +36,16 @@ record CellValue(String text, boolean number) {
         return new CellValue(field, false);
     }
 
+    // Beside semicolons a comma may be the decimal mark, so a value holding one is shown as written
+    static CellValue of(String field, char separator) {
+        if (separator != ';' || field.indexOf(',') < 0) {
+            return of(field);
+        }
+        String t = trimSpaces(field);
+        boolean number = t.length() <= 400 && (NUMBER.matcher(t).matches() || DECIMAL_COMMA.matcher(t).matches());
+        return number ? new CellValue(t, true) : new CellValue(field, false);
+    }
+
     static String general(double v) {
         if (v == 0) {
             return "0";
@@ -42,7 +54,10 @@ record CellValue(String text, boolean number) {
         if (a < EXACT_INTEGERS && v == Math.rint(v)) {
             return Long.toString((long) v);
         }
-        BigDecimal r = new BigDecimal(v).round(DIGITS);
+        // A shortest form of 15 digits or fewer equals the exact value rounded to 15, at a fraction of the cost.
+        // Not so below the normal range, where doubles are too far apart for the short form to say enough.
+        BigDecimal s = BigDecimal.valueOf(v);
+        BigDecimal r = a >= Double.MIN_NORMAL && s.precision() <= 15 ? s : new BigDecimal(v).round(DIGITS);
         int exponent = r.precision() - r.scale() - 1;
         if (a >= 1e15 || exponent < -9) {
             return scientific(r, exponent);

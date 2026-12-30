@@ -32,11 +32,23 @@ public final class CsvPackage {
 
     public static Converted write(Path source, OutputStream out, char separator, String sheetName, int maxPages,
             FontLibrary fonts) throws IOException {
+        return write(source, out, separator, false, sheetName, maxPages, fonts);
+    }
+
+    // A .csv may name its separator in a sep= line or show it in its first rows; a comma is the default
+    public static Converted write(Path source, OutputStream out, String sheetName, int maxPages, FontLibrary fonts)
+            throws IOException {
+        return write(source, out, ',', true, sheetName, maxPages, fonts);
+    }
+
+    private static Converted write(Path source, OutputStream out, char separator, boolean detect, String sheetName,
+            int maxPages, FontLibrary fonts) throws IOException {
         Objects.requireNonNull(source, "source");
         Objects.requireNonNull(out, "out");
         Objects.requireNonNull(fonts, "fonts");
         TextEncoding encoding = TextEncoding.detect(source);
-        Scan scan = scan(source, encoding, separator, new ColumnWidths(fonts));
+        CsvDialect dialect = detect ? CsvDialect.detect(source, encoding) : new CsvDialect(separator, false);
+        Scan scan = scan(source, encoding, dialect, new ColumnWidths(fonts));
         int bands = SheetXml.bands(scan.widths());
         int rows = scan.rows();
         boolean cutAtPages = false;
@@ -52,9 +64,9 @@ public final class CsvPackage {
         SheetXml.packageParts(zip, sheetName == null || sheetName.isBlank() ? "Sheet1" : sheetName);
         try (Reader in = encoding.open(source)) {
             Writer w = Parts.open(zip, "xl/worksheets/sheet1.xml");
-            SheetXml sheet = new SheetXml(w, scan.widths());
+            SheetXml sheet = new SheetXml(w, scan.widths(), dialect.separator());
             sheet.start();
-            CsvReader csv = new CsvReader(in, separator);
+            CsvReader csv = dialect.open(in);
             List<String> row = new ArrayList<>();
             for (int r = 0; r < rows && csv.next(row); r++) {
                 if ((r & 0xFFF) == 0 && Thread.currentThread().isInterrupted()) {
@@ -82,13 +94,13 @@ public final class CsvPackage {
         return new Converted(warnings, cutAtPages || scan.more() || scan.clipped());
     }
 
-    private static Scan scan(Path source, TextEncoding encoding, char separator, ColumnWidths widths)
+    private static Scan scan(Path source, TextEncoding encoding, CsvDialect dialect, ColumnWidths widths)
             throws IOException {
         int rows = 0;
         boolean more = false;
         boolean clipped;
         try (Reader in = encoding.open(source)) {
-            CsvReader csv = new CsvReader(in, separator);
+            CsvReader csv = dialect.open(in);
             List<String> row = new ArrayList<>();
             while (csv.next(row)) {
                 if (rows == MAX_ROWS) {
@@ -99,7 +111,7 @@ public final class CsvPackage {
                     throw new InterruptedIOException("Interrupted while reading the table");
                 }
                 for (int c = 0; c < row.size(); c++) {
-                    widths.add(c, CellValue.of(row.get(c)).text());
+                    widths.add(c, CellValue.of(row.get(c), dialect.separator()).text());
                 }
                 rows++;
             }

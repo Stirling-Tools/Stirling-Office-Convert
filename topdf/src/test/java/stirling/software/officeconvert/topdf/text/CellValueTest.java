@@ -4,6 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.math.BigDecimal;
+import java.math.MathContext;
+import java.math.RoundingMode;
+import java.util.SplittableRandom;
+
 import org.junit.jupiter.api.Test;
 
 class CellValueTest {
@@ -55,6 +60,64 @@ class CellValueTest {
     }
 
     @Test
+    void numbersTooSmallForFifteenDigitsKeepTheirExactValue() {
+        assertEquals("4.94065645841247E-324", shown("4.9e-324"));
+        assertEquals("9.99988867182683E-321", shown("1e-320"));
+        assertEquals("9.99999999999997E-311", shown("1e-310"));
+        assertEquals("2.2250738585072E-308", shown("2.2250738585072014e-308"));
+        assertEquals("1E-300", shown("1e-300"));
+    }
+
+    @Test
+    void numbersEitherSideOfAPowerOfTenRoundTheSameWay() {
+        assertEquals("1", shown("0.9999999999999999"));
+        assertEquals("0.999999999999999", shown("0.999999999999999"));
+        assertEquals("1", shown("1.0000000000000002"));
+        assertEquals("1.00000000000001", shown("1.00000000000001"));
+        assertEquals("1E-10", shown("9.999999999999999e-11"));
+        assertEquals("0.000000001", shown("9.999999999999999e-10"));
+        assertEquals("9.99999999999999E-10", shown("9.99999999999999e-10"));
+        assertEquals("1.79769313486232E+308", shown("1.7976931348623157e308"));
+    }
+
+    @Test
+    void theShortFormMatchesTheExactValueRoundedToFifteenDigits() {
+        SplittableRandom random = new SplittableRandom(15);
+        for (int i = 0; i < 50_000; i++) {
+            sameAsExact(Double.longBitsToDouble(random.nextLong()));
+            sameAsExact(Double.longBitsToDouble(random.nextLong() >>> (12 + random.nextInt(52))));
+            sameAsExact((random.nextLong() >> random.nextInt(64)) / Math.pow(10, random.nextInt(19)));
+            long digits = (long) Math.pow(10, 14 + random.nextInt(3)) * (1 + random.nextInt(9));
+            sameAsExact(Double.parseDouble((digits + random.nextInt(-3, 4)) + "E" + random.nextInt(-330, 300)));
+        }
+        for (int k = -323; k <= 308; k++) {
+            double up = Double.parseDouble("1E" + k);
+            double down = up;
+            for (int i = 0; i < 20; i++) {
+                sameAsExact(up);
+                sameAsExact(-down);
+                up = Math.nextUp(up);
+                down = Math.nextDown(down);
+            }
+        }
+    }
+
+    private static final MathContext FIFTEEN = new MathContext(15, RoundingMode.HALF_UP);
+
+    // The slow way: the binary value written out in full, then rounded
+    private static void sameAsExact(double v) {
+        if (!Double.isFinite(v) || v == Math.rint(v) && Math.abs(v) < 9007199254740992.0) {
+            return;
+        }
+        BigDecimal exact = new BigDecimal(v).round(FIFTEEN);
+        String shown = CellValue.general(v);
+        int e = shown.indexOf('E');
+        BigDecimal parsed = e < 0 ? new BigDecimal(shown)
+                : new BigDecimal(shown.substring(0, e)).scaleByPowerOfTen(Integer.parseInt(shown.substring(e + 1)));
+        assertEquals(0, exact.compareTo(parsed), () -> Double.toString(v) + " shown as " + shown);
+    }
+
+    @Test
     void anythingElseStaysText() {
         for (String s : new String[] {"1,00", "1,2345", "-1,5", "1 000", "1e", "e5", "1.2.3", "--5", "$12.50", "45%",
                 "(12)", "TRUE", "inf", "NaN", "0x1F", "1/2", "1e309", "=1+2", "+1+1", "@cmd", "03/04/2021", "14:05"}) {
@@ -70,5 +133,18 @@ class CellValueTest {
                 "2026-09-30 14:05:00", "2026-09-30T25:00:00", "0000-01-01"}) {
             text(s);
         }
+    }
+
+    @Test
+    void besideSemicolonsAValueWithACommaIsShownAsWritten() {
+        for (String f : new String[] {"1,50", "0,125", "1.234,56", "-12,5", "1,234,567", "1,234.5"}) {
+            assertEquals(new CellValue(f, true), CellValue.of(f, ';'), f);
+        }
+        assertEquals(new CellValue("1,5", true), CellValue.of(" 1,5 ", ';'));
+        assertEquals(new CellValue("Doe, John", false), CellValue.of("Doe, John", ';'));
+        assertEquals(new CellValue("1,2,3", false), CellValue.of("1,2,3", ';'));
+        assertEquals(new CellValue("2.5", true), CellValue.of("2.50", ';'));
+        assertEquals(new CellValue("1234", true), CellValue.of("1,234", ','));
+        assertEquals(new CellValue("1234", true), CellValue.of("1,234", '\t'));
     }
 }

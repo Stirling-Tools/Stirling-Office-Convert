@@ -110,6 +110,16 @@ class TextToPdfTest {
         assertFalse(p.text().contains("leftright"), p.text());
     }
 
+    @Test
+    void aCsvSeparatedBySemicolonsSplitsIntoColumnsAndHidesItsSepLine() throws IOException {
+        Pdf named = convert("named.csv", "sep=;\nitem;amount\nrent;12,5\n");
+        assertTrue(named.text().contains("rent") && named.text().contains("12,5"), named.text());
+        assertFalse(named.text().contains("sep=") || named.text().contains("item;amount"), named.text());
+        Pdf found = stream(OfficeToPdf.Format.CSV, "item;amount\nrent;12,5\n".getBytes(StandardCharsets.UTF_8),
+                OfficeToPdf.Options.defaults());
+        assertTrue(found.text().contains("12,5") && !found.text().contains("rent;12"), found.text());
+    }
+
     Pdf stream(OfficeToPdf.Format format, byte[] content, OfficeToPdf.Options options) throws IOException {
         java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
         OfficeToPdf.Result r = OfficeToPdf.convert(new java.io.ByteArrayInputStream(content), format, out, options);

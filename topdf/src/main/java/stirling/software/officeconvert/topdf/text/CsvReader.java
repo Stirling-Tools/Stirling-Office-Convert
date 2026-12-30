@@ -31,6 +31,8 @@ final class CsvReader {
 
     private boolean ended;
 
+    private boolean openQuote;
+
     CsvReader(Reader in, char sep) {
         this.in = new BufferedReader(in, 1 << 16);
         this.sep = sep;
@@ -38,6 +40,11 @@ final class CsvReader {
 
     boolean clipped() {
         return clipped;
+    }
+
+    // True once a quoted field ran to the end of the text without its closing quote
+    boolean openQuote() {
+        return openQuote;
     }
 
     boolean next(List<String> row) throws IOException {
@@ -126,6 +133,7 @@ final class CsvReader {
         while (true) {
             int c = in.read();
             if (c == EOF || ++seen > MAX_QUOTED_CHARS) {
+                openQuote |= c == EOF;
                 return UNCLOSED;
             }
             if (c == '\n' && afterCr) {

@@ -39,13 +39,34 @@ class CsvPackageTest {
         Path in = Files.write(dir.resolve(name), csv);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         Converted o = CsvPackage.write(in, out, sep, "Report", maxPages, FontLibrary.system());
+        return new Pkg(parts(out.toByteArray()), o);
+    }
+
+    static Map<String, String> parts(byte[] pkg) throws IOException {
         Map<String, String> parts = new HashMap<>();
-        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(out.toByteArray()))) {
+        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(pkg))) {
             for (ZipEntry e; (e = zip.getNextEntry()) != null; ) {
                 parts.put(e.getName(), new String(zip.readAllBytes(), StandardCharsets.UTF_8));
             }
         }
-        return new Pkg(parts, o);
+        return parts;
+    }
+
+    Pkg sniffed(String csv) throws IOException {
+        Path in = Files.write(dir.resolve("s.csv"), csv.getBytes(StandardCharsets.UTF_8));
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        Converted o = CsvPackage.write(in, out, "Report", 0, FontLibrary.system());
+        return new Pkg(parts(out.toByteArray()), o);
+    }
+
+    static List<String> cells(String sheet) {
+        List<String> cells = new ArrayList<>();
+        Matcher m = Pattern.compile("<c r=\"([A-Z]+\\d+)\"[^>]*><is><t xml:space=\"preserve\">(.*?)</t>")
+                .matcher(sheet);
+        while (m.find()) {
+            cells.add(m.group(1) + "=" + m.group(2));
+        }
+        return cells;
     }
 
     Pkg convert(String csv) throws IOException {
@@ -139,6 +160,52 @@ class CsvPackageTest {
         assertTrue(s.contains(">a,b<") && s.contains(">c<"), s);
         String w = convert("w.csv", "caf\u00e9,\u20ac\n".getBytes(TextEncoding.WINDOWS_1252), ',', 0).sheet();
         assertTrue(w.contains(">caf\u00e9<") && w.contains(">\u20ac<"), w);
+    }
+
+    @Test
+    void aSemicolonSeparatedCsvSplitsOnSemicolonsAndShowsValuesWithACommaAsWritten() throws IOException {
+        String s = sniffed("Name;City;Amount\nAnna;Berlin;1,50\nBob;\"Paris; France\";0,125\n").sheet();
+        assertEquals(List.of("A1=Name", "B1=City", "C1=Amount", "A2=Anna", "B2=Berlin", "C2=1,50", "A3=Bob",
+                "B3=Paris; France", "C3=0,125"), cells(s));
+        assertTrue(s.contains("<c r=\"C2\" s=\"1\"") && s.contains("<c r=\"C3\" s=\"1\""), s);
+        assertEquals(3, widths(s).size());
+    }
+
+    @Test
+    void aSepLineNamesTheSeparatorAndIsNotPrinted() throws IOException {
+        assertEquals(List.of("A1=a", "B1=b,c"), cells(sniffed("sep=;\na;b,c\n").sheet()));
+        assertEquals(List.of("A1=x", "B1=y;z", "A2=1", "B2=2"),
+                cells(sniffed("\"SEP=|\"\r\nx|y;z\r\n1|2\r\n").sheet()));
+        assertEquals(List.of("A1=a;b", "B1=c;d"), cells(sniffed("sep=,\na;b,c;d\n").sheet()));
+        assertEquals(List.of("A1=a", "B1=b"), cells(sniffed("sep=\t\na\tb\n").sheet()));
+        assertEquals(List.of("A1=a", "B1=b"), cells(sniffed("\uFEFFsep=;\na;b\n").sheet()));
+        assertEquals(List.of("A1=sep=;", "A2=a;b", "B2=c"),
+                cells(convert("t.tsv", "sep=;\na;b\tc\n".getBytes(StandardCharsets.UTF_8), '\t', 0).sheet()));
+    }
+
+    @Test
+    void aTabSeparatedCsvSplitsOnTabs() throws IOException {
+        assertEquals(List.of("A1=Name", "B1=Address", "A2=Bob", "B2=1 Main St, Springfield", "A3=Eve", "B3=2 Side Rd"),
+                cells(sniffed("Name\tAddress\nBob\t1 Main St, Springfield\nEve\t2 Side Rd\n").sheet()));
+    }
+
+    @Test
+    void aCsvWithSteadyCommasOrNoClearSeparatorIsSplitOnCommasAsBefore() throws IOException {
+        String[] kept = {"name,qty\nwidget,1.50\n\"a <b> & c\",x\n", "id,note\n1,\"a;b\"\n2,\"c;d\"\n",
+            "id,note\n1,a;b\n2,c\n", "a;b,c\nd;e,f\n", "a;b;c\n", "x;y\nplain\n", "x;y\n1,2;3;4\n",
+            "call(a, b);\nrun();\nstop(1, 2, 3);\n", "\ta,b\n\tc\n", "sep=;;\na;b\n", "sep= \na b\n", "1,234\n5\n",
+            ""};
+        for (String csv : kept) {
+            assertEquals(convert(csv).sheet(), sniffed(csv).sheet(), csv);
+        }
+    }
+
+    @Test
+    void theSeparatorComesFromTheFirstRowsOfALongFile() throws IOException {
+        String s = sniffed("id;amount\n" + "7;1,5\n".repeat(30_000) + "ragged\n").sheet();
+        assertEquals(30_002, Pattern.compile("<row ").matcher(s).results().count());
+        assertTrue(s.contains("<c r=\"B30001\" s=\"1\" t=\"inlineStr\"><is><t xml:space=\"preserve\">1,5</t>"));
+        assertFalse(s.contains(">7;1,5<"), "no row is left unsplit");
     }
 
     @Test
