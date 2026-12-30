@@ -1,6 +1,5 @@
 package stirling.software.officeconvert.topdf.html;
 
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
@@ -16,7 +15,6 @@ import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.function.Predicate;
 
-import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 
@@ -217,7 +215,7 @@ public final class HtmlDocument {
             Map<String, Integer> targetPages) throws IOException {
         // One bulk read: the parser's small reads are slow on network and container file systems
         byte[] bytes = Files.readAllBytes(source);
-        Document doc = Jsoup.parse(new ByteArrayInputStream(bytes), null, "");
+        Document doc = HtmlEncoding.parse(bytes);
         for (Element image : doc.select("input[type=image]")) {
             image.tagName("img");
             image.attributes().userData(Cascade.IMAGE_INPUT, Boolean.TRUE);

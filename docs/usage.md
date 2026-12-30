@@ -663,7 +663,11 @@ presentational attributes over a browser's defaults, with the cascade as Chrome 
 queries are answered for print at the page's text width, `!important`, custom properties (`var()`), `calc()`,
 `min()`, `max()`, `clamp()`, `rem`, `hsl()` and alpha colours. Flex rows and grids become columns side by side
 (short items share a line); absolute positions and visually hidden text (screen-reader-only, off-page, closed
-`<details>`) are left out. Nothing is fetched and no script runs: linked style sheets, `@import`, `@font-face`,
+`<details>`) are left out. The encoding is the one a browser takes: a byte order mark, else the page's `<meta>` or XML
+declaration, with the old labels read as their Windows supersets (`iso-8859-1` and `us-ascii` as Windows-1252,
+`iso-8859-9` as Windows-1254, `gb2312` as GB18030, `shift_jis`, `euc-kr` and `big5` as code pages 932, 949 and 950); a
+page that names none, or names UTF-16 without being UTF-16, is UTF-8, or Windows-1252 when most of its bytes above
+ASCII are not UTF-8. Nothing is fetched and no script runs: linked style sheets, `@import`, `@font-face`,
 `url()` and pictures on the web or on disk are left out with a warning, and only pictures inside the file are drawn
 (PNG, JPEG, GIF, BMP, WebP and SVG; AVIF is not). A `.zip` of a page is refused unless
 `Options.allowPackages(true)` (`--allow-packages`) is given; then the page it holds (the shallowest `index.html`, else the
