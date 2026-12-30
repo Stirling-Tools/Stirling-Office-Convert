@@ -21,8 +21,10 @@ import org.apache.poi.xslf.usermodel.XSLFAutoShape;
 import org.apache.poi.xslf.usermodel.XSLFHyperlink;
 import org.apache.poi.xslf.usermodel.XSLFSlide;
 import org.apache.poi.xslf.usermodel.XSLFTextBox;
+import org.apache.xmlbeans.XmlCursor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.openxmlformats.schemas.presentationml.x2006.main.CTShape;
 
 class PptxSlideLinksTest {
 
@@ -95,6 +97,29 @@ class PptxSlideLinksTest {
                 assertEquals("", link(d, 0, row), "row " + row);
             }
             assertEquals("page 2", link(d, 0, 5));
+        }
+    }
+
+    @Test
+    void rightToLeftAndBentTextKeepsItsLinks() throws IOException {
+        byte[] pptx = Decks.deck(ppt -> {
+            XSLFSlide one = ppt.createSlide();
+            XSLFSlide two = ppt.createSlide();
+            row(one, 0, "\u05E9\u05DC\u05D5\u05DD").linkToSlide(two);
+            row(one, 1, "\u0645\u0631\u062D\u0628\u0627").setAddress("https://example.com/");
+            XSLFTextBox wave = one.createTextBox();
+            wave.setAnchor(box(2));
+            wave.setText("Wave").createHyperlink().linkToSlide(two);
+            try (XmlCursor c = ((CTShape) wave.getXmlObject()).getTxBody().getBodyPr().newCursor()) {
+                c.toFirstContentToken();
+                c.beginElement("prstTxWarp", "http://schemas.openxmlformats.org/drawingml/2006/main");
+                c.insertAttributeWithValue("prst", "textWave1");
+            }
+        });
+        try (PDDocument d = Decks.convert(dir, "scripts.pptx", pptx).open()) {
+            assertEquals("page 2", link(d, 0, 0));
+            assertEquals("https://example.com/", link(d, 0, 1));
+            assertEquals("page 2", link(d, 0, 2));
         }
     }
 
