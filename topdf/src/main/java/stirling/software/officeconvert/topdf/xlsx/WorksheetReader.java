@@ -3,10 +3,14 @@ package stirling.software.officeconvert.topdf.xlsx;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.SequenceInputStream;
+import java.io.UnsupportedEncodingException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import javax.xml.stream.XMLStreamConstants;
 import javax.xml.stream.XMLStreamException;
@@ -37,6 +41,11 @@ final class WorksheetReader {
 
     private static final int KEEP = 128;
 
+    private static final int MAX_HEAD = 8 << 20;
+
+    private static final Pattern ENCODING = Pattern.compile(
+            "\\A(?:\u00EF\u00BB\u00BF)?<\\?xml\\s[^>]*?\\bencoding\\s*=\\s*[\"']([A-Za-z][\\w.:-]*)[\"']");
+
     private final Source source;
 
     private final CTWorksheet skeleton;
@@ -61,16 +70,24 @@ final class WorksheetReader {
     }
 
     void rows(RowSink sink, RenderJob job) throws IOException {
+        if (rows(source, sink, job)) {
+            return;
+        }
+        rows(() -> fromData(source.open()), sink, job);
+    }
+
+    // False when the part breaks off before sheetData, whose rows may be whole; a refused DOCTYPE stays refused
+    private boolean rows(Source source, RowSink sink, RenderJob job) throws IOException {
+        boolean inData = false;
         try (InputStream in = source.open()) {
             XMLStreamReader r;
             try {
                 r = SecureXml.reader(in);
             } catch (IOException e) {
                 damaged = true;
-                return;
+                return SecureXml.refusedDoctype(e);
             }
             try {
-                boolean inData = false;
                 int nextRow = 0;
                 int count = 0;
                 while (r.hasNext()) {
@@ -98,10 +115,76 @@ final class WorksheetReader {
             } catch (XMLStreamException | RuntimeException e) {
                 job.checkpoint();
                 damaged = true;
+                return inData || SecureXml.refusedDoctype(e);
             } finally {
                 close(r);
             }
         }
+        return true;
+    }
+
+    // The encoding, the root's start tag, which declares the prefixes, and then everything from sheetData on
+    static InputStream fromData(InputStream in) throws IOException {
+        InputStream found = null;
+        try {
+            found = data(in);
+        } finally {
+            if (found == null) {
+                in.close();
+            }
+        }
+        return found == null ? InputStream.nullInputStream() : found;
+    }
+
+    private static InputStream data(InputStream in) throws IOException {
+        Bytes head = new Bytes();
+        int root = -1;
+        int at = 0;
+        int seen = 0;
+        while (true) {
+            int open = head.indexOf((byte) '<', at);
+            int next = open < 0 ? -1 : head.past(open, seen);
+            if (next < 0) {
+                at = open < 0 ? head.size : open;
+                // The end can straddle two reads by up to two bytes
+                seen = open < 0 || head.size - open < Bytes.SHORTEST ? 0 : head.size - 2;
+                if (head.size > MAX_HEAD || !head.fill(in)) {
+                    return null;
+                }
+                continue;
+            }
+            if (head.startsWith(open, "<!DOCTYPE")) {
+                return null;
+            }
+            at = next;
+            if (!Character.isLetter(head.data[open + 1]) && head.data[open + 1] != '_') {
+                continue;
+            }
+            if (root < 0) {
+                root = open;
+            } else if (head.named(open)) {
+                Bytes start = new Bytes();
+                byte[] encoding = encoding(head);
+                start.write(encoding, 0, encoding.length);
+                start.write(head.data, root, head.tagEnd(root) - root);
+                start.write(head.data, open, head.size - open);
+                return new SequenceInputStream(new ByteArrayInputStream(start.array()), in);
+            }
+        }
+    }
+
+    // An XML line that says only the encoding; empty where the part names none, or none that can be read
+    private static byte[] encoding(Bytes head) {
+        String line = new String(head.data, 0, Math.min(head.size, KEEP * 2), StandardCharsets.ISO_8859_1);
+        Matcher m = ENCODING.matcher(line);
+        try {
+            if (m.find() && "<".equals(new String(new byte[] {'<'}, m.group(1)))) {
+                return ("<?xml version=\"1.0\" encoding=\"" + m.group(1) + "\"?>").getBytes(StandardCharsets.US_ASCII);
+            }
+        } catch (UnsupportedEncodingException e) {
+            return new byte[0];
+        }
+        return new byte[0];
     }
 
     private static RawRow row(XMLStreamReader r, int index) throws XMLStreamException {
@@ -212,12 +295,31 @@ final class WorksheetReader {
         if (shell == null) {
             return CTWorksheet.Factory.newInstance();
         }
+        CTWorksheet whole = parse(shell);
+        if (whole == null) {
+            whole = parse(printable(shell));
+        }
+        return whole == null ? CTWorksheet.Factory.newInstance() : whole;
+    }
+
+    private static CTWorksheet parse(byte[] shell) {
         try {
             return WorksheetDocument.Factory.parse(new ByteArrayInputStream(transitional(shell)),
                     POIXMLTypeLoader.DEFAULT_XML_OPTIONS).getWorksheet();
         } catch (IOException | XmlException | RuntimeException e) {
-            return CTWorksheet.Factory.newInstance();
+            return null;
         }
+    }
+
+    // Control characters are never allowed in XML; without them the column widths may still be readable
+    private static byte[] printable(byte[] xml) {
+        byte[] out = xml.clone();
+        for (int i = 0; i < out.length; i++) {
+            if (out[i] >= 0 && out[i] < ' ' && out[i] != '\t' && out[i] != '\r' && out[i] != '\n') {
+                out[i] = ' ';
+            }
+        }
+        return out;
     }
 
     private static final String[][] STRICT = {
@@ -343,6 +445,9 @@ final class WorksheetReader {
 
     private static final class Bytes {
 
+        // Of the bytes that open one, enough to tell a comment, CDATA and an instruction from a tag
+        static final int SHORTEST = 9;
+
         byte[] data = new byte[CHUNK];
 
         int size;
@@ -387,6 +492,59 @@ final class WorksheetReader {
                 }
             }
             return -1;
+        }
+
+        // The end of the tag, comment, CDATA or instruction that opens there; -1 when it is not all read yet. A tag
+        // that is cut short ends where the next one opens. Nothing ends before seen.
+        int past(int open, int seen) {
+            String end = startsWith(open, "<!--") ? "-->" : startsWith(open, "<![CDATA[") ? "]]>"
+                    : startsWith(open, "<?") ? "?>" : ">";
+            if (size - open < SHORTEST) {
+                return -1;
+            }
+            for (int i = Math.max(open + (end.length() == 3 ? 4 : 1), seen); i + end.length() <= size; i++) {
+                if (startsWith(i, end)) {
+                    return i + end.length();
+                }
+                if (end.length() == 1 && data[i] == '<') {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        // The end of a start tag that is all read; a quoted value may hold a > but never a <
+        int tagEnd(int open) {
+            int quote = 0;
+            for (int i = open + 1; i < size && data[i] != '<'; i++) {
+                if (quote != 0) {
+                    quote = data[i] == quote ? 0 : quote;
+                } else if (data[i] == '"' || data[i] == '\'') {
+                    quote = data[i];
+                } else if (data[i] == '>') {
+                    return i + 1;
+                }
+            }
+            return past(open, 0);
+        }
+
+        boolean startsWith(int at, String s) {
+            for (int k = 0; k < s.length(); k++) {
+                if (at + k >= size || data[at + k] != s.charAt(k)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        // Whether the start tag at open is sheetData, with or without a prefix
+        boolean named(int open) {
+            for (int i = open + 1; i + NAME.length < size && data[i] > ' ' && data[i] != '>' && i - open < 64; i++) {
+                if (data[i] == 's' && tagAt(data, i, false) == open) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         byte[] array() {

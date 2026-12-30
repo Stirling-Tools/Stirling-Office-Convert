@@ -2,12 +2,15 @@ package stirling.software.officeconvert.topdf.xlsx;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayInputStream;
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -57,6 +60,14 @@ class WorksheetReaderTest {
     }
 
     @Test
+    void aControlCharacterInTheColumnsKeepsTheirWidths() throws IOException {
+        String xml = HEAD + "<cols><col min=\"1\" max=\"1\" width=\"40\" customWidth=\"1\"/>\u0001</cols><sheetData>"
+                + rows(2) + "</sheetData>" + TAIL;
+        WorksheetReader reader = new WorksheetReader(xml.getBytes(StandardCharsets.UTF_8));
+        assertEquals(40, reader.skeleton().getColsArray(0).getColArray(0).getWidth());
+    }
+
+    @Test
     void prefixesAttributesAndEmptyDataAreKept() throws IOException {
         String prefixed = "<x:worksheet xmlns:x=\"" + RawXlsx.MAIN + "\"><x:sheetData>" + rows(3)
                 + "</x:sheetData><x:pageSetup/></x:worksheet>";
@@ -68,6 +79,55 @@ class WorksheetReaderTest {
         assertEquals(HEAD + "<sheetData\n/>" + TAIL, strip(HEAD + "<sheetData\n>" + rows(2) + "</sheetData >" + TAIL, 6));
         assertNull(strip(HEAD + "<sheetData>" + rows(2), 3));
         assertEquals(HEAD + "<sheetData", strip(HEAD + "<sheetData", 3));
+    }
+
+    @Test
+    void theDataIsFoundWhereverTheReadsBreak() throws IOException {
+        String root = "<worksheet " + RawXlsx.NS + ">";
+        String data = "<sheetData>" + rows(3) + "</sheetData>" + TAIL;
+        String[] before = {"<!-- <sheetData> -->", "<![CDATA[ > <sheetData> ]]>", "<?x <sheetData> ?>", "<cols", "<cols ",
+            "<a><b/>\u0001", ""};
+        for (String damage : before) {
+            for (int step : new int[] {1, 2, 3, 7, 8, 9, 10, 64}) {
+                try (InputStream in = WorksheetReader.fromData(trickle(root + damage + data, step))) {
+                    assertEquals(root + data, new String(in.readAllBytes(), StandardCharsets.UTF_8), damage + " " + step);
+                }
+            }
+        }
+    }
+
+    @Test
+    void theRootKeepsAttributesThatHoldAClosingBracket() throws IOException {
+        String root = "<worksheet " + RawXlsx.NS + " a=\"1 > '0'\" b='2 > \"1\"' >";
+        String data = "<sheetData>" + rows(3) + "</sheetData>" + TAIL;
+        for (int step : new int[] {1, 7, 64}) {
+            try (InputStream in = WorksheetReader.fromData(trickle(root + "text > <cols>\u0001</cols>" + data, step))) {
+                assertEquals(root + data, new String(in.readAllBytes(), StandardCharsets.UTF_8), "step " + step);
+            }
+        }
+    }
+
+    @Test
+    void aSheetWithNothingToRecoverIsClosed() throws IOException {
+        for (String xml : new String[] {HEAD, HEAD + "<!-- <sheetData>", "<!DOCTYPE worksheet>" + HEAD + "<sheetData/>"}) {
+            int[] closed = new int[1];
+            InputStream in = new FilterInputStream(trickle(xml, 5)) {
+                @Override
+                public void close() {
+                    closed[0]++;
+                }
+            };
+            assertEquals(0, WorksheetReader.fromData(in).readAllBytes().length, xml);
+            assertEquals(1, closed[0], xml);
+        }
+    }
+
+    // Read 100 bytes at a time, a scan that began again at each read would pass over gigabytes
+    @Test
+    void aLongCommentIsScannedOnce() {
+        String xml = HEAD + "<!--" + "-".repeat(1 << 20) + "--><sheetData>" + rows(1) + "</sheetData>";
+        assertTimeoutPreemptively(Duration.ofSeconds(5), () -> assertTrue(
+                WorksheetReader.fromData(trickle(xml, 100)).readAllBytes().length > 100));
     }
 
     @Test

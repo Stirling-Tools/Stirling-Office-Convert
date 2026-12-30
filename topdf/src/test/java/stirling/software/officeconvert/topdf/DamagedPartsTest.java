@@ -245,6 +245,63 @@ class DamagedPartsTest {
     }
 
     @Test
+    void aSheetDamagedBeforeItsRowsKeepsTheRows() throws Exception {
+        String sheet = "xl/worksheets/sheet2.xml";
+        Fixtures.Zip z = Fixtures.edit(workbook());
+        String cols = "<cols><col min=\"1\" max=\"1\" width=\"40\" customWidth=\"1\"/>\u0001</cols><sheetData>";
+        String xml = z.text(sheet).replace("<sheetData>", cols);
+        assertTrue(xml.contains(cols), xml);
+        Converted c = convert("cols.xlsx", z.put(sheet, xml).bytes());
+        for (String text : List.of("first sheet", "second sheet", "third sheet")) {
+            assertEquals(2, c.text.split(text, -1).length, c.text);
+        }
+        assertTrue(c.warned("second_sheet"), c.result.warnings().toString());
+    }
+
+    @Test
+    void aDoctypeInASheetStillLeavesOutItsRows() throws Exception {
+        String sheet = "xl/worksheets/sheet2.xml";
+        Fixtures.Zip z = Fixtures.edit(workbook());
+        z.put(sheet, z.text(sheet).replaceFirst("<worksheet", "<!DOCTYPE worksheet><worksheet"));
+        Converted c = convert("doctype.xlsx", z.bytes());
+        assertFalse(c.text.contains("second sheet"), c.text);
+    }
+
+    @Test
+    void rowsOfADamagedSheetComeFromItsOwnSheetData() throws Exception {
+        String sheet = "xl/worksheets/sheet2.xml";
+        byte[] whole = workbook();
+        String decoy = "<!-- <sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>decoy</t></is></c></row>"
+                + "</sheetData> -->";
+        Fixtures.Zip z = Fixtures.edit(whole);
+        z.put(sheet, z.text(sheet).replace("<sheetData>", decoy + "\u0001<sheetData>"));
+        Converted c = convert("decoy.xlsx", z.bytes());
+        assertTrue(c.text.contains("second sheet") && !c.text.contains("decoy"), c.text);
+        z = Fixtures.edit(whole);
+        z.put(sheet, z.text(sheet).replace("<sheetData>", "<cols<sheetData>"));
+        assertTrue(convert("cut.xlsx", z.bytes()).text.contains("second sheet"), "a tag cut short before the data");
+        z = Fixtures.edit(whole);
+        z.put(sheet, z.text(sheet).replaceFirst("<worksheet", "\u0001<!DOCTYPE worksheet><worksheet"));
+        assertFalse(convert("both.xlsx", z.bytes()).text.contains("second sheet"), "a DOCTYPE stays refused");
+    }
+
+    @Test
+    void rowsOfADamagedSheetKeepTheirEncoding() throws Exception {
+        String sheet = "xl/worksheets/sheet2.xml";
+        byte[] whole = workbook();
+        for (String encoding : List.of("ISO-8859-1", "windows-1252", "UTF-8", "no-such-encoding")) {
+            Fixtures.Zip z = Fixtures.edit(whole);
+            String xml = z.text(sheet).replaceFirst("^<\\?xml[^>]*>\\s*", "").replace("<sheetData>",
+                    "\u0001<sheetData><row r=\"9\"><c r=\"A9\" t=\"inlineStr\"><is><t>Caf\u00e9</t></is></c></row>");
+            boolean known = !encoding.startsWith("no-");
+            z.put(sheet, ("<?xml version=\"1.0\" encoding=\"" + encoding + "\"?>" + xml)
+                    .getBytes(known ? encoding : "UTF-8"));
+            Converted c = convert(encoding + ".xlsx", z.bytes());
+            assertTrue(c.text.contains("Caf\u00e9") && c.text.contains("second sheet"), encoding + ": " + c.text);
+        }
+    }
+
+    @Test
     void unreadableZipDataInAPartIsReportedAsThatPart() throws Exception {
         byte[] doc = corrupt(Fixtures.edit(docxWithHeader("Body survives", "Header text")).bytes(), "word/header1.xml");
         Converted c = convert("crc.docx", doc);
