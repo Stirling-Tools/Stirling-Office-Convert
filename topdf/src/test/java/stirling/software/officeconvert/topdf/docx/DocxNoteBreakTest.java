@@ -1,6 +1,7 @@
 package stirling.software.officeconvert.topdf.docx;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -156,6 +157,23 @@ class DocxNoteBreakTest {
                 .part("settings.xml", "settings",
                         "application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml", settings);
         return DocxDoc.render(dir, name, doc.bytes()).word("Note").y();
+    }
+
+    @Test
+    void aOneLineNoteTooTallForTheNoteRoomOfTheNextPageIsStillPlaced() throws IOException {
+        String note = "<w:footnote w:id=\"1\"><w:p><w:r><w:rPr><w:sz w:val=\"144\"/></w:rPr><w:t"
+                + " xml:space=\"preserve\"> NOTE</w:t></w:r></w:p></w:footnote>";
+        // A 100 pt body: the 83 pt note line misses the page of its reference and the 52 pt of note room after it
+        String sect = "<w:sectPr><w:pgSz w:w=\"12240\" w:h=\"4880\"/><w:pgMar w:top=\"1440\" w:right=\"1440\""
+                + " w:bottom=\"1440\" w:left=\"1440\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/></w:sectPr>";
+        String body = "<w:p><w:r><w:t>REF</w:t></w:r><w:r><w:footnoteReference w:id=\"1\"/></w:r></w:p>";
+        DocxDoc.Rendered r = DocxDoc.render(dir, "tallnote", new DocxDoc().styles(DEFAULTS)
+                .footnotes(SEPARATORS + note).body(body).section(sect).bytes());
+        assertEquals(2, r.pages());
+        assertEquals(1, r.word("REF1").page());
+        DocxDoc.Word placed = r.word("NOTE");
+        assertEquals(2, placed.page());
+        assertTrue(placed.y() < 244 - 72, "the note stays above the bottom margin");
     }
 
     @Test

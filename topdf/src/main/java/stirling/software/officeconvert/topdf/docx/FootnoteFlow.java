@@ -143,6 +143,10 @@ final class FootnoteFlow {
         if (k <= 0) {
             return new PageBox.NotePart[] {null, part};
         }
+        if (k >= strips.size()) {
+            // A forced note of one line has nowhere to break: it goes on this page whole
+            return new PageBox.NotePart[] {part, null};
+        }
         Placed last = strips.get(k - 1);
         float head = last.y + last.strip.height;
         float shift = strips.get(k).y;
