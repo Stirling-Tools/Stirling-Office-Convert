@@ -28,7 +28,8 @@ final class MarkdownBlocks {
 
     private static final Pattern NUMBERED = Pattern.compile("^(\\s*\\d{1,9})[.)](\\s|$)");
 
-    private static final Pattern MONO = Pattern.compile("(?i).*(mono|courier|consol|menlo|code).*");
+    // "Monotype" and "Unicode" in a font name do not mean fixed pitch
+    private static final Pattern MONO = Pattern.compile("(?i).*(mono(?!type(?!\\.?com\\b))|courier|consol|menlo|(?<!uni)code).*");
 
     private static final String BULLET = String.valueOf((char) 0x2022);
 
@@ -42,6 +43,7 @@ final class MarkdownBlocks {
     private float codeChar = 6f;
     private final List<Integer> footnotes = new ArrayList<>();
     private boolean lastList;
+    private int listBase;
     private boolean first = true;
 
     MarkdownBlocks(Pictures pictures) {
@@ -72,12 +74,15 @@ final class MarkdownBlocks {
         floats(sb, before);
         flush(sb);
         int heading = heading(p.style);
-        String indent = p.list == null ? "" : "    ".repeat(Math.max(0, Math.min(8, p.list.level())));
+        // a list that resumes after other content starts at the margin: four spaces there would make it code
+        int base = p.list != null && (!lastList || p.list.level() < listBase) ? p.list.level() : listBase;
+        String indent = p.list == null ? "" : "    ".repeat(Math.max(0, Math.min(8, p.list.level() - base)));
         String text = inline(p, heading > 0 ? " " : "  \n" + indent + (p.list == null ? "" : "  "), false, heading > 0);
         if (!text.isBlank()) {
             if (heading > 0) {
                 block(sb, "#".repeat(heading) + " " + keepClosingHash(text.strip()), false);
             } else if (p.list != null) {
+                listBase = base;
                 block(sb, indent + MARK + "L" + p.list.numId() + ":" + p.list.level() + MARK + " " + startSafe(text.strip()), true);
             } else {
                 block(sb, startSafe(text.strip()), false);

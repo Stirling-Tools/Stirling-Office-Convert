@@ -96,6 +96,28 @@ class MarkdownBlocksTest {
     }
 
     @Test
+    void unicodeAndMonotypeFontNamesAreNotCode() throws IOException {
+        RunStyle unicode = new RunStyle("Arial Unicode MS", 10, false, false, false, false, 0, -1, 0, false);
+        assertEquals("Plain words", write(paragraph("Plain words", unicode)));
+        RunStyle bold = new RunStyle("Lucida Sans Unicode", 10, true, false, false, false, 0, -1, 0, false);
+        Paragraph p = paragraph("Some ", PLAIN);
+        p.inlines.add(new Inline.Text("strong", bold, null, -1));
+        assertEquals("Some **strong**", write(p));
+        RunStyle script = new RunStyle("Monotype Corsiva", 10, false, true, false, false, 0, -1, 0, false);
+        Paragraph heading = paragraph("A title", script);
+        heading.style = "Heading1";
+        assertEquals("# *A title*", write(heading));
+        RunStyle menlo = new RunStyle("Menlo", 10, false, false, false, false, 0, -1, 0, false);
+        Paragraph mixed = paragraph("Run ", PLAIN);
+        mixed.inlines.add(new Inline.Text("ls -l", menlo, null, -1));
+        assertEquals("Run `ls -l`", write(mixed));
+        RunStyle web = new RunStyle("Monotype.com", 10, false, false, false, false, 0, -1, 0, false);
+        Paragraph fixed = paragraph("Run ", PLAIN);
+        fixed.inlines.add(new Inline.Text("ls -l", web, null, -1));
+        assertEquals("Run `ls -l`", write(fixed));
+    }
+
+    @Test
     void codeInATextBoxStaysBeforeTheParagraphItFloatsAbove() throws IOException {
         Paragraph box = paragraph("x = 1", MONO);
         Paragraph p = paragraph("After the box", PLAIN);
@@ -124,6 +146,54 @@ class MarkdownBlocksTest {
         Paragraph p = paragraph("# of items", PLAIN);
         p.list = new Paragraph.ListRef(1, 0);
         assertEquals(MarkdownBlocks.MARK + "L1:0" + MarkdownBlocks.MARK + " \\# of items", write(p));
+    }
+
+    private static Paragraph item(String text, int level) {
+        Paragraph p = paragraph(text, PLAIN);
+        p.list = new Paragraph.ListRef(1, level);
+        return p;
+    }
+
+    private static String mark(int level) {
+        return MarkdownBlocks.MARK + "L1:" + level + MarkdownBlocks.MARK + " ";
+    }
+
+    @Test
+    void nestedItemsAfterAParagraphStartAtTheMargin() throws IOException {
+        String md = write(item("one", 0), item("a", 1), paragraph("Between", PLAIN), item("b", 1), item("c", 1),
+                item("two", 0), item("d", 1));
+        assertEquals(mark(0) + "one\n    " + mark(1) + "a\n\nBetween\n\n" + mark(1) + "b\n" + mark(1) + "c\n"
+                + mark(0) + "two\n    " + mark(1) + "d", md);
+    }
+
+    @Test
+    void unbrokenListsKeepOneIndentStepPerLevel() throws IOException {
+        String md = write(item("a", 0), item("b", 1), item("c", 2), item("d", 1), item("e", 0));
+        assertEquals(mark(0) + "a\n    " + mark(1) + "b\n        " + mark(2) + "c\n    " + mark(1) + "d\n"
+                + mark(0) + "e", md);
+    }
+
+    @Test
+    void aListThatStartsDeepIsIndentedFromItsShallowestItem() throws IOException {
+        String md = write(item("a", 2), item("b", 1), item("c", 2));
+        assertEquals(mark(2) + "a\n" + mark(1) + "b\n    " + mark(2) + "c", md);
+    }
+
+    @Test
+    void wrappedLinesOfAResumedItemStayUnderItsMarker() throws IOException {
+        Paragraph wrapped = item("b", 1);
+        wrapped.inlines.add(new Inline.Break());
+        wrapped.inlines.add(new Inline.Text("more", PLAIN, null, -1));
+        assertEquals("Between\n\n" + mark(1) + "b  \n  more", write(paragraph("Between", PLAIN), wrapped));
+    }
+
+    @Test
+    void aNestedItemBelowItsFloatingBoxStartsAtTheMargin() throws IOException {
+        Paragraph nested = item("b", 1);
+        nested.sourceBottom = 100;
+        Paragraph box = paragraph("Box", PLAIN);
+        nested.inlines.add(0, new Inline.TextBox(0, 10, 100, 20, -1, 0, 0, 0, java.util.List.of(box), -1, 0, false, false));
+        assertEquals(mark(0) + "a\n\nBox\n\n" + mark(1) + "b", write(item("a", 0), nested));
     }
 
     @Test
