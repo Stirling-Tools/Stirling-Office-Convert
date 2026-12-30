@@ -164,6 +164,10 @@ final class StyleOracle {
                 val.accept(ParaProps.OTHER_BULLET);
             }
         }), () -> s.bulletPicture(p));
+        same(at, "buKind", () -> paraFetch(p, ParaProps.BULLET_KIND), () -> s.bulletKind(p));
+        same(at, "buFontTx", () -> followsText(p, ParaProps.BULLET_FONT_TEXT), () -> s.bulletFontFollowsText(p));
+        same(at, "buSzTx", () -> followsText(p, ParaProps.BULLET_SIZE_TEXT), () -> s.bulletSizeFollowsText(p));
+        same(at, "buClrTx", () -> followsText(p, ParaProps.BULLET_COLOR_TEXT), () -> s.bulletColorFollowsText(p));
     }
 
     private void run(XSLFTextRun r) {
@@ -221,6 +225,10 @@ final class StyleOracle {
 
     private static <T> T paraFetch(XSLFTextParagraph p, ParagraphPropertyFetcher.ParaPropFetcher<T> f) {
         return new ParagraphPropertyFetcher<>(p, f).fetchProperty(p.getParentShape());
+    }
+
+    private static boolean followsText(XSLFTextParagraph p, ParagraphPropertyFetcher.ParaPropFetcher<Boolean> f) {
+        return Boolean.TRUE.equals(paraFetch(p, f));
     }
 
     private static List<String> tabs(List<XSLFTabStop> stops) {
