@@ -6,8 +6,10 @@ import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 
 import org.jsoup.Jsoup;
+import org.jsoup.nodes.Comment;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
+import org.jsoup.nodes.XmlDeclaration;
 
 import stirling.software.officeconvert.topdf.mail.MailCharsets;
 
@@ -43,23 +45,27 @@ final class HtmlEncoding {
             return null;
         }
         // not UTF-8: the page names no encoding, or one the parser does not know or did not reach
-        String label = label(doc);
-        Charset named = label == null ? null : MailCharsets.forName(label);
+        Charset named = named(doc);
         if (StandardCharsets.UTF_8.equals(named)) {
             return null;
         }
         return named == null || !asciiBased(named) ? MailCharsets.WESTERN : named;
     }
 
-    private static String label(Document doc) {
+    // The first label that names a known encoding: a browser passes over the others, and asks the XML line last
+    private static Charset named(Document doc) {
         for (Element meta : doc.select("meta[charset], meta[http-equiv=content-type]")) {
             String label = meta.hasAttr("charset") ? meta.attr("charset")
                     : MailCharsets.metaCharset(meta.attr("content").getBytes(StandardCharsets.ISO_8859_1));
-            if (label != null && !label.isBlank()) {
-                return label;
+            Charset known = label == null || label.isBlank() ? null : MailCharsets.forName(label);
+            if (known != null) {
+                return known;
             }
         }
-        return null;
+        XmlDeclaration xml = doc.childNodeSize() > 0 && doc.childNode(0) instanceof Comment c && c.isXmlDeclaration()
+                ? c.asXmlDeclaration() : null;
+        String label = xml == null || !xml.name().equalsIgnoreCase("xml") ? "" : xml.attr("encoding");
+        return label.isBlank() ? null : MailCharsets.forName(label);
     }
 
     private static boolean marked(byte[] b) {

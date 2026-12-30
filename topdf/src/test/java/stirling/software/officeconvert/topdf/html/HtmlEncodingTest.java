@@ -194,6 +194,21 @@ class HtmlEncodingTest {
     }
 
     @Test
+    void utf8NamedByTheXmlLineOrALaterLabelIsKept() throws IOException {
+        byte[] damaged = join("Caf\u00e9 ".getBytes(StandardCharsets.UTF_8), new byte[] {(byte) 0xE9, ' ', (byte) 0x93},
+                ascii(" end"));
+        byte[] xml = ascii("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
+        for (byte[] html : new byte[][] {join(xml, page("", damaged)),
+                page("<meta charset=\"bogus\"><meta charset=\"utf-8\">", damaged)}) {
+            String words = words(html);
+            assertTrue(words.startsWith("Caf\u00e9 ") && words.endsWith(" end"), words);
+        }
+        String russian = "\u041f\u0440\u0438\u0432\u0435\u0442";
+        assertEquals(russian, words(page("<meta charset=\"bogus\"><meta charset=\"windows-1251\">",
+                russian.getBytes(Charset.forName("windows-1251")))));
+    }
+
+    @Test
     void otherDeclaredEncodingsAreLeftAlone() throws IOException {
         String russian = "\u041f\u0440\u0438\u0432\u0435\u0442 \u043c\u0438\u0440";
         assertEquals(russian, words(labelled("windows-1251", russian.getBytes(Charset.forName("windows-1251")))));
