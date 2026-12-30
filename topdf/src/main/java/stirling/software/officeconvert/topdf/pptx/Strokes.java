@@ -14,6 +14,16 @@ import org.apache.poi.sl.usermodel.LineDecoration.DecorationSize;
 import org.apache.poi.sl.usermodel.StrokeStyle;
 import org.apache.poi.sl.usermodel.StrokeStyle.LineCap;
 import org.apache.poi.sl.usermodel.StrokeStyle.LineDash;
+import org.apache.poi.xslf.usermodel.XSLFSimpleShape;
+import org.apache.poi.xslf.usermodel.XSLFTheme;
+import org.apache.xmlbeans.XmlObject;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTLineProperties;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTLineStyleList;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTShapeProperties;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTShapeStyle;
+import org.openxmlformats.schemas.presentationml.x2006.main.CTConnector;
+import org.openxmlformats.schemas.presentationml.x2006.main.CTPicture;
+import org.openxmlformats.schemas.presentationml.x2006.main.CTShape;
 
 import stirling.software.officeconvert.topdf.pdf.Fill;
 import stirling.software.officeconvert.topdf.pdf.PdfCanvas;
@@ -23,7 +33,78 @@ final class Strokes {
 
     static final float DEFAULT_WIDTH = 0.75f;
 
+    // PowerPoint writes and assumes a miter limit of 800%
+    private static final float MITER_LIMIT = 8;
+
     private Strokes() {}
+
+    // The outline of a shape, with the join its own line names or else its theme line
+    static Stroke of(XSLFSimpleShape shape) {
+        Stroke s = of(shape.getStrokeStyle());
+        if (s == null) {
+            return null;
+        }
+        try {
+            XmlObject x = shape.getXmlObject();
+            CTShapeProperties pr = null;
+            CTShapeStyle style = null;
+            if (x instanceof CTShape sp) {
+                pr = sp.getSpPr();
+                style = sp.getStyle();
+            } else if (x instanceof CTConnector c) {
+                pr = c.getSpPr();
+                style = c.getStyle();
+            } else if (x instanceof CTPicture p) {
+                pr = p.getSpPr();
+                style = p.getStyle();
+            }
+            CTLineProperties ln = pr == null ? null : pr.getLn();
+            if (!namesJoin(ln)) {
+                ln = themeLine(shape, style);
+            }
+            return join(s, ln);
+        } catch (RuntimeException e) {
+            return s;
+        }
+    }
+
+    private static boolean namesJoin(CTLineProperties ln) {
+        return ln != null && (ln.isSetMiter() || ln.isSetBevel() || ln.isSetRound());
+    }
+
+    // The theme line a shape style points at: lnRef idx counts from 1, and 0 means no line
+    private static CTLineProperties themeLine(XSLFSimpleShape shape, CTShapeStyle style) {
+        if (style == null || style.getLnRef() == null || shape.getSheet() == null) {
+            return null;
+        }
+        XSLFTheme theme = shape.getSheet().getTheme();
+        long idx = style.getLnRef().getIdx();
+        if (theme == null || idx < 1) {
+            return null;
+        }
+        CTLineStyleList list = theme.getXmlObject().getThemeElements().getFmtScheme().getLnStyleLst();
+        return idx <= list.sizeOfLnArray() ? list.getLnArray((int) idx - 1) : null;
+    }
+
+    private static Stroke join(Stroke s, CTLineProperties ln) {
+        if (ln == null) {
+            return s;
+        }
+        if (ln.isSetBevel()) {
+            return s.join(Stroke.Join.BEVEL);
+        }
+        if (!ln.isSetMiter()) {
+            return s;
+        }
+        float limit = MITER_LIMIT;
+        if (ln.getMiter().isSetLim()) {
+            // Either 800000 or, in the strict form, 800% with decimals
+            String lim = ln.getMiter().xgetLim().getStringValue().strip();
+            limit = lim.endsWith("%") ? Float.parseFloat(lim.substring(0, lim.length() - 1)) / 100
+                    : Float.parseFloat(lim) / 100_000;
+        }
+        return s.join(Stroke.Join.MITER).miterLimit(limit > 1 ? Math.min(1000, limit) : 1);
+    }
 
     static Stroke of(StrokeStyle style) {
         if (style == null) {
@@ -125,7 +206,7 @@ final class Strokes {
         if (fill) {
             canvas.draw(s, Fill.solid(stroke.color()), null);
         } else {
-            canvas.draw(s, null, stroke.dash(0).join(Stroke.Join.MITER));
+            canvas.draw(s, null, stroke.dash(0).join(Stroke.Join.MITER).miterLimit(10));
         }
     }
 

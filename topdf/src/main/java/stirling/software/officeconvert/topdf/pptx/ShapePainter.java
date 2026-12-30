@@ -187,7 +187,7 @@ final class ShapePainter {
         Rectangle2D box = f.bounds();
         List<Geometry.Outline> outlines = Geometry.outlines(s, box);
         PaintStyle paint = fillPaint(s);
-        Stroke stroke = Strokes.of(s.getStrokeStyle());
+        Stroke stroke = Strokes.of(s);
         Shadows.Shadow shadow = Shadows.of(s);
         java.awt.Shape cast = shadow == null ? null : Shadows.silhouette(outlines, casts(s, paint), stroke);
         if (cast != null) {
