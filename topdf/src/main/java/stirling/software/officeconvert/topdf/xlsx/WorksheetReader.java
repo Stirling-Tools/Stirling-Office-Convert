@@ -4,10 +4,13 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.SequenceInputStream;
+import java.io.UnsupportedEncodingException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import javax.xml.stream.XMLStreamConstants;
 import javax.xml.stream.XMLStreamException;
@@ -37,6 +40,11 @@ final class WorksheetReader {
     private static final int CHUNK = 1 << 16;
 
     private static final int KEEP = 128;
+
+    private static final int MAX_HEAD = 8 << 20;
+
+    private static final Pattern ENCODING = Pattern.compile(
+            "\\A(?:\u00EF\u00BB\u00BF)?<\\?xml\\s[^>]*?\\bencoding\\s*=\\s*[\"']([A-Za-z][\\w.:-]*)[\"']");
 
     private final Source source;
 
@@ -115,31 +123,53 @@ final class WorksheetReader {
         return true;
     }
 
-    // The root's start tag, which declares the prefixes, and then everything from sheetData on
+    // The encoding, the root's start tag, which declares the prefixes, and then everything from sheetData on
     private static InputStream fromData(InputStream in) throws IOException {
         Bytes head = new Bytes();
-        int open = -1;
-        int scanned = 0;
-        while (open < 0) {
-            if (head.size > (8 << 20) || !head.fill(in)) {
-                return in;
+        int root = -1;
+        int at = 0;
+        while (true) {
+            int open = head.indexOf((byte) '<', at);
+            int next = open < 0 ? -1 : head.past(open);
+            if (next < 0) {
+                at = open < 0 ? head.size : open;
+                if (head.size > MAX_HEAD || !head.fill(in)) {
+                    return InputStream.nullInputStream();
+                }
+                continue;
             }
-            for (; scanned + NAME.length < head.size && open < 0; scanned++) {
-                open = tagAt(head.data, scanned, false);
+            if (head.startsWith(open, "<!DOCTYPE")) {
+                return InputStream.nullInputStream();
+            }
+            at = next;
+            if (!Character.isLetter(head.data[open + 1]) && head.data[open + 1] != '_') {
+                continue;
+            }
+            if (root < 0) {
+                root = open;
+            } else if (head.named(open)) {
+                Bytes start = new Bytes();
+                byte[] encoding = encoding(head);
+                start.write(encoding, 0, encoding.length);
+                start.write(head.data, root, head.past(root) - root);
+                start.write(head.data, open, head.size - open);
+                return new SequenceInputStream(new ByteArrayInputStream(start.array()), in);
             }
         }
-        int root = 0;
-        while (root < open && !(head.data[root] == '<' && Character.isLetter(head.data[root + 1]))) {
-            root++;
+    }
+
+    // An XML line that says only the encoding; empty where the part names none, or none that can be read
+    private static byte[] encoding(Bytes head) {
+        String line = new String(head.data, 0, Math.min(head.size, KEEP * 2), StandardCharsets.ISO_8859_1);
+        Matcher m = ENCODING.matcher(line);
+        try {
+            if (m.find() && "<".equals(new String(new byte[] {'<'}, m.group(1)))) {
+                return ("<?xml version=\"1.0\" encoding=\"" + m.group(1) + "\"?>").getBytes(StandardCharsets.US_ASCII);
+            }
+        } catch (UnsupportedEncodingException e) {
+            return new byte[0];
         }
-        int rootEnd = head.indexOf((byte) '>', root) + 1;
-        if (rootEnd > open) {
-            return in;
-        }
-        Bytes start = new Bytes();
-        start.write(head.data, root, rootEnd - root);
-        start.write(head.data, open, head.size - open);
-        return new SequenceInputStream(new ByteArrayInputStream(start.array()), in);
+        return new byte[0];
     }
 
     private static RawRow row(XMLStreamReader r, int index) throws XMLStreamException {
@@ -444,6 +474,40 @@ final class WorksheetReader {
                 }
             }
             return -1;
+        }
+
+        // The end of the tag, comment, CDATA or instruction that opens there; -1 when it is not all read yet
+        int past(int open) {
+            String end = startsWith(open, "<!--") ? "-->" : startsWith(open, "<![CDATA[") ? "]]>"
+                    : startsWith(open, "<?") ? "?>" : ">";
+            if (size - open < 9) {
+                return -1;
+            }
+            for (int i = open + (end.length() == 3 ? 4 : 1); i + end.length() <= size; i++) {
+                if (startsWith(i, end)) {
+                    return i + end.length();
+                }
+            }
+            return -1;
+        }
+
+        boolean startsWith(int at, String s) {
+            for (int k = 0; k < s.length(); k++) {
+                if (at + k >= size || data[at + k] != s.charAt(k)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        // Whether the start tag at open is sheetData, with or without a prefix
+        boolean named(int open) {
+            for (int i = open + 1; i + NAME.length < size && data[i] > ' ' && data[i] != '>' && i - open < 64; i++) {
+                if (data[i] == 's' && tagAt(data, i, false) == open) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         byte[] array() {
