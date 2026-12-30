@@ -491,6 +491,9 @@ final class Overlays {
 
     // The cells the file does not list, as far as the sheet has content: a fill further out would only add pages
     private void blanks(List<CellRangeAddress> ranges, Grid grid, List<Value> values) {
+        if (!grid.storedValuesComplete()) {
+            return;
+        }
         for (CellRangeAddress r : ranges) {
             int lastRow = Math.min(r.getLastRow(), grid.lastRow());
             int lastCol = Math.min(r.getLastColumn(), grid.lastCol());
@@ -500,7 +503,8 @@ final class Overlays {
                         return;
                     }
                     if (grid.cell(row, col) == null && grid.mergeCovering(row, col) == null) {
-                        values.add(new Value(row, col, new CellEntry(row, col, null, null)));
+                        // Its format can hide a value, which the rule still sees
+                        values.add(new Value(row, col, new CellEntry(row, col, null, grid.storedValue(row, col))));
                     }
                 }
             }

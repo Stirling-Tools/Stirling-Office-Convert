@@ -16,16 +16,21 @@ import stirling.software.officeconvert.topdf.testing.Fixtures;
 
 class ErrorRulesTest {
 
-    private static final String STYLES = "<fonts count=\"1\"><font><sz val=\"11\"/><name val=\"Arial\"/></font></fonts>"
+    private static final String STYLES = "<numFmts count=\"1\"><numFmt numFmtId=\"170\" formatCode=\";;;\"/></numFmts><fonts count=\"1\"><font><sz val=\"11\"/><name val=\"Arial\"/></font></fonts>"
             + "<fills count=\"2\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill"
-            + " patternType=\"gray125\"/></fill></fills><borders count=\"1\"><border/></borders><cellXfs count=\"1\">"
-            + "<xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellXfs><dxfs count=\"1\"><dxf><fill>"
+            + " patternType=\"gray125\"/></fill></fills><borders count=\"1\"><border/></borders><cellXfs count=\"2\">"
+            + "<xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/><xf numFmtId=\"170\" fontId=\"0\""
+            + " fillId=\"0\" borderId=\"0\" applyNumberFormat=\"1\"/></cellXfs><dxfs count=\"1\"><dxf><fill>"
             + "<patternFill><bgColor rgb=\"FFFFC7CE\"/></patternFill></fill></dxf></dxfs>";
 
     private static final String COLS = "<cols><col min=\"1\" max=\"4\" width=\"20\" customWidth=\"1\"/></cols>";
 
     @TempDir
     Path dir;
+
+    private static String hidden(String ref) {
+        return "<c r=\"" + ref + "\" s=\"1\" t=\"str\"><v>abc</v></c>";
+    }
 
     private static String error(String ref, String code) {
         return "<c r=\"" + ref + "\" t=\"e\"><v>" + code + "</v></c>";
@@ -85,6 +90,22 @@ class ErrorRulesTest {
             try (PDDocument doc = Loader.loadPDF(dir.resolve(types[i] + ".pdf").toFile())) {
                 assertEquals(1, doc.getNumberOfPages(), types[i]);
             }
+        }
+    }
+
+    @Test
+    void aValueItsFormatHidesIsNotBlank() throws Exception {
+        String data = "<sheetData><row r=\"2\">" + RawXlsx.inline("A2", "top") + "</row><row r=\"3\">"
+                + hidden("A3") + "</row><row r=\"4\">" + hidden("A4") + "</row>"
+                + "<row r=\"5\">" + RawXlsx.inline("A5", "end") + "</row></sheetData>";
+        for (String type : new String[] {"containsBlanks", "notContainsText"}) {
+            String cf = "<conditionalFormatting sqref=\"A3:A4\"><cfRule type=\"" + type + "\" dxfId=\"0\" priority=\"1\""
+                    + " text=\"zzz\"/></conditionalFormatting>";
+            BufferedImage img = convert("hidden-" + type, COLS + data + cf);
+            int[] top = XlsxContentTest.find(img, "top", dir.resolve("hidden-" + type + ".pdf"));
+            int[] end = XlsxContentTest.find(img, "end", dir.resolve("hidden-" + type + ".pdf"));
+            boolean filled = XlsxContentTest.at(img, top[0] + 10, (top[1] + end[1]) / 2).getGreen() < 220;
+            assertEquals(type.equals("notContainsText"), filled, type);
         }
     }
 

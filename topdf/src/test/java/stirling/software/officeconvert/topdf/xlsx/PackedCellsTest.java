@@ -1,6 +1,7 @@
 package stirling.software.officeconvert.topdf.xlsx;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -23,6 +24,24 @@ class PackedCellsTest {
     private static CellFormat format(Color fill) {
         return new CellFormat(PLAIN, fill, null, null, null, null, null, false, false, CellFormat.HAlign.RIGHT, null,
                 true, false, 2, 90, 164, "#,##0.00", 1);
+    }
+
+    @Test
+    void rowsThatGrowCellByCellLeaveTheCacheWhenItIsFull() {
+        PackedCells store = new PackedCells();
+        CellFormat a = format(null);
+        List<Grid.RowInfo> rows = new ArrayList<>();
+        List<TreeMap<Integer, CellEntry>> maps = new ArrayList<>();
+        for (int r = 0; r < 128; r++) {
+            Grid.RowInfo row = new Grid.RowInfo(store, r, 15, false, -1);
+            for (int c = 0; c < 400; c++) {
+                row.put(new CellEntry(r, c, a, null));
+            }
+            rows.add(row);
+            maps.add(store.cells(row));
+        }
+        assertNotSame(maps.get(0), store.cells(rows.get(0)), "the first row was dropped to make room");
+        assertEquals(maps.get(0), store.cells(rows.get(0)));
     }
 
     @Test
