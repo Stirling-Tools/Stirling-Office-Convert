@@ -489,6 +489,8 @@ final class ContentReader {
         String instr = k.attr("instr", "");
         String name = ActiveContent.fieldName(instr);
         if (ActiveContent.computedField(instr)) {
+            // The stored text is dropped for the computed one, but links may lead to a bookmark in it
+            inline(k.kids.stream().filter(e -> e.is("w:bookmarkStart")).toList(), out, paraRun, link);
             XEl firstRun = k.child("w:r");
             RunProps rp = runProps(firstRun == null ? null : firstRun.child("w:rPr"), paraRun);
             out.add(new Inline.Field(name, rp, collectText(k), link, fieldFormat(instr), fieldArgument(instr)));

@@ -758,8 +758,10 @@ final class RtfReader {
             cs = defs.fontCharset();
         } else {
             int font = doc.effectiveFont(g.chp, g.pap);
-            symbol = doc.fonts.symbol(font);
-            cs = doc.charset(font);
+            // A bookmark's name is a name in any font, and the links to it spell it in plain letters
+            boolean name = g.dest == Dest.BOOKMARK && doc.fonts.symbol(font);
+            symbol = !name && doc.fonts.symbol(font);
+            cs = name ? doc.ansi : doc.charset(font);
             if (!symbol && high()) {
                 cs = doubleByte(cs);
             }

@@ -66,6 +66,34 @@ class RtfToPdfTest {
     }
 
     @Test
+    void bookmarksInAPageFieldOrASymbolFontCanBeJumpedTo() throws IOException {
+        String head = "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1\\ftech\\fcharset2 Symbol;}}\\pard{\\field"
+                + "{\\*\\fldinst HYPERLINK \\\\l \"target\"}{\\fldrslt go}}\\par\\pard\\page ";
+        String[] places = {"{\\field{\\*\\fldinst PAGE}{\\fldrslt {\\*\\bkmkstart target}2}}",
+            "{\\f1 {\\*\\bkmkstart target}abc}"};
+        for (int i = 0; i < places.length; i++) {
+            Path out = pdf("mark" + i + ".rtf", head + places[i] + "\\par}");
+            try (PDDocument doc = Loader.loadPDF(out.toFile())) {
+                PDAnnotationLink link = (PDAnnotationLink) doc.getPage(0).getAnnotations().get(0);
+                PDPageDestination d = (PDPageDestination) link.getDestination();
+                assertEquals(1, doc.getPages().indexOf(d.getPage()), places[i]);
+            }
+        }
+    }
+
+    @Test
+    void notesRestartInASectionThatBeginsOnTheSamePage() throws IOException {
+        String note = "{\\super\\chftn}{\\footnote\\pard{\\super\\chftn} Note.}\\par";
+        for (String restart : new String[] {"\\ftnrestart", ""}) {
+            String text = convert("sections" + restart.length() + ".rtf", "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}}"
+                    + restart + "\\pard Aaa" + note + "\\pard Bbb" + note + "\\sect\\sbknone\\pard Ccc" + note + "}")
+                    .replaceAll("\\s+", "");
+            assertTrue(text.startsWith("1") && text.contains("Aaa1") && text.contains("Bbb2"), text);
+            assertTrue(text.contains(restart.isEmpty() ? "Ccc3" : "Ccc1"), text);
+        }
+    }
+
+    @Test
     void anRtfFileConverts() throws IOException {
         String text = convert("letter.rtf", "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}}\\pard Dear reader,\\par"
                 + "\\pard\\qc Centred caf\\'e9\\page Second page\\par}");
