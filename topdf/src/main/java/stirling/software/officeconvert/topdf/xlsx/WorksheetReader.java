@@ -166,7 +166,7 @@ final class WorksheetReader {
                 Bytes start = new Bytes();
                 byte[] encoding = encoding(head);
                 start.write(encoding, 0, encoding.length);
-                start.write(head.data, root, head.past(root, 0) - root);
+                start.write(head.data, root, head.tagEnd(root) - root);
                 start.write(head.data, open, head.size - open);
                 return new SequenceInputStream(new ByteArrayInputStream(start.array()), in);
             }
@@ -511,6 +511,21 @@ final class WorksheetReader {
                 }
             }
             return -1;
+        }
+
+        // The end of a start tag that is all read; a quoted value may hold a > but never a <
+        int tagEnd(int open) {
+            int quote = 0;
+            for (int i = open + 1; i < size && data[i] != '<'; i++) {
+                if (quote != 0) {
+                    quote = data[i] == quote ? 0 : quote;
+                } else if (data[i] == '"' || data[i] == '\'') {
+                    quote = data[i];
+                } else if (data[i] == '>') {
+                    return i + 1;
+                }
+            }
+            return past(open, 0);
         }
 
         boolean startsWith(int at, String s) {

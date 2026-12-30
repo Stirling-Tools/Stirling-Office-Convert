@@ -97,6 +97,17 @@ class WorksheetReaderTest {
     }
 
     @Test
+    void theRootKeepsAttributesThatHoldAClosingBracket() throws IOException {
+        String root = "<worksheet " + RawXlsx.NS + " a=\"1 > '0'\" b='2 > \"1\"' >";
+        String data = "<sheetData>" + rows(3) + "</sheetData>" + TAIL;
+        for (int step : new int[] {1, 7, 64}) {
+            try (InputStream in = WorksheetReader.fromData(trickle(root + "text > <cols>\u0001</cols>" + data, step))) {
+                assertEquals(root + data, new String(in.readAllBytes(), StandardCharsets.UTF_8), "step " + step);
+            }
+        }
+    }
+
+    @Test
     void aSheetWithNothingToRecoverIsClosed() throws IOException {
         for (String xml : new String[] {HEAD, HEAD + "<!-- <sheetData>", "<!DOCTYPE worksheet>" + HEAD + "<sheetData/>"}) {
             int[] closed = new int[1];
