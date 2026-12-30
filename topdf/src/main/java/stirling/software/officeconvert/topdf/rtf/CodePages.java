@@ -2,8 +2,13 @@ package stirling.software.officeconvert.topdf.rtf;
 
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 
 final class CodePages {
+
+    // Java searches every provider again for a charset it lacks. Must stay above WINDOWS_1252.
+    private static final ConcurrentHashMap<String, Optional<Charset>> KNOWN = new ConcurrentHashMap<>();
 
     static final Charset WINDOWS_1252 = forName("windows-1252", StandardCharsets.ISO_8859_1);
 
@@ -175,10 +180,19 @@ final class CodePages {
     }
 
     private static Charset forName(String name, Charset fallback) {
+        Optional<Charset> known = KNOWN.get(name);
+        if (known == null) {
+            known = Optional.ofNullable(lookup(name));
+            KNOWN.putIfAbsent(name, known);
+        }
+        return known.orElse(fallback);
+    }
+
+    private static Charset lookup(String name) {
         try {
-            return Charset.isSupported(name) ? Charset.forName(name) : fallback;
+            return Charset.isSupported(name) ? Charset.forName(name) : null;
         } catch (RuntimeException e) {
-            return fallback;
+            return null;
         }
     }
 }
