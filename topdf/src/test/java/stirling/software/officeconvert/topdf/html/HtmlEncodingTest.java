@@ -209,6 +209,37 @@ class HtmlEncodingTest {
     }
 
     @Test
+    void theFirstKnownLabelWinsOverALaterOne() throws IOException {
+        String hebrew = "\u05e9\u05dc\u05d5\u05dd abc";
+        assertEquals(hebrew, words(page("<meta http-equiv=\"Content-Type\" content=\"text/html; charset=iso-8859-8-i\">"
+                + "<meta charset=\"windows-1251\">", hebrew.getBytes(Charset.forName("ISO-8859-8")))));
+        assertEquals(WESTERN, words(page("<meta charset=\"iso-8859-1\"><meta charset=\"windows-1251\">",
+                WESTERN.getBytes(WINDOWS_1252))));
+    }
+
+    @Test
+    void bytesThatOnlyLookLikeUtf8AreNotCountedAsSound() throws IOException {
+        // ED A0 80 would be half of a surrogate pair, which UTF-8 does not have
+        String price = "Recib\u00ed\u00a0\u20ac20";
+        assertEquals(price, words(page("", price.getBytes(WINDOWS_1252))));
+        assertEquals(price, words(page("", price.getBytes(StandardCharsets.UTF_8))));
+        int[][] bad = {{0xE0, 0x9F, 0x80}, {0xED, 0xA0, 0x80}, {0xF0, 0x8F, 0x80, 0x80}, {0xF4, 0x90, 0x80, 0x80}};
+        int[][] good = {{0xE0, 0xA0, 0x80}, {0xED, 0x9F, 0xBF}, {0xF0, 0x90, 0x80, 0x80}, {0xF4, 0x8F, 0xBF, 0xBF}};
+        for (int i = 0; i < bad.length; i++) {
+            assertFalse(HtmlEncoding.mostlyUtf8(bytes(bad[i])), "bad " + i);
+            assertTrue(HtmlEncoding.mostlyUtf8(bytes(good[i])), "good " + i);
+        }
+    }
+
+    private static byte[] bytes(int... values) {
+        byte[] out = new byte[values.length];
+        for (int i = 0; i < out.length; i++) {
+            out[i] = (byte) values[i];
+        }
+        return out;
+    }
+
+    @Test
     void otherDeclaredEncodingsAreLeftAlone() throws IOException {
         String russian = "\u041f\u0440\u0438\u0432\u0435\u0442 \u043c\u0438\u0440";
         assertEquals(russian, words(labelled("windows-1251", russian.getBytes(Charset.forName("windows-1251")))));

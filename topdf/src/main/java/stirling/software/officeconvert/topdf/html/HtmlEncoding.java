@@ -36,16 +36,16 @@ final class HtmlEncoding {
             // the label was read as ASCII bytes, so UTF-16 cannot be true: a browser takes UTF-8
             return mostlyUtf8(bytes) ? StandardCharsets.UTF_8 : MailCharsets.WESTERN;
         }
+        Charset named = named(doc);
         if (!found.equals(StandardCharsets.UTF_8)) {
             // a legacy label means its Windows superset: iso-8859-1 is Windows-1252, gb2312 is GB18030
-            Charset wider = MailCharsets.forName(found.name());
+            Charset wider = named != null && asciiBased(named) ? named : MailCharsets.forName(found.name());
             return wider == null || wider.equals(found) ? null : wider;
         }
         if (mostlyUtf8(bytes)) {
             return null;
         }
         // not UTF-8: the page names no encoding, or one the parser does not know or did not reach
-        Charset named = named(doc);
         if (StandardCharsets.UTF_8.equals(named)) {
             return null;
         }
@@ -84,6 +84,17 @@ final class HtmlEncoding {
         }
     }
 
+    // Overlong forms, surrogates and what lies past U+10FFFF show in the second byte
+    private static boolean second(int lead, int b) {
+        return switch (lead) {
+            case 0xE0 -> b >= 0xA0;
+            case 0xED -> b < 0xA0;
+            case 0xF0 -> b >= 0x90;
+            case 0xF4 -> b < 0x90;
+            default -> true;
+        };
+    }
+
     /** False when bytes that are not UTF-8 outnumber the characters that are: one damaged byte leaves a page UTF-8. */
     static boolean mostlyUtf8(byte[] b) {
         int sound = 0;
@@ -97,7 +108,8 @@ final class HtmlEncoding {
             int tail = lead >= 0xC2 && lead <= 0xDF ? 1 : lead >= 0xE0 && lead <= 0xEF ? 2
                     : lead >= 0xF0 && lead <= 0xF4 ? 3 : -1;
             int n = 0;
-            while (n < tail && i + 1 + n < b.length && (b[i + 1 + n] & 0xC0) == 0x80) {
+            while (n < tail && i + 1 + n < b.length && (b[i + 1 + n] & 0xC0) == 0x80
+                    && (n > 0 || second(lead, b[i + 1] & 0xFF))) {
                 n++;
             }
             if (n == tail) {
