@@ -19,6 +19,16 @@ base {
     archivesName.set("stirling-office-convert-legacy")
 }
 
+// Tests that look for leftover temporary files need a folder no other module writes to
+tasks.test {
+    val tmp = layout.buildDirectory.dir("tmp/test-java-io-tmpdir").get().asFile
+    systemProperty("java.io.tmpdir", tmp.absolutePath)
+    doFirst {
+        tmp.deleteRecursively()
+        tmp.mkdirs()
+    }
+}
+
 tasks.jar {
     manifest {
         attributes("Automatic-Module-Name" to "stirling.software.officeconvert.legacy")

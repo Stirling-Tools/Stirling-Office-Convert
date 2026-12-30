@@ -16,6 +16,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.apache.pdfbox.Loader;
@@ -129,6 +130,7 @@ class PdfToPptSettingsTest {
         }
         OfficeConvert.Settings settings = OfficeConvert.Settings.defaults().timeout(Duration.ofMillis(100));
         Set<Thread> before = Workers.named("office-convert");
+        Set<Path> parts = parts();
 
         Path ppt = dir.resolve("slow.ppt");
         assertThrows(OfficeConvert.TimedOut.class, () -> PdfToPpt.convert(pdf, ppt, settings));
@@ -143,6 +145,15 @@ class PdfToPptSettingsTest {
         assertFalse(Files.exists(ppt));
         try (Stream<Path> left = Files.list(dir)) {
             assertTrue(left.noneMatch(p -> p.getFileName().toString().endsWith(".part")), "a partial file was left");
+        }
+        assertEquals(parts, parts(), "a partial file was left in the temporary folder");
+    }
+
+    // Where the part file for a stream waits, since a stream has no folder of its own
+    private static Set<Path> parts() throws IOException {
+        try (Stream<Path> files = Files.list(Path.of(System.getProperty("java.io.tmpdir")))) {
+            return files.filter(p -> p.getFileName().toString().matches("office-convert-.*\\.part"))
+                    .collect(Collectors.toSet());
         }
     }
 }
