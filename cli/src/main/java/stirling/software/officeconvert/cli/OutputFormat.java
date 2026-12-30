@@ -77,6 +77,13 @@ enum OutputFormat {
     }
 
     static OutputFormat of(String extension) {
+        // The names OfficeConvert.Format also takes for these two.
+        if ("htm".equals(extension)) {
+            return HTML;
+        }
+        if ("markdown".equals(extension)) {
+            return MD;
+        }
         for (OutputFormat f : values()) {
             if (f.extension().equals(extension)) {
                 return f;

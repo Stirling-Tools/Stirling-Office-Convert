@@ -224,6 +224,38 @@ class MainTest {
     }
 
     @Test
+    void htmAndMarkdownOutputNamesConvertLikeHtmlAndMd() throws Exception {
+        Path pdf = helloPdf(dir.resolve("in.pdf"));
+        Path html = dir.resolve("a.html");
+        Path htm = dir.resolve("a.htm");
+        assertEquals(0, run(pdf.toString(), "-o", html.toString(), "-q").code());
+        Result r = run(pdf.toString(), "-o", htm.toString(), "-q");
+        assertEquals(0, r.code(), r.err());
+        assertTrue(Files.readString(htm).startsWith("<!DOCTYPE html>"), Files.readString(htm));
+        assertArrayEquals(Files.readAllBytes(html), Files.readAllBytes(htm));
+        Path md = dir.resolve("a.md");
+        Path markdown = dir.resolve("a.markdown");
+        assertEquals(0, run(pdf.toString(), "-o", md.toString(), "-q").code());
+        r = run(pdf.toString(), "-o", markdown.toString(), "-q");
+        assertEquals(0, r.code(), r.err());
+        assertTrue(Files.readString(markdown).contains("Hello PDF"), Files.readString(markdown));
+        assertArrayEquals(Files.readAllBytes(md), Files.readAllBytes(markdown));
+        assertUsage(run(pdf.toString(), "-o", dir.resolve("a.foo").toString()), "unknown output format 'foo': use docx,");
+    }
+
+    @Test
+    void formatTakesHtmAndMarkdownForAFolder() throws Exception {
+        Path in = Files.createDirectories(dir.resolve("pdfs"));
+        helloPdf(in.resolve("doc.pdf"));
+        Result r = run(in.toString(), "--format", ".HTM", "-o", dir.resolve("pages").toString(), "-q");
+        assertEquals(0, r.code(), r.err());
+        assertTrue(Files.readString(dir.resolve("pages").resolve("doc.htm")).contains("Hello PDF"), r.out());
+        r = run(in.toString(), "--format", "markdown", "-o", dir.resolve("notes").toString(), "-q");
+        assertEquals(0, r.code(), r.err());
+        assertTrue(Files.readString(dir.resolve("notes").resolve("doc.markdown")).contains("Hello PDF"), r.out());
+    }
+
+    @Test
     void pdfInputStillConvertsToOfficeFormats() throws Exception {
         Path pdf = helloPdf(dir.resolve("in.pdf"));
         Path txt = dir.resolve("in.txt");
@@ -655,6 +687,42 @@ class MainTest {
         assertEquals(0, replaced.code(), replaced.err());
         assertTrue(Files.readString(txt).contains("Hello PDF"));
         assertTrue(run("--help").out().contains("--overwrite"));
+    }
+
+    @Test
+    void severalInputsNeedAFolderNotAFileForOutput() throws Exception {
+        Path one = helloPdf(dir.resolve("one.pdf"));
+        Path two = helloPdf(dir.resolve("two.pdf"));
+        Path taken = Files.writeString(dir.resolve("taken.docx"), "keep me");
+        Result several = run(one.toString(), two.toString(), "-o", taken.toString(), "--overwrite");
+        assertUsage(several, "-o names a folder when the input is a folder or several files; " + taken + " is a file");
+        assertFalse(several.err().contains("FAIL"), several.err());
+        Path folder = Files.createDirectories(dir.resolve("batch"));
+        helloPdf(folder.resolve("three.pdf"));
+        assertUsage(run(folder.toString(), "-o", taken.toString()), taken + " is a file");
+        assertEquals("keep me", Files.readString(taken));
+    }
+
+    @Test
+    void aTrailingSeparatorNamesAnOutputFolderForOneInput() throws Exception {
+        Path pdf = helloPdf(dir.resolve("in.pdf"));
+        Path made = dir.resolve("made");
+        Result r = run(pdf.toString(), "-o", made + "/", "-q");
+        assertEquals(0, r.code(), r.err());
+        assertTrue(Files.readString(made.resolve("in.docx"), StandardCharsets.ISO_8859_1).startsWith("PK"));
+        Path pdfs = dir.resolve("pdfs");
+        Path docx = minimalDocx(dir.resolve("hello.docx"));
+        Result office = run(docx.toString(), "-o", pdfs + java.io.File.separator, "-q");
+        assertEquals(0, office.code(), office.err());
+        assertTrue(Files.size(pdfs.resolve("hello.pdf")) > 0);
+        Result archived = run(pdf.toString(), "--pdfa", "2b", "-o", dir.resolve("archive") + "/", "-q");
+        assertEquals(0, archived.code(), archived.err());
+        assertTrue(Files.size(dir.resolve("archive").resolve("in.pdfa.pdf")) > 0);
+        Path taken = Files.writeString(dir.resolve("taken.docx"), "keep me");
+        assertUsage(run(pdf.toString(), "-o", taken + "/", "--overwrite"),
+                "-o ending in a separator names a folder; " + taken + " is a file");
+        assertEquals("keep me", Files.readString(taken));
+        assertTrue(run("--help").out().contains("-o ending in / names a directory"));
     }
 
     @Test

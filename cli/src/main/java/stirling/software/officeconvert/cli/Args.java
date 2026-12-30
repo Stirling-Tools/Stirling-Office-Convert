@@ -4,6 +4,7 @@ import static stirling.software.officeconvert.cli.Usage.number;
 import static stirling.software.officeconvert.cli.Usage.path;
 import static stirling.software.officeconvert.cli.Usage.value;
 
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -27,6 +28,7 @@ record Args(
         List<Path> inputs,
         List<String> urls,
         Path output,
+        boolean outputFolder,
         String format,
         boolean formatGiven,
         int first,
@@ -70,6 +72,7 @@ record Args(
         List<String> urls = new ArrayList<>();
         WebAssets.Access web = WebAssets.Access.none();
         Path output = null;
+        boolean outputFolder = false;
         int first = 0;
         int last = 0;
         boolean tables = true;
@@ -103,7 +106,11 @@ record Args(
         for (int i = 0; i < args.length; i++) {
             String a = args[i];
             switch (a) {
-                case "-o", "--output" -> output = path(value(args, ++i, a));
+                case "-o", "--output" -> {
+                    output = path(value(args, ++i, a));
+                    // Path drops a trailing separator, the only sign that a missing path names a folder
+                    outputFolder = args[i].endsWith("/") || args[i].endsWith(File.separator);
+                }
                 case "--pages" -> {
                     int[] range = pages(value(args, ++i, a));
                     first = range[0];
@@ -223,7 +230,7 @@ record Args(
                 : new PdfOptimizer.Images(imageDpi, imageQuality == null ? DEFAULT_IMAGE_QUALITY : imageQuality);
         FontSet fonts = fontSet.directories(fontDirs).build();
         office = office.fonts(fonts).password(password);
-        return new Args(List.copyOf(inputs), List.copyOf(urls), output, format, formatGiven, first, last, pagesGiven, tables,
+        return new Args(List.copyOf(inputs), List.copyOf(urls), output, outputFolder, format, formatGiven, first, last, pagesGiven, tables,
                 pictureFallback, dpi, password, pictures, sheets, tableFilter, ebook, office, fonts, web, localFiles, Set.copyOf(rewrites),
                 pdfaLevel, lineArt, lineArtTuned, effort, keepPrivateData, images, grayscale, quiet, overwrite);
     }
