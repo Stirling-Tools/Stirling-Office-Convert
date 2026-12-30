@@ -51,6 +51,9 @@ class CsvDialectTest {
         assertEquals(CsvDialect.COMMA, CsvDialect.of("id,note\n0,\"a\"\n" + note, false));
         assertEquals(SEMICOLON, CsvDialect.of("id;note\n0;x\n1;\"first, line\nsecond, line\nthird", false));
         assertEquals(SEMICOLON, CsvDialect.of("id;note\n1;\"a, b\nc\"\n2;x\n", true));
+        String quoteAfterComma = "id;note\n1;\"a,\"\n" + "2;other\n".repeat(50);
+        assertEquals(SEMICOLON, CsvDialect.of(quoteAfterComma, false));
+        assertEquals(new CsvDialect('\t', false), CsvDialect.of(quoteAfterComma.replace(';', '\t'), false));
     }
 
     @Test

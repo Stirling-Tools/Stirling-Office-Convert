@@ -97,7 +97,8 @@ record CsvDialect(char separator, boolean named) {
             rows--;
         }
         if (rows < 2 || cells[0] < 2) {
-            return cut && rows < 2 ? Rows.CUT : Rows.UNEVEN;
+            // A whole first row without the separator already says no
+            return cut && rows < 2 && (rows == 0 || cells[0] > 1) ? Rows.CUT : Rows.UNEVEN;
         }
         // A separator that only ever leads or ends a line splits nothing, so it needs two values in a row
         boolean table = !twoValues;
