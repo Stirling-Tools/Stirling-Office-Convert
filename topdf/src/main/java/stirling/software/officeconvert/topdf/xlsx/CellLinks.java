@@ -134,12 +134,7 @@ final class CellLinks {
         if (name.length() > 1 && name.startsWith("'") && name.endsWith("'")) {
             name = name.substring(1, name.length() - 1).replace("''", "'");
         }
-        for (WorkbookModel.SheetRef ref : book.workbook().sheets) {
-            if (ref.visible() && name.equalsIgnoreCase(ref.name())) {
-                return ref.name();
-            }
-        }
-        return null;
+        return book.printedSheet(name);
     }
 
     // The cells a link covers: its own range, grown to the merged cell it starts in
