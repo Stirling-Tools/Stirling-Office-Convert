@@ -258,6 +258,7 @@ final class PageFlow extends Region {
                 }
                 balanceBottom = 0;
                 sect = props;
+                noteScope();
                 columns(sect);
                 frameTop = y;
                 col = 0;
@@ -266,6 +267,7 @@ final class PageFlow extends Region {
                 return;
             }
             sect = props;
+            noteScope();
             columns(sect);
             if (col + 1 < colX.length) {
                 col++;
@@ -305,6 +307,12 @@ final class PageFlow extends Region {
         newPage(true);
     }
 
+    // Notes numbered per section start again in one that begins on the same page too
+    private void noteScope() {
+        ctx.noteSection = sectionIndex;
+        ctx.noteRestart = sect.footnoteRestart;
+    }
+
     private void columns(SectionProps s) {
         colX = s.columnLefts();
         colW = s.columnWidths();
@@ -326,8 +334,7 @@ final class PageFlow extends Region {
         }
         PageBox p = new PageBox(sect, sectionIndex);
         ctx.notePage = pages.size();
-        ctx.noteSection = sectionIndex;
-        ctx.noteRestart = sect.footnoteRestart;
+        noteScope();
         p.firstOfSection = sectionFirstPage;
         if (sectionFirstPage && sect.pageNumberStart != null) {
             p.number = sect.pageNumberStart;

@@ -159,6 +159,7 @@ misses a drawn form. Images are charged wherever they are listed.
 | Rotated table cells measured inside each other | 8 | deeper cells use the row's set height |
 | Picture decode / largest picture | 32 M / 100 M pixels | the picture is downscaled or refused |
 | RTF group nesting | 2,048 | deeper groups are dropped |
+| RTF bookmarks kept as link targets / characters in a bookmark name | 20,000 / 255 | the bookmark is left out, so links to it are not made |
 | HTML nesting | 200 | deeper content is kept, flattened to plain text |
 | HTML floats stacked in one column / blocks set beside them | 8 / 32 | further floats and blocks follow below |
 | CSS rules / style sheet characters (inline `<style>` included) | 200,000 / 8 MB | the rest is dropped with a warning |

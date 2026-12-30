@@ -16,7 +16,7 @@ final class RtfReader {
 
     private static final Set<String> SKIPPED = Set.of("nonesttables", "pn", "pnseclvl", "xe", "tc", "tcn", "txe",
             "bxe", "rxe", "pxe", "annotation", "atnid", "atnauthor", "atrfstart", "atrfend", "atntime", "atnref",
-            "atndate", "atnicn", "atnparent", "bkmkstart", "bkmkend", "template", "revtbl", "rsidtbl", "xmlnstbl",
+            "atndate", "atnicn", "atnparent", "bkmkend", "template", "revtbl", "rsidtbl", "xmlnstbl",
             "datastore", "themedata", "colorschememapping", "latentstyles", "userprops", "docvar", "ftnsep",
             "ftnsepc", "ftncn", "aftnsep", "aftnsepc", "aftncn", "pgdsctbl", "comment", "doccomm", "operator",
             "company", "manager", "category", "hlinkbase", "fchars", "lchars", "protusertbl", "password",
@@ -262,6 +262,11 @@ final class RtfReader {
             case FIELD -> {
                 if (done.field != parent.field) {
                     embeds.closeField(done, parent);
+                }
+            }
+            case BOOKMARK -> {
+                if (parent.dest != Dest.BOOKMARK && done.text != null) {
+                    content.bookmark(parent, done.text.toString());
                 }
             }
             case MATH -> {
@@ -546,6 +551,13 @@ final class RtfReader {
                 }
                 g.listText = true;
             }
+            case "bkmkstart" -> {
+                if (g.dest != Dest.NORMAL || g.story == null || stack.size() <= 1) {
+                    skip();
+                    return true;
+                }
+                set(Dest.BOOKMARK);
+            }
             case "defchp" -> {
                 set(Dest.DEFCHP);
                 g.chp = new CharProps();
@@ -746,8 +758,10 @@ final class RtfReader {
             cs = defs.fontCharset();
         } else {
             int font = doc.effectiveFont(g.chp, g.pap);
-            symbol = doc.fonts.symbol(font);
-            cs = doc.charset(font);
+            // A bookmark's name is a name in any font, and the links to it spell it in plain letters
+            boolean name = g.dest == Dest.BOOKMARK && doc.fonts.symbol(font);
+            symbol = !name && doc.fonts.symbol(font);
+            cs = name ? doc.ansi : doc.charset(font);
             if (!symbol && high()) {
                 cs = doubleByte(cs);
             }
@@ -807,7 +821,7 @@ final class RtfReader {
             case MATH -> RtfMath.text(g.mathNode, s, content.rPr(g));
             case FONTTBL -> defs.fontText(s);
             case FALT -> defs.fontAlt(g, s);
-            case STYLE, INFOTEXT, FLDINST, SN, SV -> {
+            case STYLE, INFOTEXT, FLDINST, SN, SV, BOOKMARK -> {
                 if (g.text != null && g.text.length() < 65_536) {
                     g.text.append(s);
                 }

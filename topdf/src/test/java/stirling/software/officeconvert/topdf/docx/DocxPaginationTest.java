@@ -405,6 +405,36 @@ class DocxPaginationTest {
     }
 
     @Test
+    void footnoteNumbersCountOnInAContinuousSectionAfterOneThatRestarts() throws IOException {
+        String ref = "<w:r><w:rPr><w:vertAlign w:val=\"superscript\"/></w:rPr><w:footnoteReference w:id=\"%d\"/></w:r>";
+        String restart = "<w:footnotePr><w:numRestart w:val=\"eachSect\"/></w:footnotePr>";
+        String type = "<w:type w:val=\"%s\"/>";
+        StringBuilder notes = new StringBuilder();
+        for (int i = 1; i <= 4; i++) {
+            notes.append("<w:footnote w:id=\"").append(i).append("\">").append(DocxDoc.p("note" + i)).append("</w:footnote>");
+        }
+        for (String next : new String[] {"continuous", "nextPage"}) {
+            StringBuilder body = new StringBuilder();
+            String[] ends = {null, restart, type.formatted(next), null};
+            for (int i = 0; i < 4; i++) {
+                body.append("<w:p>").append(ends[i] == null ? "" : "<w:pPr><w:sectPr>" + ends[i] + "</w:sectPr></w:pPr>")
+                        .append("<w:r><w:t>Part").append((char) ('A' + i)).append("</w:t></w:r>")
+                        .append(ref.formatted(i + 1)).append("</w:p>");
+            }
+            DocxDoc.Rendered r = DocxDoc.render(dir, "count-on-" + next, new DocxDoc().footnotes(notes.toString())
+                    .body(body.toString()).section("<w:sectPr>" + restart + type.formatted("continuous") + "</w:sectPr>")
+                    .bytes());
+            StringBuilder text = new StringBuilder();
+            for (int page = 1; page <= r.pages(); page++) {
+                text.append(r.text(page));
+            }
+            for (String part : new String[] {"PartA1", "PartB2", "PartC3", "PartD1"}) {
+                assertTrue(text.indexOf(part) >= 0, next + " " + part + ": " + text);
+            }
+        }
+    }
+
+    @Test
     void cellSpacingSeparatesCellsAndRightToLeftTablesAreMirrored() throws IOException {
         String cells = "<w:tr><w:tc><w:tcPr><w:tcW w:w=\"2000\" w:type=\"dxa\"/></w:tcPr>" + DocxDoc.p("COL1")
                 + "</w:tc><w:tc><w:tcPr><w:tcW w:w=\"2000\" w:type=\"dxa\"/></w:tcPr>" + DocxDoc.p("COL2") + "</w:tc>"

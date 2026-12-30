@@ -231,6 +231,25 @@ class RtfPackageTest {
     }
 
     @Test
+    void noteNumberFormatStartAndRestartReachTheSettings() throws IOException {
+        String note = "\\pard Text{\\super\\chftn}{\\footnote\\pard{\\super\\chftn} Note one.}\\par}";
+        String plain = convert(HEAD + note).part("word/settings.xml");
+        assertTrue(plain.contains("<w:footnotePr><w:footnote w:id=\"0\"/><w:footnote w:id=\"1\"/></w:footnotePr>"
+                + "<w:endnotePr><w:endnote w:id=\"0\"/><w:endnote w:id=\"1\"/></w:endnotePr>"), plain);
+        String s = convert(HEAD + "\\aftnnar\\aftnstart5\\ftnnrlc\\ftnstart3\\ftnrstpg" + note)
+                .part("word/settings.xml");
+        assertTrue(s.contains("<w:footnotePr><w:numFmt w:val=\"lowerRoman\"/><w:numStart w:val=\"3\"/>"
+                + "<w:numRestart w:val=\"eachPage\"/><w:footnote w:id=\"0\"/>"), s);
+        assertTrue(s.contains("<w:endnotePr><w:numFmt w:val=\"decimal\"/><w:numStart w:val=\"5\"/>"
+                + "<w:endnote w:id=\"0\"/>"), s);
+        String marks = convert(HEAD + "\\ftnnchi\\aftnnauc\\ftnrestart\\ftnstart0" + note)
+                .part("word/settings.xml");
+        assertTrue(marks.contains("<w:footnotePr><w:numFmt w:val=\"chicago\"/><w:numRestart w:val=\"eachSect\"/>"
+                + "<w:footnote w:id=\"0\"/>"), marks);
+        assertTrue(marks.contains("<w:endnotePr><w:numFmt w:val=\"upperLetter\"/><w:endnote w:id=\"0\"/>"), marks);
+    }
+
+    @Test
     void aNoteMarkBeforeTheNotesFirstParagraphTakesTheNoteTextSize() throws IOException {
         Pkg p = convert(HEAD + "\\pard\\fs24 Text{\\super\\chftn{\\footnote\\chftn\\pard\\plain\\fs20{ }{Note one.}}}"
                 + " more{\\super\\chftn{\\footnote\\pard\\plain\\fs20{\\super\\fs16\\chftn} Note two.}}\\par}");
@@ -478,6 +497,55 @@ class RtfPackageTest {
         String b = p.body();
         assertTrue(b.contains(">fileunccached<"), b);
         assertTrue(b.contains("<w:hyperlink w:anchor=\"_Toc1\">"), b);
+    }
+
+    @Test
+    void bookmarksAreKeptAsLinkTargets() throws IOException {
+        String rtf = HEAD + "\\pard %sHeading%s\\par\\pard %s%s%scolumn\\par\\pard%s\\par%s}";
+        String b = convert(rtf.formatted("{\\*\\bkmkstart _Toc1}", "{\\*\\bkmkend _Toc1}",
+                "{\\*\\bkmkstart\\bkmkcolf1\\bkmkcoll2 {\\upr{plain}{\\*\\ud{a&\"<b}}}}", "{\\*\\bkmkstart  }",
+                "{\\*\\bkmkstart " + "n".repeat(300) + "}", "{\\*\\bkmkstart only}", "{\\*\\bkmkstart tail}")).body();
+        assertTrue(b.contains("<w:bookmarkStart w:id=\"0\" w:name=\"_Toc1\"/><w:bookmarkEnd w:id=\"0\"/><w:r>"), b);
+        assertTrue(b.contains(" w:name=\"a&amp;&quot;&lt;b\"/>") && b.contains(" w:name=\"only\"/>"), b);
+        assertEquals(3, b.split("<w:bookmarkStart ", -1).length - 1, "no target for an empty or overlong name: " + b);
+        assertEquals(convert(rtf.replace("%s", "")).body(), b.replaceAll("<w:bookmark[^>]*/>", ""),
+                "the bookmarks add nothing else, not even a last empty paragraph");
+    }
+
+    @Test
+    void bookmarksOutsideTheTextAreLeftOut() throws IOException {
+        String b = convert("{\\rtf1\\ansi{\\fonttbl{\\f0 Arial;}{\\*\\bkmkstart font}}"
+                + "{\\stylesheet{\\s1 Title;}{\\*\\bkmkstart style}}\\pard{\\field{\\*\\bkmkstart field}"
+                + "{\\*\\fldinst HYPERLINK \\\\l \"_Toc1\"{\\*\\bkmkstart code}}{\\fldrslt toc}}"
+                + "{\\*\\bkmkstart {\\*\\bkmkstart inner}outer}\\par}").body();
+        assertTrue(b.contains("<w:hyperlink w:anchor=\"_Toc1\">"), b);
+        assertTrue(b.contains(" w:name=\"outer\"/>"), b);
+        assertEquals(1, b.split("<w:bookmarkStart ", -1).length - 1, b);
+        String bare = convert(HEAD + "\\pard before {\\b bold \\bkmkstart x lost}after\\par}").body();
+        assertTrue(bare.contains(">bold <") && bare.contains(">after<") && !bare.contains("lost<"), bare);
+    }
+
+    @Test
+    void bookmarksDoNotSplitFieldsOrCountAsContent() throws IOException {
+        String b = convert(HEAD + "\\pard{\\field{\\*\\fldinst PAGE}{\\fldrslt 1{\\*\\bkmkstart mid}2}}"
+                + "{\\*\\bkmkstart after}{\\field{\\*\\fldinst HYPERLINK \"https://example.com/\"}"
+                + "{\\fldrslt exam{\\*\\bkmkstart _Hlt1}{\\*\\bkmkend _Hlt1}ple}}\\par"
+                + "\\trowd\\cellx3000\\pard\\intbl a\\cell{\\*\\bkmkstart row}\\row\\pard next\\par}").body();
+        assertEquals(1, b.split("<w:fldSimple ", -1).length - 1, "one page number: " + b);
+        assertTrue(b.contains("</w:fldSimple><w:bookmarkStart w:id=\"1\" w:name=\"after\"/>"), b);
+        assertEquals(1, b.split("<w:hyperlink ", -1).length - 1, "one link: " + b);
+        assertTrue(b.contains("exam</w:t></w:r><w:bookmarkStart w:id=\"2\" w:name=\"_Hlt1\"/>"), b);
+        assertEquals(1, b.split("<w:tc>", -1).length - 1, b);
+        assertTrue(b.indexOf(" w:name=\"row\"/>") > b.indexOf("</w:tbl>"), b);
+        String eq = convert(HEAD + "\\pard Half is {\\field{\\*\\fldinst EQ \\\\f(1,2)}{\\fldrslt {\\*\\bkmkstart eq}}}"
+                + "\\par}").body();
+        assertTrue(eq.contains("<m:f><m:num>") && eq.contains(" w:name=\"eq\"/>"), "the result is still empty: " + eq);
+    }
+
+    @Test
+    void bookmarksPastTheCapAreLeftOut() throws IOException {
+        String b = convert(HEAD + "\\pard " + "{\\*\\bkmkstart b}".repeat(20_050) + "x\\par}").body();
+        assertEquals(20_000, b.split("<w:bookmarkStart ", -1).length - 1);
     }
 
     @Test

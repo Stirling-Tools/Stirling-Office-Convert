@@ -29,5 +29,6 @@ enum Dest {
     DEFCHP,
     DEFPAP,
     OBJECT,
-    MATH
+    MATH,
+    BOOKMARK
 }

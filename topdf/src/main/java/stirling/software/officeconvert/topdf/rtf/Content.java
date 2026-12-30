@@ -13,6 +13,10 @@ final class Content {
 
     static final int MAX_TEXTBOX_DEPTH = 8;
 
+    static final int MAX_BOOKMARKS = 20_000;
+
+    static final int MAX_BOOKMARK_NAME = 255;
+
     private static final String TOKEN = String.valueOf(ParaBuilder.TOKEN);
 
     private final Doc doc;
@@ -52,6 +56,8 @@ final class Content {
     final List<NoteOut> notes = new ArrayList<>();
 
     final Rels notesRels = new Rels("rId");
+
+    private int bookmarks;
 
     Content(Doc doc, PropsXml props, Story body) {
         this.doc = doc;
@@ -105,6 +111,17 @@ final class Content {
         if (g.story != null) {
             para(g).math(xml);
         }
+    }
+
+    // A link lands where the bookmark starts, so its end is written right there
+    void bookmark(Group g, String name) {
+        String n = name.strip();
+        if (g.story == null || n.isEmpty() || n.length() > MAX_BOOKMARK_NAME || bookmarks >= MAX_BOOKMARKS) {
+            return;
+        }
+        int id = bookmarks++;
+        g.story.para.mark("<w:bookmarkStart w:id=\"" + id + "\" w:name=\"" + Xml.attr(n) + "\"/><w:bookmarkEnd w:id=\""
+                + id + "\"/>", g.wrap);
     }
 
     Object para(Group g, int[] length) {
@@ -279,9 +296,39 @@ final class Content {
             case "facingp" -> doc.facingPages = true;
             case "hyphauto" -> doc.autoHyphenation = !has || p != 0;
             case "aendnotes" -> doc.endnotesAtSectionEnd = true;
+            case "ftnstart" -> doc.footnoteStart = p > 0 ? p : doc.footnoteStart;
+            case "aftnstart" -> doc.endnoteStart = p > 0 ? p : doc.endnoteStart;
+            case "ftnrstpg" -> doc.footnoteRestart = "eachPage";
+            case "ftnrestart" -> doc.footnoteRestart = "eachSect";
+            case "ftnrstcont" -> doc.footnoteRestart = "continuous";
             default -> {
-                return false;
+                return noteFormat(w);
             }
+        }
+        return true;
+    }
+
+    private boolean noteFormat(String w) {
+        boolean endnote = w.startsWith("aftnn");
+        if (!endnote && !w.startsWith("ftnn")) {
+            return false;
+        }
+        String format = switch (w.substring(endnote ? 5 : 4)) {
+            case "ar" -> "decimal";
+            case "alc" -> "lowerLetter";
+            case "auc" -> "upperLetter";
+            case "rlc" -> "lowerRoman";
+            case "ruc" -> "upperRoman";
+            case "chi" -> "chicago";
+            default -> null;
+        };
+        if (format == null) {
+            return false;
+        }
+        if (endnote) {
+            doc.endnoteFormat = format;
+        } else {
+            doc.footnoteFormat = format;
         }
         return true;
     }
