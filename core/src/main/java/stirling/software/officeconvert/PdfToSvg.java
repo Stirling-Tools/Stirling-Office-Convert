@@ -95,7 +95,7 @@ public final class PdfToSvg {
             }
             Result total = new Result(0, 0, 0, 0);
             Path folder = PdfFiles.outputFolder(target);
-            // Pages wait as part files until the last one is written, so a failed run leaves none behind.
+            // Pages wait as part files until the last one is written, so one that fails to draw leaves none behind.
             List<Path> parts = new ArrayList<>();
             try {
                 SvgPages pages = pages(doc, options);

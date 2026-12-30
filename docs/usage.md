@@ -787,8 +787,8 @@ PdfToSvg.convert(pdf, Path.of("out.svg"), PdfToSvg.Options.defaults().fonts(WebF
   `WebFonts::toTrueType` from the `pdfa` module), so live text is drawn in the document's real faces; each font is
   asked for once, and fonts over 4 MB or past 32 MB in total, or that fail, fall back to the family name.
 - SVG keeps each page as it looks, as vectors and text: `out.svg` for a one-page range, else `out-1.svg`, `out-2.svg`
-  and so on beside it (all moved into place once the last page is written, so a failed run leaves none behind); a
-  `.zip` target (or `PdfToSvg.writeZip`) holds `page-N.svg` files, and `writePage` writes one
+  and so on beside it (all moved into place once the last page is written, so a run that fails on a page leaves none
+  behind); a `.zip` target (or `PdfToSvg.writeZip`) holds `page-N.svg` files, and `writePage` writes one
   page to a stream. Paths keep their fills, strokes, dashes, joins, clipping and even-odd rules; axial and radial
   shadings become SVG gradients and the other shadings pictures; pictures are `data:` URIs, JPEGs kept as they are and
   soft masks as SVG masks; tiling patterns, transparency groups, soft masks, constant opacity and blend modes become their SVG
