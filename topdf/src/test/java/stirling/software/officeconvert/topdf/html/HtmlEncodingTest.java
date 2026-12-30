@@ -230,6 +230,17 @@ class HtmlEncodingTest {
     }
 
     @Test
+    void namesDecoratedAsInMailNameNoEncoding() throws IOException {
+        byte[] utf8 = WESTERN.getBytes(StandardCharsets.UTF_8);
+        for (String label : new String[] {"gb2312_charset", "big5*en", "'x-x-big5'", "not a name", " "}) {
+            assertEquals(WESTERN, words(page("<meta charset=\"" + label + "\"><meta charset=\"utf-8\">", utf8)), label);
+            assertEquals(WESTERN, words(labelled(label, WESTERN.getBytes(WINDOWS_1252))), label);
+        }
+        String korean = "\ud55c\uae00";
+        assertEquals(korean, words(labelled(" Korean ", korean.getBytes(Charset.forName("x-windows-949")))));
+    }
+
+    @Test
     void aLabelOnlyBrowsersKnowIsBelievedOverBytesThatLookLikeUtf8() throws IOException {
         byte[] both = {(byte) 0xC3, (byte) 0xA9};
         assertEquals("\u77c7", words(labelled("big5", both)));

@@ -18,9 +18,10 @@ import stirling.software.officeconvert.topdf.mail.MailCharsets;
 /** Parses a page in the encoding a browser reads it in, where that is not the one the parser picks by itself. */
 final class HtmlEncoding {
 
-    // Mail programs write these where they know no encoding; to a browser they name none
-    private static final Set<String> MAIL_ONLY = Set.of("default", "unknown", "x-unknown", "unknown-8bit", "8bit",
-            "ansi");
+    // The labels browsers know and Java does not; what else MailCharsets reads is found in mail only
+    private static final Set<String> BROWSER_ONLY = Set.of("x-unicode20utf8", "iso-8859-6-e", "iso-8859-6-i",
+            "iso-8859-8-e", "iso-8859-8-i", "visual", "logical", "koi8-ru", "chinese", "csgb2312", "gb_2312-80", "x-gbk",
+            "cn-big5", "x-x-big5", "csksc56011987", "iso-ir-149", "korean", "ks_c_5601-1989", "x-user-defined", "ucs-2");
 
     private HtmlEncoding() {}
 
@@ -79,8 +80,19 @@ final class HtmlEncoding {
     }
 
     private static Charset known(String label) {
-        return label == null || label.isBlank() || MAIL_ONLY.contains(label.strip().toLowerCase(Locale.ROOT)) ? null
-                : MailCharsets.forName(label);
+        if (label == null) {
+            return null;
+        }
+        String name = label.strip().toLowerCase(Locale.ROOT);
+        return BROWSER_ONLY.contains(name) || javaKnows(name) ? MailCharsets.forName(name) : null;
+    }
+
+    private static boolean javaKnows(String name) {
+        try {
+            return Charset.isSupported(name);
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
     }
 
     private static boolean marked(byte[] b) {
