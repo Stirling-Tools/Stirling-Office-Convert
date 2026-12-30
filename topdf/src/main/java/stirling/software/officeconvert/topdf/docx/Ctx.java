@@ -190,7 +190,8 @@ final class Ctx {
         String restart = noteRestart != null ? noteRestart : settings.footnoteRestart;
         int scope = "eachPage".equals(restart) ? notePage : "eachSect".equals(restart) ? noteSection : -1;
         if (scope != noteScope && !footnoteNumbers.containsKey(ref.id())) {
-            if (noteScope >= 0 || scope >= 0) {
+            // Numbering that is continuous counts on, also from a section or page that began again
+            if (scope >= 0) {
                 nextFootnote = settings.footnoteStart;
             }
             noteScope = scope;
