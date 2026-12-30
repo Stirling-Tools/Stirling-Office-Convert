@@ -112,6 +112,10 @@ final class Deck {
     void render() throws IOException {
         List<XSLFSlide> slides = ppt.getSlides();
         SlideNames names = new SlideNames();
+        int last = slides.size() - 1;
+        while (last >= 0 && slides.get(last).isHidden()) {
+            last--;
+        }
         for (int i = 0; i < slides.size(); i++) {
             job.checkpoint();
             XSLFSlide slide = slides.get(i);
@@ -122,6 +126,7 @@ final class Deck {
             float[] size = SlideSizes.of(slide, width, height);
             try (PdfCanvas canvas = job.newPage(size[0], size[1])) {
                 job.output().outline(name, 1, canvas.pageIndex(), 0);
+                SlideJumps.mark(canvas, slide, i == last);
                 transparencyGroup(canvas.page());
                 new SlidePainter(this, canvas, slide, firstNumber + i).paint();
             }

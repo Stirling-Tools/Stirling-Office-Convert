@@ -193,6 +193,7 @@ final class TextPainter {
                     if (p.underline() && w > 0) {
                         canvas.underline(x, y, w, style);
                     }
+                    link(canvas, p, x, y, w);
                     x += w;
                 } else {
                     float w = ch.width(part[0], part[1]);
@@ -371,6 +372,11 @@ final class TextPainter {
         if (p.outline() != null) {
             canvas.draw(outline, null, p.outline());
         }
+        if (p.link() != null) {
+            Rectangle2D b = outline.getBounds2D();
+            SlideJumps.place(canvas, (float) b.getX(), (float) b.getY(), (float) b.getWidth(), (float) b.getHeight(),
+                    p.link());
+        }
     }
 
     private static void segment(PdfCanvas canvas, Chars ch, int from, int to, float x, float baseline, float width,
@@ -416,8 +422,13 @@ final class TextPainter {
         if (p.strike() && width > 0) {
             canvas.strikeout(x, y, width, style);
         }
+        link(canvas, p, x, y, width);
+    }
+
+    private static void link(PdfCanvas canvas, Piece p, float x, float y, float width) throws IOException {
         if (p.link() != null && width > 0) {
-            canvas.link(x, y - size, width, size * 1.25f, p.link());
+            float size = p.style().size();
+            SlideJumps.place(canvas, x, y - size, width, size * 1.25f, p.link());
         }
     }
 }
