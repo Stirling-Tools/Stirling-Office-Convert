@@ -81,6 +81,19 @@ final class CfFormula {
         }
     }
 
+    // An error cell that was read: everything that uses it is an error too, except the functions that ask for one
+    private static final class CellError extends RuntimeException {
+
+        private final transient String code;
+
+        CellError(String code) {
+            super(null, null, false, false);
+            this.code = code;
+        }
+    }
+
+    private static final Object FAILED = new Object();
+
     private final String src;
 
     private int at;
@@ -123,7 +136,7 @@ final class CfFormula {
                 return d != 0;
             }
             return false;
-        } catch (Unsupported | ArithmeticException e) {
+        } catch (Unsupported | CellError | ArithmeticException e) {
             return null;
         }
     }
@@ -372,10 +385,10 @@ final class CfFormula {
                     : args.size() > 2 ? value(args.get(2).eval(c), c) : Boolean.FALSE;
             case "TRUE" -> c -> true;
             case "FALSE" -> c -> false;
-            case "ISBLANK" -> c -> value(arg(args, 0).eval(c), c) == BLANK;
-            case "ISNUMBER" -> c -> value(arg(args, 0).eval(c), c) instanceof Double;
-            case "ISTEXT" -> c -> value(arg(args, 0).eval(c), c) instanceof String;
-            case "ISLOGICAL" -> c -> value(arg(args, 0).eval(c), c) instanceof Boolean;
+            case "ISBLANK" -> c -> kind(arg(args, 0), c) == BLANK;
+            case "ISNUMBER" -> c -> kind(arg(args, 0), c) instanceof Double;
+            case "ISTEXT" -> c -> kind(arg(args, 0), c) instanceof String;
+            case "ISLOGICAL" -> c -> kind(arg(args, 0), c) instanceof Boolean;
             case "ISERROR", "ISERR", "ISNA" -> c -> {
                 String error = error(arg(args, 0), c);
                 return error != null && (name.equals("ISERROR") || error.equals("#N/A") == name.equals("ISNA"));
@@ -494,23 +507,25 @@ final class CfFormula {
         return v;
     }
 
-    // The error code when n is a reference to an error cell or a calculation that fails, else null. A failed
-    // calculation counts as #DIV/0!: callers only tell #N/A from the rest.
+    // The error code when n reads an error cell or is a calculation that fails, else null. A failed calculation
+    // counts as #DIV/0!: callers only tell #N/A from the rest.
     private static String error(Node n, Context c) {
         try {
-            Object raw = n.eval(c);
-            if (raw instanceof Ref r) {
-                CellText t = c.cells().at(r.r(c), r.c(c));
-                if (t != null && t.kind() == CellText.Kind.ERROR) {
-                    String plain = t.plain();
-                    c.work().charge(1 + plain.length());
-                    return plain.strip();
-                }
-            }
-            value(raw, c);
+            value(n.eval(c), c);
             return null;
+        } catch (CellError e) {
+            return e.code;
         } catch (ArithmeticException e) {
             return "#DIV/0!";
+        }
+    }
+
+    // The value, or FAILED for an error, which is neither blank nor a number, a text or a logical value
+    private static Object kind(Node n, Context c) {
+        try {
+            return value(n.eval(c), c);
+        } catch (CellError | ArithmeticException e) {
+            return FAILED;
         }
     }
 
@@ -538,7 +553,7 @@ final class CfFormula {
         c.work().charge(1 + plain.length());
         return switch (t.kind()) {
             case BOOLEAN -> "TRUE".equalsIgnoreCase(plain.strip());
-            case ERROR -> throw new Unsupported();
+            case ERROR -> throw new CellError(plain.strip());
             default -> plain;
         };
     }

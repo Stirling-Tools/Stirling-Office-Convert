@@ -56,6 +56,10 @@ final class Overlays {
 
         static final Delta EMPTY = new Delta(null, null, false, false, null, null, null, null, null);
 
+        boolean paints() {
+            return fill != null || top != null || bottom != null || left != null || right != null;
+        }
+
         Delta then(Delta o) {
             return new Delta(o.fill != null ? o.fill : fill, o.font != null ? o.font : font, bold || o.bold,
                     italic || o.italic, o.top != null ? o.top : top, o.bottom != null ? o.bottom : bottom,
@@ -87,6 +91,9 @@ final class Overlays {
     /** Rule types whose second formula names the text they match; the others never read it. */
     private static final Set<STCfType.Enum> TEXT_RULES = Set.of(STCfType.CONTAINS_TEXT, STCfType.NOT_CONTAINS_TEXT,
             STCfType.BEGINS_WITH, STCfType.ENDS_WITH);
+
+    /** Rule types that match an empty cell as well, so they also reach the cells the file does not list. */
+    private static final Set<String> BLANK_RULES = Set.of("containsBlanks", "notContainsErrors", "notContainsText");
 
     private long budget = 5_000_000;
 
@@ -482,6 +489,24 @@ final class Overlays {
         return out;
     }
 
+    // The cells the file does not list, as far as the sheet has content: a fill further out would only add pages
+    private void blanks(List<CellRangeAddress> ranges, Grid grid, List<Value> values) {
+        for (CellRangeAddress r : ranges) {
+            int lastRow = Math.min(r.getLastRow(), grid.lastRow());
+            int lastCol = Math.min(r.getLastColumn(), grid.lastCol());
+            for (int row = Math.max(0, r.getFirstRow()); row <= lastRow; row++) {
+                for (int col = Math.max(0, r.getFirstColumn()); col <= lastCol; col++) {
+                    if (--budget <= 0 || values.size() > MAX_CELLS) {
+                        return;
+                    }
+                    if (grid.cell(row, col) == null && grid.mergeCovering(row, col) == null) {
+                        values.add(new Value(row, col, new CellEntry(row, col, null, null)));
+                    }
+                }
+            }
+        }
+    }
+
     private void rule(CTCfRule rule, List<CellRangeAddress> ranges, Grid grid, RenderJob job)
             throws InterruptedIOException {
         String type = rule.getType() == null ? "" : rule.getType().toString();
@@ -489,6 +514,9 @@ final class Overlays {
             return;
         }
         List<Value> values = values(ranges, grid);
+        if (BLANK_RULES.contains(type)) {
+            blanks(ranges, grid, values);
+        }
         budget -= values.size();
         if (values.isEmpty()) {
             return;

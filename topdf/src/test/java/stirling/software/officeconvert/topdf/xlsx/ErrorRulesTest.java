@@ -6,6 +6,8 @@ import java.awt.Color;
 import java.awt.image.BufferedImage;
 import java.nio.file.Path;
 
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.pdmodel.PDDocument;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -61,6 +63,29 @@ class ErrorRulesTest {
         assertEquals(true, filled(img, "11", "kinds"), "notContainsErrors on a number");
         assertEquals(false, filled(img, "#VALUE!", "kinds"), "notContainsErrors on #VALUE!");
         assertEquals(true, filled(img, "words", "kinds"), "notContainsErrors on text");
+    }
+
+    // Row 3 is empty and row 5 is the last with content, though the rules go on below it
+    @Test
+    void rulesThatHoldForEmptyCellsFillThemToo() throws Exception {
+        String data = "<sheetData><row r=\"2\">" + RawXlsx.inline("A2", "top") + error("B2", "#REF!") + "</row>"
+                + "<row r=\"5\">" + RawXlsx.inline("A5", "end") + RawXlsx.inline("C5", "side") + "</row></sheetData>";
+        String[] types = {"notContainsErrors", "containsBlanks", "notContainsText", "containsErrors",
+            "notContainsBlanks"};
+        for (int i = 0; i < types.length; i++) {
+            String cf = "<conditionalFormatting sqref=\"A2:B900\"><cfRule type=\"" + types[i] + "\" dxfId=\"0\""
+                    + " priority=\"1\" text=\"zzz\"/></conditionalFormatting>";
+            BufferedImage img = convert(types[i], COLS + data + cf);
+            int[] top = XlsxContentTest.find(img, "top", dir.resolve(types[i] + ".pdf"));
+            int[] end = XlsxContentTest.find(img, "end", dir.resolve(types[i] + ".pdf"));
+            int middle = (top[1] + end[1]) / 2;
+            assertEquals(i < 3, XlsxContentTest.at(img, top[0] + 10, middle).getGreen() < 220, types[i]);
+            assertEquals(false, XlsxContentTest.at(img, end[0] + 10, end[1] + 60).getGreen() < 220,
+                    types[i] + " below the last row");
+            try (PDDocument doc = Loader.loadPDF(dir.resolve(types[i] + ".pdf").toFile())) {
+                assertEquals(1, doc.getNumberOfPages(), types[i]);
+            }
+        }
     }
 
     @Test

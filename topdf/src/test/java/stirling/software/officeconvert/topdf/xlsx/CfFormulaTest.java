@@ -176,6 +176,28 @@ class CfFormulaTest {
     }
 
     @Test
+    void errorTestsSeeErrorsInsideALongerFormula() {
+        assertEquals(true, eval("ISERROR(F1+1)"));
+        assertEquals(true, eval("ISNA(F1+1)"));
+        assertEquals(true, eval("ISERR(1-G1)"));
+        assertEquals(false, eval("ISNA(LEN(G1))"));
+        assertEquals(true, eval("ISNA(IF(TRUE,F1,0))"));
+        assertEquals(false, eval("ISERROR(IF(TRUE,A1,F1))"));
+        assertEquals(true, eval("ISERROR(SUM(A1:G1))"));
+        assertEquals(true, eval("ISERROR(F1&\"x\")"));
+    }
+
+    @Test
+    void anErrorIsNoneOfTheOtherKinds() {
+        for (String is : new String[] {"ISNUMBER", "ISTEXT", "ISLOGICAL", "ISBLANK"}) {
+            assertEquals(false, eval(is + "(F1)"), is);
+            assertEquals(false, eval("ISERROR(" + is + "(F1))"), is);
+        }
+        assertEquals(true, eval("NOT(ISNUMBER(F1))"));
+        assertEquals(false, eval("ISNUMBER(1/0)"));
+    }
+
+    @Test
     void otherFunctionsStillRefuseErrorCells() {
         assertNull(eval("F1=1"));
         assertNull(eval("SUM(F1:G1)>0"));
