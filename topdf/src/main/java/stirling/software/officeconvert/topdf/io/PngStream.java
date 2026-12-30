@@ -15,11 +15,13 @@ import org.apache.pdfbox.cos.COSStream;
 import org.apache.pdfbox.cos.COSString;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.common.PDStream;
+import org.apache.pdfbox.pdmodel.graphics.color.PDColorSpace;
+import org.apache.pdfbox.pdmodel.graphics.color.PDDeviceGray;
 import org.apache.pdfbox.pdmodel.graphics.color.PDIndexed;
 import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
 
 // 8-bit gray, gray+alpha, RGB and RGBA PNGs go from their rows straight into Flate rows, one row in memory at a time;
-// a palette PNG with transparency keeps its own compressed indices and only its mask is decoded
+// gray below 8 bits and a palette PNG with transparency keep their own compressed rows; only the mask is decoded
 final class PngStream {
 
     static final int MAX_WIDTH = 1 << 16;
@@ -43,7 +45,7 @@ final class PngStream {
             default -> 0;
         };
         boolean palette = type == 3;
-        boolean depthOk = palette ? depth == 1 || depth == 2 || depth == 4 || depth == 8 : depth == 8;
+        boolean depthOk = palette || type == 0 ? depth == 1 || depth == 2 || depth == 4 || depth == 8 : depth == 8;
         if (channels == 0 || !depthOk || png[26] != 0 || png[27] != 0 || png[28] != 0 || width < 1 || height < 1
                 || width > MAX_WIDTH || width * height > PictureDecoder.DECODE_PIXELS) {
             return null;
@@ -60,6 +62,9 @@ final class PngStream {
         if (trns != null) {
             return null;
         }
+        if (depth < 8) {
+            return gray(doc, png, w, h, depth);
+        }
         try (FlateImages.Writer out = new FlateImages.Writer(doc, w, h, channels < 3 ? 1 : 3, type == 4 || type == 6);
                 Rows rows = new Rows(png, w * channels, channels)) {
             for (int y = 0; y < h; y++) {
@@ -70,14 +75,39 @@ final class PngStream {
         }
     }
 
-    // The indices go into the PDF as the PNG stores them, a Flate stream with PNG predictors, as PDFBox would copy them
+    // Gray below 8 bits is not expanded to bytes: its rows are copied once they are read through to a clean end
+    private static PDImageXObject gray(PDDocument doc, byte[] png, int w, int h, int depth) throws IOException {
+        try (Rows rows = new Rows(png, (w * depth + 7) / 8, 1)) {
+            for (int y = 0; y < h; y++) {
+                rows.next(y);
+            }
+            rows.end();
+        }
+        return copied(doc, png, w, h, depth, PDDeviceGray.INSTANCE);
+    }
+
     private static PDImageXObject palette(PDDocument doc, byte[] png, int w, int h, int depth, byte[] plte, byte[] trns)
             throws IOException {
         PDImageXObject mask = mask(doc, png, w, h, depth, opacity(trns));
+        COSArray indexed = new COSArray();
+        indexed.add(COSName.INDEXED);
+        indexed.add(COSName.DEVICERGB);
+        indexed.add(COSInteger.get(plte.length / 3 - 1));
+        indexed.add(new COSString(plte));
+        PDImageXObject x = copied(doc, png, w, h, depth, new PDIndexed(indexed));
+        if (mask != null) {
+            x.getCOSObject().setItem(COSName.SMASK, mask);
+        }
+        return x;
+    }
+
+    // The samples go into the PDF as the PNG stores them, a Flate stream with PNG predictors, as PDFBox would copy them
+    private static PDImageXObject copied(PDDocument doc, byte[] png, int w, int h, int depth, PDColorSpace space)
+            throws IOException {
         COSStream stream = doc.getDocument().createCOSStream();
         try (OutputStream out = stream.createRawOutputStream()) {
             long at = 8;
-            for (int n = 0; at + 8 <= png.length && n < 100_000; n++) {
+            while (at + 8 <= png.length) {
                 int i = (int) at;
                 long length = be32(png, i) & 0xFFFFFFFFL;
                 if (chunk(png, i + 4, "IEND")) {
@@ -94,21 +124,13 @@ final class PngStream {
         x.setWidth(w);
         x.setHeight(h);
         x.setBitsPerComponent(depth);
-        COSArray indexed = new COSArray();
-        indexed.add(COSName.INDEXED);
-        indexed.add(COSName.DEVICERGB);
-        indexed.add(COSInteger.get(plte.length / 3 - 1));
-        indexed.add(new COSString(plte));
-        x.setColorSpace(new PDIndexed(indexed));
+        x.setColorSpace(space);
         COSDictionary parms = new COSDictionary();
         parms.setInt(COSName.PREDICTOR, 15);
         parms.setInt(COSName.COLORS, 1);
         parms.setInt(COSName.BITS_PER_COMPONENT, depth);
         parms.setInt(COSName.COLUMNS, w);
         x.getCOSObject().setItem(COSName.DECODE_PARMS, parms);
-        if (mask != null) {
-            x.getCOSObject().setItem(COSName.SMASK, mask);
-        }
         return x;
     }
 
@@ -175,7 +197,7 @@ final class PngStream {
     private static byte[][] tables(byte[] png) {
         byte[][] found = new byte[2][];
         long at = 8;
-        for (int n = 0; at + 8 <= png.length && n < 100_000; n++) {
+        while (at + 8 <= png.length) {
             int i = (int) at;
             long length = be32(png, i) & 0xFFFFFFFFL;
             if (chunk(png, i + 4, "IDAT") || chunk(png, i + 4, "IEND")) {
@@ -277,6 +299,25 @@ final class PngStream {
                     continue;
                 }
                 if (inflater.finished() || inflater.needsDictionary() || !nextIdat()) {
+                    throw new IOException("The PNG picture's data ends early");
+                }
+            }
+        }
+
+        // Fails unless the compressed data stops, checksum included, right after the rows read so far
+        void end() throws IOException {
+            byte[] more = new byte[1];
+            while (!inflater.finished()) {
+                int n;
+                try {
+                    n = inflater.inflate(more);
+                } catch (DataFormatException e) {
+                    throw new IOException("The PNG picture's data is damaged: " + e.getMessage(), e);
+                }
+                if (n > 0) {
+                    throw new IOException("The PNG picture has more data than its rows need");
+                }
+                if (!inflater.finished() && (inflater.needsDictionary() || !nextIdat())) {
                     throw new IOException("The PNG picture's data ends early");
                 }
             }

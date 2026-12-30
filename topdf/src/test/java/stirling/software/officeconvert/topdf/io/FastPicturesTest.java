@@ -18,8 +18,12 @@ import java.awt.image.IndexColorModel;
 import java.awt.image.WritableRaster;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Random;
+import java.util.zip.CRC32;
+import java.util.zip.DeflaterOutputStream;
 
 import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
@@ -241,6 +245,81 @@ class FastPicturesTest {
     }
 
     @Test
+    void grayBelowEightBitsKeepsItsRowsAndDepth() throws Exception {
+        for (int bits : new int[] {1, 2, 4}) {
+            byte[] png = grayPng(131, 57, bits, -1);
+            BufferedImage expected = ImageIO.read(new java.io.ByteArrayInputStream(png));
+            try (PDDocument doc = new PDDocument()) {
+                PDImageXObject streamed = PngStream.encode(doc, png);
+                assertNotNull(streamed, bits + "-bit gray keeps its rows");
+                for (PDImageXObject x : new PDImageXObject[] {streamed, PictureDecoder.decode(doc, png).image()}) {
+                    assertEquals(PDDeviceGray.INSTANCE, x.getColorSpace());
+                    assertEquals(bits, x.getBitsPerComponent());
+                    assertEquals(idatBytes(png), x.getCOSObject().getLength());
+                    assertNull(x.getSoftMask());
+                    assertSameRgb(expected, x.getImage());
+                }
+            }
+        }
+        BufferedImage bilevel = new BufferedImage(90, 41, BufferedImage.TYPE_BYTE_BINARY);
+        Random random = new Random(3);
+        for (int n = 0; n < 900; n++) {
+            bilevel.getRaster().setSample(random.nextInt(90), random.nextInt(41), 0, 1);
+        }
+        try (PDDocument doc = new PDDocument()) {
+            byte[] png = png(bilevel, false);
+            assertEquals(0, png[25], "a gray PNG");
+            assertEquals(1, png[24]);
+            PDImageXObject x = PngStream.encode(doc, png);
+            assertEquals(1, x.getBitsPerComponent());
+            assertSameRgb(bilevel, x.getImage());
+            byte[] interlaced = png(bilevel, true);
+            assertNull(PngStream.encode(doc, interlaced));
+            assertSameRgb(bilevel, PictureDecoder.decode(doc, interlaced).image().getImage());
+        }
+    }
+
+    @Test
+    void lowDepthGrayThatIsDamagedOrKeyedIsNotCopied() throws Exception {
+        byte[] png = grayPng(64, 40, 2, -1);
+        byte[] cut = Arrays.copyOf(png, png.length - 30);
+        byte[] badFilter = grayPng(64, 40, 2, 7);
+        byte[] badChecksum = png.clone();
+        badChecksum[png.length - 17] ^= 1;
+        byte[] extraRow = grayPng(64, 41, 2, -1);
+        extraRow[23] = 40;
+        int idat = find(png, "IDAT");
+        ByteArrayOutputStream keyed = new ByteArrayOutputStream();
+        keyed.write(png, 0, idat);
+        chunk(keyed, "tRNS", new byte[] {0, 1});
+        keyed.write(png, idat, png.length - idat);
+        try (PDDocument doc = new PDDocument()) {
+            assertNotNull(PngStream.encode(doc, png));
+            assertThrows(IOException.class, () -> PngStream.encode(doc, cut));
+            assertThrows(IOException.class, () -> PngStream.encode(doc, badFilter));
+            assertThrows(IOException.class, () -> PngStream.encode(doc, badChecksum));
+            assertThrows(IOException.class, () -> PngStream.encode(doc, extraRow));
+            assertNull(PngStream.encode(doc, keyed.toByteArray()));
+        }
+    }
+
+    @Test
+    void aColourKeyBehindManyChunksIsStillSeen() throws Exception {
+        byte[] png = grayPng(64, 40, 2, -1);
+        int idat = find(png, "IDAT");
+        ByteArrayOutputStream keyed = new ByteArrayOutputStream();
+        keyed.write(png, 0, idat);
+        for (int n = 0; n < 100_001; n++) {
+            chunk(keyed, "teSt", new byte[0]);
+        }
+        chunk(keyed, "tRNS", new byte[] {0, 1});
+        keyed.write(png, idat, png.length - idat);
+        try (PDDocument doc = new PDDocument()) {
+            assertNull(PngStream.encode(doc, keyed.toByteArray()));
+        }
+    }
+
+    @Test
     void readsJpegFramesWithoutADecoder() throws Exception {
         BufferedImage photo = noisy(BufferedImage.TYPE_3BYTE_BGR, 123, 45, false);
         byte[] baseline = jpeg(photo, false);
@@ -301,6 +380,74 @@ class FastPicturesTest {
             }
         }
         throw new AssertionError("no frame header");
+    }
+
+    // A gray PNG in two IDAT chunks whose rows take each filter in turn, which ImageIO never writes below 8 bits
+    private static byte[] grayPng(int w, int h, int bits, int badRow) throws IOException {
+        int stride = (w * bits + 7) / 8;
+        Random random = new Random(w * 31L + bits);
+        ByteArrayOutputStream packed = new ByteArrayOutputStream();
+        try (DeflaterOutputStream rows = new DeflaterOutputStream(packed)) {
+            byte[] above = new byte[stride];
+            for (int y = 0; y < h; y++) {
+                byte[] row = new byte[stride];
+                random.nextBytes(row);
+                int filter = y == badRow ? 9 : y % 5;
+                rows.write(filter);
+                for (int i = 0; i < stride; i++) {
+                    int a = i > 0 ? row[i - 1] & 0xFF : 0;
+                    int b = above[i] & 0xFF;
+                    int c = i > 0 ? above[i - 1] & 0xFF : 0;
+                    int pa = Math.abs(b - c);
+                    int pb = Math.abs(a - c);
+                    int pc = Math.abs(a + b - 2 * c);
+                    int predicted = switch (filter) {
+                        case 1 -> a;
+                        case 2 -> b;
+                        case 3 -> (a + b) >> 1;
+                        case 4 -> pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+                        default -> 0;
+                    };
+                    rows.write(row[i] - predicted);
+                }
+                above = row;
+            }
+        }
+        byte[] data = packed.toByteArray();
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        out.writeBytes(new byte[] {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'});
+        chunk(out, "IHDR", ByteBuffer.allocate(13).putInt(w).putInt(h).put((byte) bits).array());
+        chunk(out, "IDAT", Arrays.copyOf(data, data.length / 2));
+        chunk(out, "IDAT", Arrays.copyOfRange(data, data.length / 2, data.length));
+        chunk(out, "IEND", new byte[0]);
+        return out.toByteArray();
+    }
+
+    private static void chunk(ByteArrayOutputStream out, String type, byte[] data) {
+        byte[] name = type.getBytes(StandardCharsets.US_ASCII);
+        CRC32 crc = new CRC32();
+        crc.update(name);
+        crc.update(data);
+        out.writeBytes(ByteBuffer.allocate(4).putInt(data.length).array());
+        out.writeBytes(name);
+        out.writeBytes(data);
+        out.writeBytes(ByteBuffer.allocate(4).putInt((int) crc.getValue()).array());
+    }
+
+    private static int find(byte[] png, String type) {
+        int at = 8;
+        while (!new String(png, at + 4, 4, StandardCharsets.US_ASCII).equals(type)) {
+            at += 12 + ByteBuffer.wrap(png, at, 4).getInt();
+        }
+        return at;
+    }
+
+    private static int idatBytes(byte[] png) {
+        int total = 0;
+        for (int at = find(png, "IDAT"); at < find(png, "IEND"); at += 12 + ByteBuffer.wrap(png, at, 4).getInt()) {
+            total += ByteBuffer.wrap(png, at, 4).getInt();
+        }
+        return total;
     }
 
     private static BufferedImage grayAlpha(int transfer, int w, int h) {
