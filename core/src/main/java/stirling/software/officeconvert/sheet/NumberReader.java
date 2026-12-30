@@ -51,15 +51,14 @@ final class NumberReader {
         }
         double value;
         try {
-            value = new BigDecimal(d.canonical().startsWith(".") ? "0" + d.canonical() : d.canonical()).doubleValue();
+            BigDecimal exact = new BigDecimal(d.canonical().startsWith(".") ? "0" + d.canonical() : d.canonical());
+            // Scale a percentage in decimal: 0.7 / 100 in binary is 0.006999999999999999.
+            value = (m.percent() ? exact.movePointLeft(2) : exact).doubleValue();
         } catch (NumberFormatException e) {
             return null;
         }
         if (m.negative() || m.parentheses()) {
             value = -value;
-        }
-        if (m.percent()) {
-            value /= 100d;
         }
         if (value == 0) {
             value = 0;

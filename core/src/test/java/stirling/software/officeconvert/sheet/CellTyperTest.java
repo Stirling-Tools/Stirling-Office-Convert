@@ -73,6 +73,17 @@ class CellTyperTest {
     }
 
     @Test
+    void aPercentageStoresTheFractionItPrints() {
+        String[][] cases = {{"0.7%", "0.007"}, {"1.1%", "0.011"}, {"33.3%", "0.333"}, {"14.4%", "0.144"},
+            {"11.2%", "0.112"}, {"99.9%", "0.999"}, {"0.07%", "7.0E-4"}, {"+5.2%", "0.052"}, {"-0.7%", "-0.007"},
+            {"(1.1%)", "-0.011"}, {"0,7 %", "0.007"}, {"1,234.5%", "12.345"}, {"12.5%", "0.125"}, {"100%", "1.0"},
+            {"-0.0%", "0.0"}};
+        for (String[] c : cases) {
+            assertEquals(c[1], Double.toString(CellTyper.type(c[0], ANY).number()), c[0]);
+        }
+    }
+
+    @Test
     void ambiguousGroupingFollowsTheConventions() {
         number("1,234", 1234, "#,##0", ANY);
         number("1,234", 1234, "#,##0", POINT);
@@ -142,6 +153,25 @@ class CellTyperTest {
         assertEquals(-2, amounts.get(1).number(), 1e-9, "brackets among amounts are a negative");
         List<CellValue> notes = CellTyper.column(List.of("(1)", "(2)", "Fixed"), ANY);
         assertTrue(notes.stream().allMatch(CellValue::isText), "a column of note markers stays text");
+    }
+
+    @Test
+    void dotGroupedMillionsDoNotMakeAColumnOfCodes() {
+        for (Conventions c : List.of(ANY, POINT, COMMA)) {
+            List<CellValue> v = CellTyper.column(List.of("1.234.567", "2.345.678", "500", "750"), c);
+            assertEquals(1234567, v.get(0).number(), 1e-9);
+            assertEquals(CellValue.Kind.NUMBER, v.get(2).kind(), "a small amount beside grouped millions");
+            assertEquals(500, v.get(2).number(), 1e-9);
+            assertEquals(750, v.get(3).number(), 1e-9);
+        }
+        List<CellValue> hosts = CellTyper.column(List.of("192.168.0.1", "10.0.0.1", "5", "7"), ANY);
+        assertTrue(hosts.stream().allMatch(CellValue::isText), "addresses are still codes");
+        List<CellValue> ids = CellTyper.column(List.of("4111111111111111", "5", "7"), ANY);
+        assertTrue(ids.stream().allMatch(CellValue::isText), "long ids are still codes");
+        List<CellValue> mixed = CellTyper.column(List.of("1.234.567", "1.2.3", "500", "750"), ANY);
+        assertTrue(mixed.get(2).isText(), "one real code in four still keeps bare numbers as text");
+        List<CellValue> dated = CellTyper.column(List.of("05.01.2024", "06.01.2024", "7"), ANY);
+        assertTrue(dated.get(2).isText(), "a bare number beside dotted dates stays text");
     }
 
     @Test
