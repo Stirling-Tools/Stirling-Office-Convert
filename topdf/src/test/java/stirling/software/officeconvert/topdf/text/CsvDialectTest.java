@@ -44,6 +44,16 @@ class CsvDialectTest {
     }
 
     @Test
+    void aSampleCutInsideAQuotedFieldDoesNotCountTheLinesInIt() throws IOException {
+        String note = "1,\"first; line\nsecond; line\nthird; line\nfourth";
+        assertEquals(CsvDialect.COMMA, CsvDialect.of("id,note\n" + note, false));
+        assertEquals(CsvDialect.COMMA, CsvDialect.of(note, false));
+        assertEquals(CsvDialect.COMMA, CsvDialect.of("id,note\n0,\"a\"\n" + note, false));
+        assertEquals(SEMICOLON, CsvDialect.of("id;note\n0;x\n1;\"first, line\nsecond, line\nthird", false));
+        assertEquals(SEMICOLON, CsvDialect.of("id;note\n1;\"a, b\nc\"\n2;x\n", true));
+    }
+
+    @Test
     void aSepLineNamesOneVisibleCharacterOrATab() throws IOException {
         assertEquals(new CsvDialect('|', true), CsvDialect.of("sep=|\na,b\n", true));
         assertEquals(new CsvDialect(';', true), CsvDialect.of("\"Sep=;\"", true));
