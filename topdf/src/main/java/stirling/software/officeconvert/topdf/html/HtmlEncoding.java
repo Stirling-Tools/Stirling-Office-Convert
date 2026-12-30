@@ -4,6 +4,8 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
+import java.util.Set;
 
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Comment;
@@ -15,6 +17,10 @@ import stirling.software.officeconvert.topdf.mail.MailCharsets;
 
 /** Parses a page in the encoding a browser reads it in, where that is not the one the parser picks by itself. */
 final class HtmlEncoding {
+
+    // Mail programs write these where they know no encoding; to a browser they name none
+    private static final Set<String> MAIL_ONLY = Set.of("default", "unknown", "x-unknown", "unknown-8bit", "8bit",
+            "ansi");
 
     private HtmlEncoding() {}
 
@@ -42,6 +48,10 @@ final class HtmlEncoding {
             Charset wider = named != null && asciiBased(named) ? named : MailCharsets.forName(found.name());
             return wider == null || wider.equals(found) ? null : wider;
         }
+        // a label only browsers know, or one further down, is believed over the bytes, Windows-1252 apart
+        if (named != null && asciiBased(named) && !named.equals(found) && !named.equals(MailCharsets.WESTERN)) {
+            return named;
+        }
         if (mostlyUtf8(bytes)) {
             return null;
         }
@@ -57,7 +67,7 @@ final class HtmlEncoding {
         for (Element meta : doc.select("meta[charset], meta[http-equiv=content-type]")) {
             String label = meta.hasAttr("charset") ? meta.attr("charset")
                     : MailCharsets.metaCharset(meta.attr("content").getBytes(StandardCharsets.ISO_8859_1));
-            Charset known = label == null || label.isBlank() ? null : MailCharsets.forName(label);
+            Charset known = known(label);
             if (known != null) {
                 return known;
             }
@@ -65,7 +75,12 @@ final class HtmlEncoding {
         XmlDeclaration xml = doc.childNodeSize() > 0 && doc.childNode(0) instanceof Comment c && c.isXmlDeclaration()
                 ? c.asXmlDeclaration() : null;
         String label = xml == null || !xml.name().equalsIgnoreCase("xml") ? "" : xml.attr("encoding");
-        return label.isBlank() ? null : MailCharsets.forName(label);
+        return known(label);
+    }
+
+    private static Charset known(String label) {
+        return label == null || label.isBlank() || MAIL_ONLY.contains(label.strip().toLowerCase(Locale.ROOT)) ? null
+                : MailCharsets.forName(label);
     }
 
     private static boolean marked(byte[] b) {

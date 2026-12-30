@@ -218,6 +218,27 @@ class HtmlEncodingTest {
     }
 
     @Test
+    void placeholdersFromMailNameNoEncoding() throws IOException {
+        String russian = "\u041f\u0440\u0438\u0432\u0435\u0442";
+        byte[] words = russian.getBytes(Charset.forName("windows-1251"));
+        for (String label : new String[] {"unknown", "Default", "x-unknown", "unknown-8bit", "8bit", "ansi"}) {
+            assertEquals(russian, words(page("<meta http-equiv=\"Content-Type\" content=\"text/html; charset=" + label
+                    + "\"><meta charset=\"windows-1251\">", words)), label);
+            assertEquals(WESTERN, words(labelled(label, WESTERN.getBytes(WINDOWS_1252))), label);
+            assertEquals(WESTERN, words(labelled(label, WESTERN.getBytes(StandardCharsets.UTF_8))), label);
+        }
+    }
+
+    @Test
+    void aLabelOnlyBrowsersKnowIsBelievedOverBytesThatLookLikeUtf8() throws IOException {
+        byte[] both = {(byte) 0xC3, (byte) 0xA9};
+        assertEquals("\u77c7", words(labelled("big5", both)));
+        assertEquals("\u77c7", words(labelled("x-x-big5", both)));
+        assertEquals("\u00e9", words(labelled("x-user-defined", both)));
+        assertEquals("\u00e9", words(page("", both)));
+    }
+
+    @Test
     void bytesThatOnlyLookLikeUtf8AreNotCountedAsSound() throws IOException {
         // ED A0 80 would be half of a surrogate pair, which UTF-8 does not have
         String price = "Recib\u00ed\u00a0\u20ac20";
