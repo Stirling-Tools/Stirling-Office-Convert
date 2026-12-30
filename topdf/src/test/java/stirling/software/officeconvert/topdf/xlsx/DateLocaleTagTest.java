@@ -1,6 +1,7 @@
 package stirling.software.officeconvert.topdf.xlsx;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 import org.junit.jupiter.api.Test;
 
@@ -36,6 +37,14 @@ class DateLocaleTagTest {
         assertEquals(fmt(MARCH_15, "[$-804]dddd ddd mmmm"), fmt(MARCH_15, "[$-1004]dddd ddd mmmm"));
         assertEquals(fmt(MARCH_15, "[$-804]dddd ddd mmmm"), fmt(MARCH_15, "[$-zh-SG]dddd ddd mmmm"));
         assertEquals(fmt(MARCH_15, "[$-404]dddd ddd mmmm"), fmt(MARCH_15, "[$-zh-HK]dddd ddd mmmm"));
+        String simplified = fmt(MARCH_15, "[$-804]dddd ddd mmmm");
+        assertNotEquals(simplified, fmt(MARCH_15, "[$-404]dddd ddd mmmm"));
+        for (String tag : new String[] {"zh-Hans", "zh-Hans-CN", "zh-Hans-HK", "zh", "4", "7804"}) {
+            assertEquals(simplified, fmt(MARCH_15, "[$-" + tag + "]dddd ddd mmmm"), tag);
+        }
+        for (String tag : new String[] {"zh-Hant", "zh-Hant-TW", "zh-MO", "7C04"}) {
+            assertEquals(fmt(MARCH_15, "[$-404]dddd ddd mmmm"), fmt(MARCH_15, "[$-" + tag + "]dddd ddd mmmm"), tag);
+        }
     }
 
     @Test

@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 
@@ -51,7 +52,9 @@ final class ExcelFormat {
             Map.entry(0x411, Locale.JAPAN), Map.entry(0x412, Locale.KOREA), Map.entry(0x804, Locale.CHINA),
             Map.entry(0x404, Locale.TAIWAN), Map.entry(0x40D, Locale.of("he", "IL")),
             Map.entry(0x421, Locale.of("id", "ID")), Map.entry(0x42A, Locale.of("vi", "VN")),
-            Map.entry(0x1004, Locale.of("zh", "SG")));
+            Map.entry(0x1004, Locale.of("zh", "SG")), Map.entry(0x4, Locale.CHINA), Map.entry(0x7804, Locale.CHINA));
+
+    private static final Set<String> TRADITIONAL = Set.of("TW", "HK", "MO");
 
     private static final String SYSTEM_LONG_DATE = "dddd, mmmm d, yyyy";
 
@@ -302,6 +305,12 @@ final class ExcelFormat {
     private static Locale named(String tag, Locale unknown) {
         int comma = tag.indexOf(',');
         Locale asked = Locale.forLanguageTag(comma < 0 ? tag : tag.substring(0, comma));
+        if (asked.getLanguage().equals("zh")) {
+            // The script decides, and a tag without one takes the script of its region
+            boolean traditional = asked.getScript().isEmpty() ? TRADITIONAL.contains(asked.getCountry())
+                    : asked.getScript().equals("Hant");
+            return traditional ? Locale.TAIWAN : Locale.CHINA;
+        }
         Locale main = unknown;
         for (Map.Entry<Integer, Locale> e : LCIDS.entrySet()) {
             Locale listed = e.getValue();
