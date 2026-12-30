@@ -48,6 +48,28 @@ class PptxBulletsTest {
     }
 
     @Test
+    void aDamagedSizeOrColourTheNumberDoesNotUseIsIgnored() throws IOException {
+        String damaged = "<a:lstStyle><a:lvl1pPr " + HANGING + "><a:buClr><a:srgbClr val=\"zz\"/></a:buClr>"
+                + "<a:buSzPct val=\"x\"/></a:lvl1pPr></a:lstStyle>";
+        String p = para("<a:pPr><a:buClrTx/><a:buSzTx/><a:buAutoNum type=\"arabicPeriod\"/></a:pPr>", "One");
+        String text = text("unused.pptx", box(10, 914400, damaged, p));
+        assertTrue(text.contains("1. One"), text);
+    }
+
+    @Test
+    void anotherStartValueBeginsAnotherList() throws IOException {
+        StringBuilder p = new StringBuilder();
+        String[][] items = {{"", "Aa"}, {"", "Bb"}, {" startAt=\"5\"", "Cc"}, {" startAt=\"5\"", "Dd"}, {"", "Ee"}};
+        for (String[] i : items) {
+            p.append(para("<a:pPr " + HANGING + "><a:buAutoNum type=\"arabicPeriod\"" + i[0] + "/></a:pPr>", i[1]));
+        }
+        String text = text("starts.pptx", box(10, 914400, "<a:lstStyle/>", p.toString()));
+        for (String line : new String[] {"1. Aa", "2. Bb", "5. Cc", "6. Dd", "1. Ee"}) {
+            assertTrue(text.contains(line), line + " in " + text);
+        }
+    }
+
+    @Test
     void ownBulletCharacterReplacesAnInheritedNumber() throws IOException {
         String numbered = "<a:lstStyle><a:lvl1pPr " + HANGING + "><a:buFont typeface=\"+mj-lt\"/>"
                 + "<a:buAutoNum type=\"arabicPeriod\"/></a:lvl1pPr></a:lstStyle>";

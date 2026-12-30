@@ -140,8 +140,12 @@ final class Bullets {
         try {
             style.autoNumberingScheme(p);
             style.autoNumberingStartAt(p);
-            style.bulletFontSize(p);
-            style.bulletFontColor(p);
+            if (!style.bulletSizeFollowsText(p)) {
+                style.bulletFontSize(p);
+            }
+            if (!style.bulletColorFollowsText(p)) {
+                style.bulletFontColor(p);
+            }
             return true;
         } catch (RuntimeException e) {
             return false;

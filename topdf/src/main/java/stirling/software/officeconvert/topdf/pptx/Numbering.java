@@ -10,11 +10,15 @@ final class Numbering {
 
     private final AutoNumberingScheme[] schemes = new AutoNumberingScheme[LEVELS];
 
+    private final int[] starts = new int[LEVELS];
+
     int next(int level, AutoNumberingScheme scheme, int startAt) {
         int l = Math.max(0, Math.min(LEVELS - 1, level));
         deeper(l);
-        if (schemes[l] != scheme) {
+        // Another start value begins another list, as another kind of number does
+        if (schemes[l] != scheme || starts[l] != startAt) {
             schemes[l] = scheme;
+            starts[l] = startAt;
             counts[l] = startAt;
         } else {
             counts[l]++;

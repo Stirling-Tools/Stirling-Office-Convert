@@ -25,6 +25,9 @@ final class DmlText {
 
     static final int MAX_PARAGRAPHS = 20_000;
 
+    // The largest number a list can start at in the slide format
+    private static final int MAX_NUMBER = 32_767;
+
     record Run(String text, String font, double size, boolean bold, boolean italic, boolean lineBreak) {}
 
     record Para(double before, double after, double linePct, double linePts, double margin, double indent,
@@ -95,6 +98,7 @@ final class DmlText {
             }
         }
         int lvl = Math.min(8, level);
+        int number = 0;
         for (Element item : Dom.kids(list)) {
             boolean header = Dom.is(item, Ns.TEXT, "list-header");
             if (!header && !Dom.is(item, Ns.TEXT, "list-item")) {
@@ -106,14 +110,17 @@ final class DmlText {
                     list(g, level + 1, style, depth + 1);
                     first = false;
                 } else if (Dom.is(g, Ns.TEXT, "p") || Dom.is(g, Ns.TEXT, "h")) {
-                    String start = first ? Dom.attr(item, Ns.TEXT, "start-value") : null;
+                    int from = out.length();
                     paragraph(g, lvl, style, !header && first, header || !first);
-                    if (start != null) {
-                        int at = out.lastIndexOf("<a:buAutoNum ");
-                        if (at >= 0) {
-                            int end = out.indexOf("/>", at);
-                            out.insert(end, " startAt=\"" + Math.max(1, Dom.integer(item, Ns.TEXT, "start-value", 1))
-                                    + "\"");
+                    if (!header && first) {
+                        // Once an item sets its number, the items after it name theirs too, so they count on from it
+                        boolean set = Dom.attr(item, Ns.TEXT, "start-value") != null;
+                        number = set ? Math.max(1, Dom.integer(item, Ns.TEXT, "start-value", 1))
+                                : number > 0 ? number + 1 : 0;
+                        number = Math.min(MAX_NUMBER, number);
+                        int at = out.indexOf("<a:buAutoNum ", from);
+                        if (number > 0 && at >= 0) {
+                            out.insert(out.indexOf("/>", at), " startAt=\"" + number + "\"");
                         }
                     }
                     first = false;
