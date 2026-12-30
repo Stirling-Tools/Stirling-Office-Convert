@@ -75,10 +75,11 @@ final class PackedCells {
     }
 
     void store(Grid.RowInfo row, TreeMap<Integer, CellEntry> cells) {
+        // The cached map may be the very one that was changed, so its size before comes from the packed row
+        int before = row.count();
         pack(row, cells.values());
-        TreeMap<Integer, CellEntry> old = cache.remove(row);
-        if (old != null) {
-            cachedCells -= old.size();
+        if (cache.remove(row) != null) {
+            cachedCells -= before;
         }
         if (row.cols != null) {
             remember(row, cells);

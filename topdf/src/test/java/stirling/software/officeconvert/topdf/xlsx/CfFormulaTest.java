@@ -19,7 +19,9 @@ class CfFormulaTest {
             "0:2", new CellText(CellText.Kind.TEXT, List.of(new TextRun("x", null)), null, true, 0),
             "0:3", new CellText(CellText.Kind.BOOLEAN, List.of(new TextRun("TRUE", null)), null, true, 0),
             "0:4", new CellText(CellText.Kind.TEXT, List.of(new TextRun("1".repeat(32_000) + "x", null)), null, true,
-                    0));
+                    0),
+            "0:5", new CellText(CellText.Kind.ERROR, List.of(new TextRun("#N/A", null)), null, false, 0),
+            "0:6", new CellText(CellText.Kind.ERROR, List.of(new TextRun("#DIV/0!", null)), null, false, 0));
 
     @Test
     void longNumericTextWithABadTailFailsFast() {
@@ -143,5 +145,73 @@ class CfFormulaTest {
         assertEquals(true, eval("ROW(A1048576)=1", 0, 1, 1, 1));
         assertEquals(null, eval("ISBLANK(A1048577)"));
         assertEquals(null, eval("ISBLANK(XFE1)"));
+    }
+
+    @Test
+    void errorTestsReadErrorCells() {
+        assertEquals(true, eval("ISERROR(F1)"));
+        assertEquals(true, eval("ISERROR(G1)"));
+        assertEquals(false, eval("ISERROR(A1)"));
+        assertEquals(false, eval("ISERROR(B1)"));
+        assertEquals(false, eval("ISERROR(C1)"));
+        assertEquals(true, eval("ISNA(F1)"));
+        assertEquals(false, eval("ISNA(G1)"));
+        assertEquals(false, eval("ISNA(A1)"));
+        assertEquals(false, eval("ISERR(F1)"));
+        assertEquals(true, eval("ISERR(G1)"));
+        assertEquals(false, eval("ISERR(B1)"));
+        assertEquals(true, eval("NOT(ISERROR(A1))"));
+        assertEquals(false, eval("NOT(ISERROR((F1)))"));
+        assertEquals(true, eval("IF(ISERROR($F$1),TRUE,F1>0)"));
+        assertEquals(true, eval("ISERROR(A1)", 0, 0, 0, 5));
+        assertEquals(false, eval("ISERROR($A1)", 0, 0, 0, 5));
+    }
+
+    @Test
+    void errorTestsSeeFailedCalculations() {
+        assertEquals(true, eval("ISERROR(A1/B1)"));
+        assertEquals(true, eval("ISERR(MOD(A1,0))"));
+        assertEquals(false, eval("ISNA(1/0)"));
+        assertEquals(false, eval("ISERROR(A1/A1)"));
+    }
+
+    @Test
+    void errorTestsSeeErrorsInsideALongerFormula() {
+        assertEquals(true, eval("ISERROR(F1+1)"));
+        assertEquals(true, eval("ISNA(F1+1)"));
+        assertEquals(true, eval("ISERR(1-G1)"));
+        assertEquals(false, eval("ISNA(LEN(G1))"));
+        assertEquals(true, eval("ISNA(IF(TRUE,F1,0))"));
+        assertEquals(false, eval("ISERROR(IF(TRUE,A1,F1))"));
+        assertEquals(true, eval("ISERROR(SUM(A1:G1))"));
+        assertEquals(true, eval("ISERROR(F1&\"x\")"));
+    }
+
+    @Test
+    void anErrorIsNoneOfTheOtherKinds() {
+        for (String is : new String[] {"ISNUMBER", "ISTEXT", "ISLOGICAL", "ISBLANK"}) {
+            assertEquals(false, eval(is + "(F1)"), is);
+            assertEquals(false, eval("ISERROR(" + is + "(F1))"), is);
+        }
+        assertEquals(true, eval("NOT(ISNUMBER(F1))"));
+        assertEquals(false, eval("ISNUMBER(1/0)"));
+    }
+
+    @Test
+    void otherFunctionsStillRefuseErrorCells() {
+        assertNull(eval("F1=1"));
+        assertNull(eval("SUM(F1:G1)>0"));
+        assertNull(eval("OR(TRUE,G1)"));
+        assertNull(eval("ISERROR(F1:G1)"));
+    }
+
+    @Test
+    void readingAnErrorCellIsCharged() {
+        CfFormula.Node node = CfFormula.parse("ISERROR(F1)");
+        CfFormula.Work work = new CfFormula.Work(12);
+        assertEquals(true, CfFormula.test(node, 0, 0, 0, 0, (r, c) -> CELLS.get(r + ":" + c), work));
+        assertEquals(true, CfFormula.test(node, 0, 0, 0, 0, (r, c) -> CELLS.get(r + ":" + c), work));
+        assertNull(CfFormula.test(node, 0, 0, 0, 0, (r, c) -> CELLS.get(r + ":" + c), work));
+        assertTrue(work.spent());
     }
 }

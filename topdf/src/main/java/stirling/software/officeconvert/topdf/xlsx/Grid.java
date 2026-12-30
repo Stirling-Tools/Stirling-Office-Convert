@@ -485,6 +485,7 @@ final class Grid {
             put(row, col, old == null ? new CellEntry(row, col, f, null)
                     : new CellEntry(row, col, f, recolor(old.text(), d, ownColor)));
         }
+        listBlanks(o.over());
         for (Map.Entry<Long, Overlays.Delta> e : o.over().entrySet()) {
             int row = (int) (e.getKey() >> 16);
             int col = (int) (e.getKey() & 0xFFFF);
@@ -506,6 +507,18 @@ final class Grid {
             CellEntry old = cell(row, col);
             if (e.getValue().valueHidden() && old != null && old.text() != null) {
                 put(row, col, new CellEntry(row, col, old.format(), null));
+            }
+        }
+    }
+
+    // A cell the file does not list gets an empty entry where a rule fills or frames it
+    private void listBlanks(Map<Long, Overlays.Delta> over) {
+        for (Map.Entry<Long, Overlays.Delta> e : over.entrySet()) {
+            int row = (int) (e.getKey() >> 16);
+            int col = (int) (e.getKey() & 0xFFFF);
+            if (e.getValue().paints() && cell(row, col) == null) {
+                CellFormat base = formatAt(row, col);
+                put(row, col, new CellEntry(row, col, base == null ? book.styles().at(-1) : base, null));
             }
         }
     }
