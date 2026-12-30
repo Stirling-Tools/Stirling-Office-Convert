@@ -68,6 +68,17 @@ class PptxLineJoinTest {
     }
 
     @Test
+    void aMiterLimitCanBeAPercentageWithDecimals() throws IOException {
+        for (String lim : new String[] {"800%", "800.5%"}) {
+            BufferedImage img = render("percent" + lim.length(),
+                    Decks.slideXml(box(line("<a:miter lim=\"" + lim + "\"/>"), "")));
+            assertTrue(dark(img, 392, 292), lim + " fills the corner out to its point");
+        }
+        BufferedImage low = render("low", Decks.slideXml(box(line("<a:miter lim=\"100.5%\"/>"), "")));
+        assertFalse(dark(low, 392, 292), "a square corner is longer than the limit allows");
+    }
+
+    @Test
     void theThemeLineGivesTheJoinWhenTheShapeNamesNone() throws IOException {
         assertTrue(dark(render("theme", themed(box(line(""), STYLE))), 392, 292), "the theme line is mitered");
         assertFalse(dark(render("own", themed(box(line("<a:round/>"), STYLE))), 392, 292), "the shape's join wins");

@@ -8,7 +8,6 @@ import java.awt.geom.Path2D;
 import java.awt.geom.PathIterator;
 import java.io.IOException;
 
-import org.apache.poi.ooxml.util.POIXMLUnits;
 import org.apache.poi.sl.usermodel.LineDecoration;
 import org.apache.poi.sl.usermodel.LineDecoration.DecorationShape;
 import org.apache.poi.sl.usermodel.LineDecoration.DecorationSize;
@@ -99,9 +98,12 @@ final class Strokes {
         }
         float limit = MITER_LIMIT;
         if (ln.getMiter().isSetLim()) {
-            limit = POIXMLUnits.parsePercent(ln.getMiter().xgetLim()) / 100_000f;
+            // Either 800000 or, in the strict form, 800% with decimals
+            String lim = ln.getMiter().xgetLim().getStringValue().strip();
+            limit = lim.endsWith("%") ? Float.parseFloat(lim.substring(0, lim.length() - 1)) / 100
+                    : Float.parseFloat(lim) / 100_000;
         }
-        return s.join(Stroke.Join.MITER).miterLimit(Math.max(1, Math.min(1000, limit)));
+        return s.join(Stroke.Join.MITER).miterLimit(limit > 1 ? Math.min(1000, limit) : 1);
     }
 
     static Stroke of(StrokeStyle style) {
