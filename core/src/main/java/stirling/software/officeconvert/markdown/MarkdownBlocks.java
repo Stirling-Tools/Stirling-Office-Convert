@@ -29,7 +29,7 @@ final class MarkdownBlocks {
     private static final Pattern NUMBERED = Pattern.compile("^(\\s*\\d{1,9})[.)](\\s|$)");
 
     // "Monotype" and "Unicode" in a font name do not mean fixed pitch
-    private static final Pattern MONO = Pattern.compile("(?i).*(mono(?!type)|courier|consol|menlo|(?<!uni)code).*");
+    private static final Pattern MONO = Pattern.compile("(?i).*(mono(?!type(?!\\.?com\\b))|courier|consol|menlo|(?<!uni)code).*");
 
     private static final String BULLET = String.valueOf((char) 0x2022);
 

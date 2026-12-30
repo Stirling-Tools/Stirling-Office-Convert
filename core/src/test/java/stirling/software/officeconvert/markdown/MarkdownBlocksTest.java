@@ -111,6 +111,10 @@ class MarkdownBlocksTest {
         Paragraph mixed = paragraph("Run ", PLAIN);
         mixed.inlines.add(new Inline.Text("ls -l", menlo, null, -1));
         assertEquals("Run `ls -l`", write(mixed));
+        RunStyle web = new RunStyle("Monotype.com", 10, false, false, false, false, 0, -1, 0, false);
+        Paragraph fixed = paragraph("Run ", PLAIN);
+        fixed.inlines.add(new Inline.Text("ls -l", web, null, -1));
+        assertEquals("Run `ls -l`", write(fixed));
     }
 
     @Test

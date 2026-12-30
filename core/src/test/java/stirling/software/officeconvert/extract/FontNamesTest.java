@@ -79,6 +79,8 @@ class FontNamesTest {
         assertTrue(FontNames.looksMono("Source Code Pro"));
         assertTrue(FontNames.looksMono("Lucida Console"));
         assertTrue(FontNames.looksMono("Everson Mono Unicode"));
+        assertTrue(FontNames.looksMono("Monotype.com"));
+        assertFalse(FontNames.looksMono("Monotype Commercial Script"));
     }
 
     @Test
