@@ -150,6 +150,28 @@ public final class PdfToPdfA {
         }
     }
 
+    /** The PDF has more pages than {@link Options#maxPages()} allows, so it was refused. */
+    public static final class TooManyPages extends IOException {
+
+        private final int pages;
+
+        private final int limit;
+
+        TooManyPages(int pages, int limit) {
+            super("The PDF has " + pages + " pages, more than the limit of " + limit);
+            this.pages = pages;
+            this.limit = limit;
+        }
+
+        public int pages() {
+            return pages;
+        }
+
+        public int limit() {
+            return limit;
+        }
+    }
+
     private PdfToPdfA() {}
 
     public static Result convert(Path in, Path out) throws IOException {

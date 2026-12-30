@@ -128,7 +128,7 @@ final class Conversion {
             throw new IOException("The PDF has no pages");
         }
         if (options.maxPages() > 0 && pages > options.maxPages()) {
-            throw new IOException("The PDF has " + pages + " pages, more than the limit of " + options.maxPages());
+            throw new PdfToPdfA.TooManyPages(pages, options.maxPages());
         }
     }
 

@@ -496,7 +496,7 @@ final class ConvertHandler implements HttpHandler, AutoCloseable {
         } catch (OfficeToPdf.TimedOut e) {
             throw timedOut(false);
         } catch (Passwords.Refused e) {
-            throw new Refusal(422, "password", Passwords.PROTECTED.equals(e.getMessage())
+            throw new Refusal(422, "password", e.passwordMissing()
                     ? "This document is password protected. Enter its password under Options and try again."
                     : e.getMessage());
         } catch (IOException e) {

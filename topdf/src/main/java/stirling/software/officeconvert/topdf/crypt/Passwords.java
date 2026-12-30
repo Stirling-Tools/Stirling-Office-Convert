@@ -41,6 +41,17 @@ public final class Passwords {
         public Refused(String message, Throwable cause) {
             super(message, cause);
         }
+
+        /** The document needs a password and none was tried: none was given, or its old encryption is never opened
+         * (Word 6.0/95), so ask for one only when none was given. */
+        public boolean passwordMissing() {
+            return PROTECTED.equals(getMessage());
+        }
+
+        /** The password that was given did not open the document. */
+        public boolean passwordWrong() {
+            return WRONG.equals(getMessage());
+        }
     }
 
     @FunctionalInterface

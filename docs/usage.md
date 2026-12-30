@@ -253,7 +253,8 @@ try {
 Conversions of different documents run safely in parallel; a `PDDocument` must not be converted on two threads at
 once. The per-format classes (`PdfToDocx`, `PdfToOdt`, `PdfToRtf`, `PdfToText`, `PdfToHtml`, `PdfToJson`, `PdfToPptx`, `PdfToOdp`, `PdfToXlsx`)
 stay available for options the facade leaves out, such as untyped spreadsheet cells; see Other formats. PowerPoint
-97-2003 (`.ppt`) comes from `com.stirling:stirling-office-convert-legacy` (`PdfToPpt`), which adds Apache POI.
+97-2003 (`.ppt`) comes from `com.stirling:stirling-office-convert-legacy` (`PdfToPpt`), which adds Apache POI and
+takes the same `Settings`, timeout included.
 
 Zip entries in DOCX, PPTX, XLSX, ODT, ODP, ODS, EPUB and Markdown packages are all dated 1980-02-01, a date zip
 holds without a zone-dependent extra field. The created and modified dates in document properties are the current
@@ -282,6 +283,9 @@ gives other converters, such as `PdfToPpt`, the same worker, timeout and failure
 converted, the warnings in plain words, and `partial()`, true when content of the PDF was left out of the output (a
 picture that could not be decoded or was past a limit, a figure that could not be rendered, a page cut short by its
 operator or form limit, a stream emptied as a compression bomb). A page kept as a picture is a warning only.
+`Result.cells()` is the number of cells with a value written to an XLSX, ODS or CSV, and 0 for every other format. A
+CSV, or a workbook with a sheet per table, holds only tables, so 0 there means no table was found; the other sheet
+layouts also count each line of text.
 
 Damaged input is read the way viewers read it: a broken operator is skipped, and a content stream that breaks off
 keeps what it drew before the break. Limits that keep one document from exhausting a shared server, each far above
@@ -372,7 +376,8 @@ r.truncated();                                 // something is missing: the page
 r.warnings();                                  // substituted fonts, skipped active content, pictures left out
 ```
 
-The API is `OfficeToPdf`, `FontSet` and the types they name. Apache POI and pdfbox-graphics2d are runtime
+The API is `OfficeToPdf`, `FontSet` and the types they name, and `Passwords.Refused` for protected documents (see
+below). Apache POI and pdfbox-graphics2d are runtime
 dependencies only: the few other public classes that show their types (`Word6Upgrade`, `LegacyOffice`, `PoiPackages`,
 `SafeImageRenderer`) are shared between the converter's own packages and are not for callers.
 
@@ -454,6 +459,26 @@ AES-256-CBC (ODF 1.2 and later) or Blowfish CFB (OpenOffice.org and ODF 1.0/1.1)
 Argon2id (LibreOffice's ODF 1.4 extended default). The file is decrypted in the conversion's own scratch
 space and never written beside the input; a wrong password, or none, fails with a plain reason, and nothing is ever
 guessed. Files Office protects only with its built-in read-only password open without one.
+
+A protected document that was not opened fails with `Passwords.Refused` (package
+`stirling.software.officeconvert.topdf.crypt`), an `IOException` that says which case it is, so a host can ask for a
+password without comparing messages: `passwordMissing()` when the document needs a password and none was tried,
+`passwordWrong()` when the one given did not open it, and neither for an encryption that is refused (an unknown
+version, key stretching past the limit), where the message says why.
+
+```java
+try {
+    OfficeToPdf.convert(upload, target, OfficeToPdf.Options.defaults().password(password));
+} catch (Passwords.Refused e) {
+    // passwordMissing(): ask for the password; passwordWrong(): ask again; otherwise show e.getMessage()
+} catch (IOException e) {
+    // damaged, too slow (OfficeToPdf.TimedOut) or not convertible; the message says why
+}
+```
+
+An encrypted Word 6.0/95 document is never opened and reports `passwordMissing()` whatever was given, so ask only
+when no password was sent. A damaged protected file whose encryption record cannot be found can still fail as a plain
+`IOException` with the same message.
 
 Excel binary workbooks (`.xlsb`, found by their content types whatever the extension) have their binary workbook,
 sheets, styles, shared strings and tables rewritten as SpreadsheetML for the XLSX renderer; their drawings, charts,
@@ -811,7 +836,13 @@ tables and links, stacked in the page's paint order:
 PdfToPptx.convert(pdf, Path.of("out.pptx"), PdfToPptx.Options.defaults());
 PdfToOdp.convert(pdf, Path.of("out.odp"), PdfToPptx.Options.defaults());   // OpenDocument Presentation
 PdfToPpt.convert(pdf, Path.of("out.ppt"), PdfToPptx.Options.defaults());   // PowerPoint 97-2003, legacy module
+PdfToPpt.convert(pdf, Path.of("out.ppt"), OfficeConvert.Settings.defaults());   // the same, under the settings' timeout
 ```
+
+`PdfToPpt` takes `OfficeConvert.Settings` in place of the options, for a file or for a loaded `PDDocument` and a
+stream. It then runs as `OfficeConvert.convert` does: on a worker thread, stopped with `OfficeConvert.TimedOut` at the
+settings' timeout, and the stream receives the file only once the conversion succeeded. The options overloads set no
+time limit; `Settings.slides()` returns the options that a `Settings` maps to.
 
 
 ### Spreadsheets (XLSX and ODS)
@@ -972,7 +1003,8 @@ to, become artifacts; a missing document language is taken from the structure; a
 structure is rebuilt from it. Anything else (untagged text or images, figures without alternative text, no language
 anywhere, forms nested more than 12 deep or unreadable, so their tagging cannot be checked) fails with an `IOException` naming the problem and the pages, rather than claiming level a. Limits and failure contract follow the other converters: a 1 GB input limit, `maxPages`
 (10,000 by default) refuses longer documents rather than cutting them, the timeout and thread interrupts stop the work,
-and the output is moved into place only when complete.
+and the output is moved into place only when complete. The page limit refusal is a `PdfToPdfA.TooManyPages` (an
+`IOException`); its `pages()` and `limit()` give the document's page count and the limit it passed.
 
 It depends on the core and topdf modules (and so on what those depend on), `org.apache.pdfbox:pdfbox:3.0.8`, and
 `org.verapdf:validation-model:1.30.2` for embedded PDF/A verification and predefined object metadata properties.
@@ -1096,6 +1128,9 @@ further; the JDK default is 240 MB.
 - PDF to SVG: `PdfToSvg` and the CLI's `.svg` output write each page as SVG vectors and selectable text in the PDF's
   own fonts.
 - SVG and SVGZ convert to PDF (`OfficeToPdf.Format.SVG`) as vector graphics and searchable text.
+- `PdfToPpt.convert` has overloads that take `OfficeConvert.Settings`, for a file and for a loaded PDF and a stream.
+  They run on a worker thread under the settings' timeout and fail with `OfficeConvert.TimedOut`, as every other
+  format does, and the stream receives the file only once the conversion succeeded. `Settings.slides()` is public.
 
 - Line-art conversion leaves a signed PDF unchanged with a warning, as the optimizer does, instead of invalidating its
   signatures. `LineArt.Options` gains `timeout` (default 5 minutes, `LineArt.TimedOut`) and `maxImages` (default
@@ -1117,10 +1152,17 @@ further; the JDK default is 240 MB.
   `IOException` subclass; a damaged or empty file of a kind it reads still throws a plain `IOException`.
 - `OfficeConvert.TimedOut`, `OfficeToPdf.TimedOut` and `PdfToPdfA.TimedOut` now share the base class
   `stirling.software.officeconvert.memory.ConversionTimedOut` (an `IOException`), so one catch covers all three.
+- PDF to PDF/A refuses a document over `maxPages` with `PdfToPdfA.TooManyPages`, an `IOException` subclass with
+  `pages()` and `limit()`; the message is unchanged.
 - `Admission.Busy`, `TooLarge`, `NeedsMemory` and `Stopped` implement the marker interface `Admission.Refusal`:
   check `e instanceof Admission.Refusal` to tell a refused or stopped conversion from a cancelled one. They still
   extend `InterruptedIOException`.
+- `Passwords.Refused`, the `IOException` of a protected Office document that was not opened, gains
+  `passwordMissing()` and `passwordWrong()`, so a host can ask for a password without comparing messages.
 - `OfficeConvert.convertWithResult` returns the pages converted, the warnings and a `partial` flag.
+- `OfficeConvert.Result` gains `cells`, the cells with a value written to an XLSX, ODS or CSV (0 for other formats), so
+  a caller can tell an output with no table from one with data without reading it back. The three-argument
+  constructor is kept; a record pattern over `Result` needs the new component.
 - A conversion started on a thread that already converts (inside `OfficeConvert.run`) runs under that thread's
   admission ticket and no longer queues for a second slot.
 - `JpxEncoder` writes JPEG 2000. PDF/A parts 2 to 4 store JPEG 2000 pictures that break the JPX rules as rule-abiding

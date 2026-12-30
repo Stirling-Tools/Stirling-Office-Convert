@@ -60,13 +60,30 @@ class PdfToPdfATest {
             d.save(in.toFile());
         }
         Path out = dir.resolve("out.pdf");
-        IOException e = assertThrows(IOException.class,
+        PdfToPdfA.TooManyPages e = assertThrows(PdfToPdfA.TooManyPages.class,
                 () -> PdfToPdfA.convert(in, out, PdfToPdfA.Options.defaults().maxPages(4)));
-        assertTrue(e.getMessage().contains("limit"));
+        assertEquals(5, e.pages());
+        assertEquals(4, e.limit());
+        assertEquals("The PDF has 5 pages, more than the limit of 4", e.getMessage());
         assertFalse(Files.exists(out));
         try (Stream<Path> files = Files.list(dir)) {
             assertEquals(List.of("many.pdf"), files.map(p -> p.getFileName().toString()).toList());
         }
+    }
+
+    @Test
+    void anOpenDocumentOverThePageLimitIsRefusedWithTheCounts() throws Exception {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (PDDocument d = new PDDocument()) {
+            for (int i = 0; i < 3; i++) {
+                d.addPage(new PDPage());
+            }
+            PdfToPdfA.TooManyPages e = assertThrows(PdfToPdfA.TooManyPages.class,
+                    () -> PdfToPdfA.convert(d, bytes, PdfToPdfA.Options.defaults().maxPages(2)));
+            assertEquals(3, e.pages());
+            assertEquals(2, e.limit());
+        }
+        assertEquals(0, bytes.size());
     }
 
     @Test

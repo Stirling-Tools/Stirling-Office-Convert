@@ -2,6 +2,7 @@ package stirling.software.officeconvert.sheet;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 import stirling.software.officeconvert.layout.LogicalOrder;
@@ -20,6 +21,7 @@ public final class MirroredSheets implements WorkbookSink {
     private int lastCol;
     private long rtl;
     private long ltr;
+    private long valueCells;
 
     public MirroredSheets(WorkbookSink sink, boolean rightToLeft) {
         this.sink = sink;
@@ -39,6 +41,11 @@ public final class MirroredSheets implements WorkbookSink {
 
     @Override
     public void row(Row row) throws IOException {
+        for (Row.Cell c : row.cells()) {
+            if (!c.value().isEmpty()) {
+                valueCells++;
+            }
+        }
         if (!buffering) {
             sink.row(row);
             return;
@@ -57,6 +64,11 @@ public final class MirroredSheets implements WorkbookSink {
         }
     }
 
+    /** The cells with a value sent through so far, over every sheet. */
+    public long valueCells() {
+        return valueCells;
+    }
+
     private void count(String text) {
         for (int i = 0; i < text.length(); ) {
             int cp = text.codePointAt(i);
@@ -70,20 +82,43 @@ public final class MirroredSheets implements WorkbookSink {
         }
     }
 
+    // A merged range as it was, in the columns from first to last and down to the row bottom
+    private record Merge(int first, int last, int bottom) {}
+
     private void flush(int mirrorCols) throws IOException {
+        List<Merge> merges = new ArrayList<>();
         for (Row row : rows) {
+            merges.removeIf(m -> m.bottom() < row.index());
+            for (Row.Cell c : row.cells()) {
+                if (c.merged()) {
+                    merges.add(new Merge(c.col(), c.col() + c.colSpan() - 1, row.index() + c.rowSpan() - 1));
+                }
+            }
             if (mirrorCols == 0 || row.cells().size() == 1 && row.cells().getFirst().col() == 0
-                    && row.cells().getFirst().colSpan() == 1) {
+                    && row.cells().getFirst().colSpan() == 1 && within(merges, 0) == null) {
                 sink.row(row);
                 continue;
             }
             List<Row.Cell> out = new ArrayList<>(row.cells().size());
-            for (Row.Cell c : row.cells().reversed()) {
-                out.add(new Row.Cell(mirrorCols - c.col() - c.colSpan(), c.value(), c.style(), c.rowSpan(), c.colSpan()));
+            for (Row.Cell c : row.cells()) {
+                // The empty cells of a merged range keep their order in it: its first column holds the value
+                Merge m = c.merged() ? null : within(merges, c.col());
+                int col = m == null ? mirrorCols - c.col() - c.colSpan() : mirrorCols - 1 - m.last() + c.col() - m.first();
+                out.add(new Row.Cell(col, c.value(), c.style(), c.rowSpan(), c.colSpan()));
             }
+            out.sort(Comparator.comparingInt(Row.Cell::col));
             sink.row(new Row(row.index(), row.height(), out));
         }
         rows.clear();
+    }
+
+    private static Merge within(List<Merge> merges, int col) {
+        for (Merge m : merges) {
+            if (m.first() <= col && col <= m.last()) {
+                return m;
+            }
+        }
+        return null;
     }
 
     @Override

@@ -22,6 +22,7 @@ public final class Warnings {
         private final List<String> messages = new ArrayList<>();
         private boolean partial;
         private int pages;
+        private long cells;
         private boolean closed;
 
         private Sink(Sink previous) {
@@ -44,11 +45,18 @@ public final class Warnings {
             }
         }
 
+        private synchronized void cells(long n) {
+            if (!closed) {
+                cells = n;
+            }
+        }
+
         /** Forgets what an attempt that was stopped and is being run again reported. */
         public synchronized void reset() {
             messages.clear();
             partial = false;
             pages = 0;
+            cells = 0;
         }
 
         public synchronized List<String> messages() {
@@ -61,6 +69,10 @@ public final class Warnings {
 
         public synchronized int pages() {
             return pages;
+        }
+
+        public synchronized long cells() {
+            return cells;
         }
 
         @Override
@@ -108,6 +120,14 @@ public final class Warnings {
         Sink sink = CURRENT.get();
         if (sink != null) {
             sink.pages(n);
+        }
+    }
+
+    /** The cells with a value that a workbook or CSV conversion wrote. */
+    public static void cells(long n) {
+        Sink sink = CURRENT.get();
+        if (sink != null) {
+            sink.cells(n);
         }
     }
 
