@@ -3,11 +3,13 @@ package stirling.software.officeconvert.topdf.io;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.awt.Dimension;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -51,6 +53,54 @@ class SlidePictureTest {
             assertEquals(source.getHeight(), drawn.getHeight());
             assertArrayEquals(pixels(source), pixels(drawn));
         }
+    }
+
+    @Test
+    void aDrawnPictureIsNotKeptDecodedWhileTheRestIsDrawn() throws Exception {
+        try (PDDocument doc = new PDDocument()) {
+            Metafiles.Checked g = new Metafiles.Checked(doc, 80, 40);
+            WeakReference<BufferedImage> first = drawFresh(g, 0x204060);
+            WeakReference<BufferedImage> second = drawFresh(g, 0x806040);
+            for (int i = 0; i < 50 && (first.get() != null || second.get() != null); i++) {
+                System.gc();
+                Thread.sleep(10);
+            }
+            assertNull(first.get(), "the first picture is still decoded");
+            assertNull(second.get(), "the second picture is still decoded");
+            g.dispose();
+            List<PDImageXObject> images = new ArrayList<>();
+            collect(g.getXFormObject().getResources(), images);
+            assertEquals(2, images.size());
+            assertEquals(0x204060, images.get(0).getImage().getRGB(3, 3) & 0xFFFFFF);
+            assertEquals(0x806040, images.get(1).getImage().getRGB(3, 3) & 0xFFFFFF);
+        }
+    }
+
+    @Test
+    void aPictureDrawnTwiceIsStoredOnce() throws Exception {
+        BufferedImage picture = new BufferedImage(8, 8, BufferedImage.TYPE_INT_RGB);
+        try (PDDocument doc = new PDDocument()) {
+            Metafiles.Checked g = new Metafiles.Checked(doc, 80, 40);
+            g.drawImage(picture, 0, 0, null);
+            System.gc();
+            g.drawImage(picture, 40, 0, null);
+            g.dispose();
+            List<PDImageXObject> images = new ArrayList<>();
+            collect(g.getXFormObject().getResources(), images);
+            assertEquals(1, images.size());
+        }
+    }
+
+    // Only the weak reference leaves this frame, so nothing in the test keeps the picture alive
+    private static WeakReference<BufferedImage> drawFresh(Metafiles.Checked g, int rgb) {
+        BufferedImage picture = new BufferedImage(8, 8, BufferedImage.TYPE_INT_RGB);
+        for (int y = 0; y < 8; y++) {
+            for (int x = 0; x < 8; x++) {
+                picture.setRGB(x, y, rgb);
+            }
+        }
+        g.drawImage(picture, 0, 0, null);
+        return new WeakReference<>(picture);
     }
 
     private static void collect(PDResources resources, List<PDImageXObject> out) throws Exception {
