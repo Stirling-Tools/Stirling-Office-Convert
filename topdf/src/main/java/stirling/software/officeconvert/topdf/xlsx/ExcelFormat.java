@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 
@@ -50,7 +51,10 @@ final class ExcelFormat {
             Map.entry(0x41F, Locale.of("tr", "TR")), Map.entry(0x408, Locale.of("el", "GR")),
             Map.entry(0x411, Locale.JAPAN), Map.entry(0x412, Locale.KOREA), Map.entry(0x804, Locale.CHINA),
             Map.entry(0x404, Locale.TAIWAN), Map.entry(0x40D, Locale.of("he", "IL")),
-            Map.entry(0x421, Locale.of("id", "ID")), Map.entry(0x42A, Locale.of("vi", "VN")));
+            Map.entry(0x421, Locale.of("id", "ID")), Map.entry(0x42A, Locale.of("vi", "VN")),
+            Map.entry(0x1004, Locale.of("zh", "SG")), Map.entry(0x4, Locale.CHINA), Map.entry(0x7804, Locale.CHINA));
+
+    private static final Set<String> TRADITIONAL = Set.of("TW", "HK", "MO");
 
     private static final String SYSTEM_LONG_DATE = "dddd, mmmm d, yyyy";
 
@@ -70,8 +74,12 @@ final class ExcelFormat {
         Parsed known = PARSED.get(section);
         if (known == null) {
             Locale[] locale = {Locale.US};
-            List<Token> tokens = List.copyOf(tokens(section, locale));
-            known = new Parsed(tokens, locale[0], dated(tokens), fraction(tokens));
+            List<Token> read = tokens(section, locale);
+            boolean dated = dated(read);
+            // A system date or time tag says nothing in a number section, so its marker must not print there
+            read.removeIf(t -> !dated && t.kind == Kind.LITERAL && t.text.startsWith("\u0000"));
+            List<Token> tokens = List.copyOf(read);
+            known = new Parsed(tokens, locale[0], dated, fraction(tokens));
             if (section.length() > FormatCode.MAX_CHARS) {
                 return known;
             }
@@ -273,18 +281,50 @@ final class ExcelFormat {
         if (!symbol.isEmpty()) {
             out.add(new Token(Kind.LITERAL, symbol));
         }
-        if (dash >= 0) {
-            try {
-                int lcid = (int) (Long.parseLong(t.substring(dash + 1).trim(), 16) & 0xFFFF);
-                if (lcid == 0xF800 || lcid == 0xF400) {
-                    out.add(new Token(Kind.LITERAL, lcid == 0xF800 ? "\u0000L" : "\u0000T"));
-                    return;
-                }
-                locale[0] = LCIDS.getOrDefault(lcid, locale[0]);
-            } catch (NumberFormatException ignored) {
-                return;
+        if (dash < 0) {
+            return;
+        }
+        String id = t.substring(dash + 1).trim();
+        int lcid = -1;
+        try {
+            lcid = (int) (Long.parseLong(id, 16) & 0xFFFF);
+        } catch (NumberFormatException ignored) {
+            // newer Excel writes a language tag where older files have the hex id
+        }
+        boolean systemDate = lcid == 0xF800 || id.equalsIgnoreCase("x-sysdate");
+        if (systemDate || lcid == 0xF400 || id.equalsIgnoreCase("x-systime")) {
+            out.add(new Token(Kind.LITERAL, systemDate ? "\u0000L" : "\u0000T"));
+            return;
+        }
+        // An unlisted region of a listed language takes that language's first region, not English names
+        Locale listed = lcid < 0 ? null : LCIDS.getOrDefault(lcid, LCIDS.get(0x400 | (lcid & 0x3FF)));
+        locale[0] = listed != null ? listed : named(id, locale[0]);
+    }
+
+    // A tag ("de-DE", "ja-JP-x-gannen") names a listed locale, so it prints as the hex id of that locale does
+    private static Locale named(String tag, Locale unknown) {
+        int comma = tag.indexOf(',');
+        Locale asked = Locale.forLanguageTag(comma < 0 ? tag : tag.substring(0, comma));
+        if (asked.getLanguage().equals("zh")) {
+            // The script decides, and a tag without one takes the script of its region
+            boolean traditional = asked.getScript().isEmpty() ? TRADITIONAL.contains(asked.getCountry())
+                    : asked.getScript().equals("Hant");
+            return traditional ? Locale.TAIWAN : Locale.CHINA;
+        }
+        Locale main = unknown;
+        for (Map.Entry<Integer, Locale> e : LCIDS.entrySet()) {
+            Locale listed = e.getValue();
+            if (!listed.getLanguage().equals(asked.getLanguage())) {
+                continue;
+            }
+            if (listed.getCountry().equals(asked.getCountry())) {
+                return listed;
+            }
+            if ((e.getKey() & 0xFC00) == 0x400) {
+                main = listed;
             }
         }
+        return main;
     }
 
     private static String number(double value, List<Token> tokens, boolean minus) {
