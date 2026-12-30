@@ -468,6 +468,7 @@ final class Grid {
         if (o.isEmpty()) {
             return;
         }
+        Shared shared = new Shared();
         for (Map.Entry<Long, Overlays.Delta> e : o.under().entrySet()) {
             int row = (int) (e.getKey() >> 16);
             int col = (int) (e.getKey() & 0xFFFF);
@@ -478,12 +479,12 @@ final class Grid {
                 base = book.styles().at(-1);
             }
             boolean ownColor = !Objects.equals(base.font().color(), book.styles().defaultFont().color());
-            CellFormat f = restyle(base, d, false, ownColor);
+            CellFormat f = restyle(base, d, false, ownColor, shared);
             if (old == null && !f.visible()) {
                 continue;
             }
             put(row, col, old == null ? new CellEntry(row, col, f, null)
-                    : new CellEntry(row, col, f, recolor(old.text(), d, ownColor)));
+                    : new CellEntry(row, col, f, recolor(old.text(), d, ownColor, shared)));
         }
         for (Map.Entry<Long, Overlays.Delta> e : o.over().entrySet()) {
             int row = (int) (e.getKey() >> 16);
@@ -491,13 +492,13 @@ final class Grid {
             CellEntry old = cell(row, col);
             if (old != null) {
                 Overlays.Delta d = e.getValue();
-                CellFormat f = restyle(old.format(), d, true, false);
+                CellFormat f = restyle(old.format(), d, true, false, shared);
                 CellText text = old.text();
                 if (d.format() != null && text != null && text.numeric()) {
-                    f = f.withFormat(d.format());
+                    f = shared.format(f.withFormat(d.format()));
                     text = book.formatter().number(text.number(), f);
                 }
-                put(row, col, new CellEntry(row, col, f, recolor(text, d, false)));
+                put(row, col, new CellEntry(row, col, f, recolor(text, d, false, shared)));
             }
         }
         for (Map.Entry<Long, Overlays.Bar> e : o.bars().entrySet()) {
@@ -523,16 +524,40 @@ final class Grid {
         }
     }
 
-    private static CellFormat restyle(CellFormat f, Overlays.Delta d, boolean over, boolean ownColor) {
+    // Overlaid cells of one look keep one font and one format: the packed store tells them apart by identity
+    static final class Shared {
+
+        static final int MAX = 65_536;
+
+        private final Map<FontSpec, FontSpec> fonts = new HashMap<>();
+
+        private final Map<CellFormat, CellFormat> formats = new HashMap<>();
+
+        FontSpec font(FontSpec f) {
+            return first(fonts, f);
+        }
+
+        CellFormat format(CellFormat f) {
+            return first(formats, f);
+        }
+
+        private static <T> T first(Map<T, T> seen, T value) {
+            T known = seen.size() < MAX ? seen.putIfAbsent(value, value) : seen.get(value);
+            return known == null ? value : known;
+        }
+    }
+
+    private static CellFormat restyle(CellFormat f, Overlays.Delta d, boolean over, boolean ownColor,
+            Shared shared) {
         FontSpec font = f.font();
         Color color = d.font() != null && (over || !ownColor) ? d.font() : font.color();
-        font = new FontSpec(font.family(), font.size(), font.bold() || d.bold(), font.italic() || d.italic(),
-                font.underline(), font.strike(), color, font.offset());
+        font = shared.font(new FontSpec(font.family(), font.size(), font.bold() || d.bold(),
+                font.italic() || d.italic(), font.underline(), font.strike(), color, font.offset()));
         Color fill = over ? (d.fill() != null ? d.fill() : f.fill()) : (f.fill() != null ? f.fill() : d.fill());
-        return new CellFormat(font, fill, pick(f.left(), d.left(), over), pick(f.right(), d.right(), over),
-                pick(f.top(), d.top(), over), pick(f.bottom(), d.bottom(), over), f.diagonal(), f.diagonalUp(),
-                f.diagonalDown(), f.hAlign(), f.vAlign(), f.wrap(), f.shrink(), f.indent(), f.rotation(),
-                f.formatIndex(), f.formatString(), f.readingOrder());
+        return shared.format(new CellFormat(font, fill, pick(f.left(), d.left(), over),
+                pick(f.right(), d.right(), over), pick(f.top(), d.top(), over), pick(f.bottom(), d.bottom(), over),
+                f.diagonal(), f.diagonalUp(), f.diagonalDown(), f.hAlign(), f.vAlign(), f.wrap(), f.shrink(),
+                f.indent(), f.rotation(), f.formatIndex(), f.formatString(), f.readingOrder()));
     }
 
     private static BorderLine pick(BorderLine own, BorderLine delta, boolean over) {
@@ -542,7 +567,7 @@ final class Grid {
         return over || !own.visible() ? delta : own;
     }
 
-    private static CellText recolor(CellText t, Overlays.Delta d, boolean ownColor) {
+    private static CellText recolor(CellText t, Overlays.Delta d, boolean ownColor, Shared shared) {
         Color color = ownColor ? null : d.font();
         if (t == null || color == null && !d.bold() && !d.italic()) {
             return t;
@@ -550,9 +575,9 @@ final class Grid {
         List<TextRun> runs = new ArrayList<>();
         for (TextRun r : t.runs()) {
             FontSpec f = r.font();
-            runs.add(new TextRun(r.text(), new FontSpec(f.family(), f.size(), f.bold() || d.bold(),
+            runs.add(new TextRun(r.text(), shared.font(new FontSpec(f.family(), f.size(), f.bold() || d.bold(),
                     f.italic() || d.italic(), f.underline(), f.strike(), color != null ? color : f.color(),
-                    f.offset())));
+                    f.offset()))));
         }
         return new CellText(t.kind(), runs, color != null ? null : t.color(), t.general(), t.number());
     }

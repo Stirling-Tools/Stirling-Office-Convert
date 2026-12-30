@@ -262,22 +262,27 @@ final class Overlays {
         boolean bold = f != null && f.isBold();
         boolean italic = f != null && f.isItalic();
         BorderFormatting b = s.getBorderFormatting();
+        BorderLine outerTop = null;
+        BorderLine outerBottom = null;
+        BorderLine outerLeft = null;
+        BorderLine outerRight = null;
+        BorderLine horizontal = null;
+        BorderLine vertical = null;
+        // A cell's lines depend only on which edges of the region it touches, so each line is worked out once
+        if (b != null) {
+            outerTop = line(b.getBorderTop(), b.getTopBorderColorColor());
+            outerBottom = line(b.getBorderBottom(), b.getBottomBorderColorColor());
+            outerLeft = line(b.getBorderLeft(), b.getLeftBorderColorColor());
+            outerRight = line(b.getBorderRight(), b.getRightBorderColorColor());
+            horizontal = r1 > r0 ? line(b.getBorderHorizontal(), b.getHorizontalBorderColorColor()) : null;
+            vertical = c1 > c0 ? line(b.getBorderVertical(), b.getVerticalBorderColorColor()) : null;
+        }
         for (int r = r0; r <= r1; r++) {
+            BorderLine top = r == r0 ? outerTop : horizontal;
+            BorderLine bottom = r == r1 ? outerBottom : horizontal;
             for (int c = c0; c <= c1; c++) {
-                BorderLine top = null;
-                BorderLine bottom = null;
-                BorderLine left = null;
-                BorderLine right = null;
-                if (b != null) {
-                    top = r == r0 ? line(b.getBorderTop(), b.getTopBorderColorColor())
-                            : line(b.getBorderHorizontal(), b.getHorizontalBorderColorColor());
-                    bottom = r == r1 ? line(b.getBorderBottom(), b.getBottomBorderColorColor())
-                            : line(b.getBorderHorizontal(), b.getHorizontalBorderColorColor());
-                    left = c == c0 ? line(b.getBorderLeft(), b.getLeftBorderColorColor())
-                            : line(b.getBorderVertical(), b.getVerticalBorderColorColor());
-                    right = c == c1 ? line(b.getBorderRight(), b.getRightBorderColorColor())
-                            : line(b.getBorderVertical(), b.getVerticalBorderColorColor());
-                }
+                BorderLine left = c == c0 ? outerLeft : vertical;
+                BorderLine right = c == c1 ? outerRight : vertical;
                 Delta d = new Delta(fill, font, bold, italic, top, bottom, left, right, null);
                 cells.merge(key(r, c), d, Delta::then);
             }
